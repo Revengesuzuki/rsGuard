@@ -7,6 +7,7 @@ export class GitHub {
     this.token = token;
     this.users = new Map();
     this.labels = new Map();
+    this.issues = new Map();
   }
 
   async request(method, url, body) {
@@ -31,7 +32,7 @@ export class GitHub {
 
   async graphql(query, variables) {
     const r = await this.request('POST', GRAPHQL, { query, variables });
-    // GraphQL reports failures with status 200.
+    // GraphQL errors come back with status 200
     if (r.errors?.length) throw new Error(`GitHub GraphQL failed: ${r.errors[0].type ?? 'ERROR'} ${String(r.errors[0].message ?? '').slice(0, 200)}`);
     return r.data;
   }
@@ -64,38 +65,46 @@ export class GitHub {
     if (!d?.minimizeComment?.minimizedComment?.isMinimized) throw new Error('GitHub did not confirm that the comment was hidden');
   }
 
+  async issue(repo, number) {
+    if (!this.issues.has(number)) {
+      let issue = null;
+      try { issue = await this.request('GET', `/repos/${repo}/issues/${number}`); } catch { /* deleted or moved */ }
+      this.issues.set(number, issue);
+    }
+    return this.issues.get(number);
+  }
+
   /** The issue, pull request or discussion that a post belongs to. */
   async thread(repo, item) {
     if (item.threadId) {
-      const d = await this.graphql(`query($id:ID!){node(id:$id){
-        ... on Discussion{id labels(first:50){nodes{name}} comments(last:100){nodes{body author{login}}}}
-        ... on Issue{id labels(first:50){nodes{name}} comments(last:100){nodes{body author{login}}}}
-        ... on PullRequest{id labels(first:50){nodes{name}} comments(last:100){nodes{body author{login}}}}}}`, { id: item.threadId });
+      // our own comment can be near the top or the bottom of a long thread
+      const part = 'id labels(first:50){nodes{name}} first:comments(first:50){nodes{id body author{login}}} last:comments(last:100){nodes{id body author{login}}}';
+      const d = await this.graphql(`query($id:ID!){node(id:$id){... on Discussion{${part}} ... on Issue{${part}} ... on PullRequest{${part}}}}`, { id: item.threadId });
       const n = d?.node;
       if (!n) throw new Error('Could not read the thread');
-      return { id: n.id, labels: n.labels.nodes.map((l) => l.name), comments: n.comments.nodes };
+      return { id: n.id, labels: n.labels.nodes.map((l) => l.name), comments: [...n.first.nodes, ...n.last.nodes] };
     }
     if (!item.number) return null;
-    const issue = await this.request('GET', `/repos/${repo}/issues/${item.number}`);
-    return this.thread(repo, { threadId: issue.node_id });
+    const issue = await this.issue(repo, item.number);
+    return issue && this.thread(repo, { threadId: issue.node_id });
   }
 
-  async labelId(repo, name) {
+  async labelId(repo, name, description) {
     if (!this.labels.has(name)) {
       let label;
       try {
         label = await this.request('GET', `/repos/${repo}/labels/${encodeURIComponent(name)}`);
       } catch (e) {
         if (e.status !== 404) throw e;
-        label = await this.request('POST', `/repos/${repo}/labels`, { name, color: 'b60205', description: 'Looks like malware posted as a fix' });
+        label = await this.request('POST', `/repos/${repo}/labels`, { name, color: 'b60205', description });
       }
       this.labels.set(name, label.node_id);
     }
     return this.labels.get(name);
   }
 
-  async addLabel(repo, threadId, name) {
-    await this.graphql('mutation($id:ID!,$labels:[ID!]!){addLabelsToLabelable(input:{labelableId:$id,labelIds:$labels}){clientMutationId}}', { id: threadId, labels: [await this.labelId(repo, name)] });
+  async addLabel(repo, threadId, name, description) {
+    await this.graphql('mutation($id:ID!,$labels:[ID!]!){addLabelsToLabelable(input:{labelableId:$id,labelIds:$labels}){clientMutationId}}', { id: threadId, labels: [await this.labelId(repo, name, description)] });
   }
 
   async reply(item, threadId, body) {
@@ -103,5 +112,21 @@ export class GitHub {
       ? 'mutation($id:ID!,$body:String!){addDiscussionComment(input:{discussionId:$id,body:$body}){clientMutationId}}'
       : 'mutation($id:ID!,$body:String!){addComment(input:{subjectId:$id,body:$body}){clientMutationId}}';
     await this.graphql(q, { id: threadId, body });
+  }
+
+  async updateReply(item, commentId, body) {
+    const q = item.kind.startsWith('discussion')
+      ? 'mutation($id:ID!,$body:String!){updateDiscussionComment(input:{commentId:$id,body:$body}){clientMutationId}}'
+      : 'mutation($id:ID!,$body:String!){updateIssueComment(input:{id:$id,body:$body}){clientMutationId}}';
+    await this.graphql(q, { id: commentId, body });
+  }
+
+  async readme(repo) {
+    try {
+      const r = await this.request('GET', `/repos/${repo}/readme`);
+      return Buffer.from(r.content ?? '', 'base64').toString('utf8');
+    } catch {
+      return ''; // no README, or no permission to read it
+    }
   }
 }

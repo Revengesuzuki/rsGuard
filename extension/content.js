@@ -1,13 +1,13 @@
-// Reads posts that are already on the page. Nothing is stored or sent anywhere.
+// Only reads what is already on the page. No storage, no requests.
 (() => {
   'use strict';
   const BODY = '.markdown-body, .comment-body';
-  const checked = new WeakMap(); // body element -> text that was scored
-  const allowed = new WeakSet(); // bodies the reader chose to unblock
+  const checked = new WeakMap(); // post -> text we scored
+  const allowed = new WeakSet(); // unblocked by the reader
   const level = new WeakMap();
-  const shown = new WeakSet(); // bodies that should carry a banner
+  const shown = new WeakSet(); // should have a banner
 
-  /** Rebuild Markdown-like text, so links keep their real target. */
+  // back to something like Markdown, because innerText loses the link targets
   function toText(node) {
     let out = '';
     for (const n of node.childNodes) {
@@ -74,11 +74,11 @@
   }
 
   function check(body) {
-    if (body.parentElement?.closest(BODY)) return; // the outer body covers it
-    if (body.closest('form, [contenteditable="true"]')) return; // the reader's own preview
+    if (body.parentElement?.closest(BODY)) return;
+    if (body.closest('form, [contenteditable="true"]')) return; // the reader is writing this one
     const text = toText(body);
     const old = body.querySelector(':scope > .rsguard-banner');
-    // GitHub may redraw a post and drop the banner, so look for it as well.
+    // GitHub redraws posts now and then, and the banner goes with them
     if (checked.get(body) === text && (old || !shown.has(body))) return;
     checked.set(body, text);
     old?.remove();
@@ -86,7 +86,7 @@
     const kind = rsGuard.verdict(result);
     level.set(body, kind);
     body.classList.toggle('rsguard-blocked', kind === 'malicious' && !allowed.has(body));
-    // READMEs often show the project's own installer, so only clear cases are marked there.
+    // half of all READMEs contain an install command, so only show clear cases there
     const isFile = body.matches('article') || body.closest('article.markdown-body, #readme');
     if (kind === 'malicious' || (kind === 'suspicious' && !isFile)) {
       shown.add(body);
@@ -113,7 +113,7 @@
       ?? [...document.querySelectorAll('.rsguard-blocked')].find((b) => range.intersectsNode(b) && blockedBody(b));
     if (body) stop(e, body);
   }, true);
-  // GitHub's copy button writes to the clipboard itself, without a copy event.
+  // the copy button does not fire a copy event
   for (const type of ['click', 'keydown']) {
     document.addEventListener(type, (e) => {
       if (type === 'keydown' && e.key !== 'Enter' && e.key !== ' ') return;
@@ -123,7 +123,7 @@
     }, true);
   }
 
-  // GitHub changes pages without reloading them, and loads comments late.
+  // GitHub swaps pages without a reload and loads long threads in pieces
   let timer = 0;
   const scan = () => { timer = 0; document.querySelectorAll(BODY).forEach(check); };
   new MutationObserver(() => { timer ||= setTimeout(scan, 250); }).observe(document.documentElement, { childList: true, subtree: true, characterData: true });

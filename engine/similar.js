@@ -1,4 +1,4 @@
-/** Word 3-grams with addresses, numbers and code removed, so templates still match. */
+// three words at a time, without links, numbers and code, since those change per post
 function shingles(text) {
   const words = text.toLowerCase().replace(/`[^`]{0,2000}`/g, ' ').replace(/https?:\/\/\S+/g, ' ').replace(/[^\p{L}\s]+/gu, ' ').split(/\s+/).filter(Boolean).slice(0, 400);
   const out = new Set();
@@ -7,7 +7,7 @@ function shingles(text) {
 }
 
 /**
- * Find posts whose wording repeats in at least `min` different threads.
+ * Posts with nearly the same wording in at least `min` threads.
  * @param {{text: string, thread: string}[]} posts
  * @returns {Set<number>} indexes of the repeated posts
  */

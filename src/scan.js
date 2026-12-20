@@ -1,15 +1,14 @@
-import { analyze, verdict } from '../engine/detector.js';
+import { createHash } from 'node:crypto';
+import { analyze, installAddresses, verdict } from '../engine/detector.js';
 import { analyzeFiles } from '../engine/files.js';
 import { repeatedPosts } from '../engine/similar.js';
 
-export const MARKER = '<!-- rsguard -->';
 const TRUSTED = new Set(['OWNER', 'MEMBER', 'COLLABORATOR']);
-/** GitHub can hide these. It cannot hide the text of an issue, PR, discussion or release. */
-export const HIDEABLE = new Set(['issue-comment', 'review-comment', 'review', 'discussion-comment', 'commit-comment']);
+// GitHub has no way to hide the opening post of a thread
+export const HIDEABLE = new Set(['issue-comment', 'review-comment', 'review', 'discussion-comment']);
 
 const titled = (o) => `${o.title ?? o.name ?? ''}\n\n${o.body ?? ''}`;
 
-/** Turn a webhook payload into the one post it is about, or null. */
 export function itemFromEvent(name, p) {
   if (!['opened', 'created', 'edited', 'submitted', 'published', 'released'].includes(p.action)) return null;
   const thread = p.issue ?? p.pull_request ?? p.discussion;
@@ -33,25 +32,40 @@ export function itemFromEvent(name, p) {
   }
 }
 
-export async function inspect(item, { gh, repo, allow, warnAt, hideAt }) {
+// read at most once per run, and only when a post looks off
+async function learnedAddresses(opts) {
+  opts.learned ??= opts.gh ? installAddresses(await opts.gh.readme(opts.repo)) : [];
+  return opts.learned;
+}
+
+export async function inspect(item, opts) {
+  const { gh, repo, allow, warnAt, hideAt } = opts;
   const none = { item, score: 0, signals: [], verdict: 'clean' };
-  // Release notes need write access, so a lure there means a taken-over account.
+  // no exception for release notes: a lure there means the maintainer was hacked
   if (item.kind !== 'release' && (item.userType === 'Bot' || TRUSTED.has(item.association))) return { ...none, skipped: true };
   if (item.files) {
     const result = analyzeFiles(item.files);
     return { item, ...result, verdict: verdict(result, { warnAt, hideAt }) };
   }
-  const ctx = { repo, allow };
+  const isOpening = ['issue', 'pull-request', 'discussion'].includes(item.kind);
+  const ctx = { repo, allow, isOpening };
   let result = analyze(item.body, ctx);
-  // Only look the author up when the text itself raised something.
+  // the author lookup costs a request, so skip it for harmless text
   if (result.score > 0 && item.kind !== 'release') {
-    // Reporters often paste the command that failed for them.
-    const ownThread = item.threadAuthor && item.threadAuthor === item.login;
+    // the comment list does not say who opened the thread
+    if (!item.threadCreatedAt && item.number && gh) {
+      const t = await gh.issue(repo, item.number);
+      Object.assign(item, { threadCreatedAt: t?.created_at, threadAuthor: t?.user?.login, threadId: t?.node_id ?? item.threadId });
+    }
+    const isThreadAuthor = !isOpening && !!item.threadAuthor && item.threadAuthor === item.login;
     const gap = (Date.parse(item.createdAt) - Date.parse(item.threadCreatedAt)) / 1000;
     result = analyze(item.body, {
       ...ctx,
-      accountAgeDays: gh ? await gh.accountAgeDays(item.login) : null,
-      replySeconds: HIDEABLE.has(item.kind) && !ownThread && Number.isFinite(gap) ? gap : null,
+      learned: await learnedAddresses(opts),
+      isThreadAuthor,
+      // lots of people sign up just to report a bug
+      accountAgeDays: gh && !isOpening ? await gh.accountAgeDays(item.login) : null,
+      replySeconds: HIDEABLE.has(item.kind) && !isThreadAuthor && Number.isFinite(gap) ? gap : null,
       previousBody: item.previousBody,
       editDelaySeconds: (Date.parse(item.updatedAt) - Date.parse(item.createdAt)) / 1000,
       repeated: item.repeated,
@@ -98,7 +112,7 @@ export async function recentItems(gh, repo, hours) {
   await part('issues and pull requests', async () => {
     const r = await gh.list(`/repos/${repo}/issues?state=all&sort=updated&direction=desc&since=${since}`);
     for (const i of r.items) items.push({ ...restItem(i, i.pull_request ? 'pull-request' : 'issue'), body: titled(i), number: i.number, threadId: i.node_id });
-    // Pull request events from forks get a read-only token, so files are checked here.
+    // forks only get a read-only token on pull request events, so look at the files here
     const pulls = r.items.filter((i) => i.pull_request && i.user?.type !== 'Bot' && !TRUSTED.has(i.author_association));
     for (const i of pulls.slice(0, 50)) {
       const f = await gh.list(`/repos/${repo}/pulls/${i.number}/files`, 3);
@@ -132,7 +146,7 @@ export async function recentItems(gh, repo, hours) {
     }
     return false;
   };
-  // A truncated list matters only if its oldest entry is still inside the window.
+  // cut off is fine as long as the rest is older than the window
   const whole = (c) => !c.pageInfo.hasPreviousPage || !c.nodes.length || Date.parse(c.nodes[0].createdAt) < start;
   const add = (n, kind, thread) => { if (!n.isMinimized && recent(n)) items.push(gqlItem(n, kind, thread)); };
 
@@ -158,7 +172,6 @@ export async function recentItems(gh, repo, hours) {
   return { items, missed };
 }
 
-/** Inspect many posts and compare the suspicious ones with each other. */
 export async function inspectAll(items, opts) {
   const scored = items.filter((i) => !TRUSTED.has(i.association) && i.userType !== 'Bot' && analyze(i.body, opts).score > 0);
   const posts = scored.map((i) => ({ text: i.body, thread: i.threadId ?? `${i.number ?? i.url}` }));
@@ -168,14 +181,26 @@ export async function inspectAll(items, opts) {
   return out;
 }
 
-export function warningText(hidden) {
+// changes when the post is edited, so an approved post cannot be swapped later
+export const fingerprint = (item) => createHash('sha256').update(`${item.nodeId}\n${item.body}`).digest('hex').slice(0, 16);
+
+const MARKER = /^<!-- rsguard((?: [0-9a-f]{16})*) -->/;
+
+/** Posts we already hid in this thread, or null if this is not one of our warnings. */
+export function readMarker(body) {
+  const m = MARKER.exec(body ?? '');
+  return m && m[1].split(' ').filter(Boolean);
+}
+
+export function warningComment(prints, hidden) {
   return [
+    `<!-- rsguard${prints.slice(-200).map((p) => ` ${p}`).join('')} -->`,
     '> [!CAUTION]',
-    `> A post in this thread looks like malware disguised as a fix${hidden ? ' and was hidden' : ''}.`,
-    '> **Do not run commands or open downloads from it.** A maintainer should review it.',
+    `> A post in this thread contains a command or download that looks like malware${hidden ? ', so it was hidden automatically' : ''}.`,
+    '> **Please do not run it or open it.**',
     '>',
-    '> If you already ran it, disconnect that computer from the internet, scan it, and change your passwords from a different device.',
+    '> If you already did, disconnect that computer from the internet, scan it, and change your passwords from a different device.',
     '>',
-    '> <sub>Posted by rsGuard. It can be wrong: maintainers can unhide the comment.</sub>',
+    '> <sub>rsGuard checks the text, not the person, and it can be wrong. If this was your post, ask a maintainer to look at it. Maintainers can unhide it, and rsGuard will leave it alone unless it is edited.</sub>',
   ].join('\n');
 }

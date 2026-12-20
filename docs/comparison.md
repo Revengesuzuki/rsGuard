@@ -1,6 +1,6 @@
 # Comparison with other open source tools
 
-Checked on 20 December 2026 by reading source code and documentation. We did not run the other tools, so "yes" means the feature exists, not how well it works. Found a mistake? Please open an issue.
+Checked on 20 December 2026 by reading source code and documentation. The other tools were not run, so "yes" means the feature exists, not how well it works. Found a mistake? Please open an issue.
 
 | | rsGuard | [AutoHide Spam Comments](https://github.com/Sambhaji-Patil/Auto-Hide-Spam-Comments) | [ai-moderator](https://github.com/github/ai-moderator) | [Niubi Guard](https://github.com/Albert-Weasker/niubi_guard) | [promptblock](https://github.com/ryandens/promptblock) | [sanitize-comment](https://github.com/yt-dlp/sanitize-comment) |
 |---|---|---|---|---|---|---|
@@ -10,7 +10,7 @@ Checked on 20 December 2026 by reading source code and documentation. We did not
 | Review comments | yes | no | yes | no | no | no |
 | Review summaries | yes | no | no | no | no | no |
 | Discussions | text and comments | comments | no | no | no | no |
-| Commit comments | yes | no | no | no | no | no |
+| Commit comments | reported | no | no | no | no | no |
 | Reads commands | yes | no | no | no | no | no |
 | Undoes command disguises | yes | no | no | no | no | no |
 | Archive link with password | yes | no | no | no | no | no |
@@ -28,6 +28,6 @@ Checked on 20 December 2026 by reading source code and documentation. We did not
 - **promptblock** uses a trained model for prompt injection. rsGuard only matches known wording.
 - **[anti-slop](https://github.com/peakoss/anti-slop)** judges the quality of pull requests. rsGuard does not.
 
-Not compared: closed source services, and GitHub Marketplace entries whose source we could not find or read.
+Not compared: closed source services, and GitHub Marketplace entries whose source could not be found or read.
 
 [Back to rsGuard](../README.md)

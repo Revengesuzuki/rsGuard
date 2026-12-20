@@ -1,9 +1,9 @@
-// Turns disguised text back into readable text. Nothing is ever executed.
+// Undoes the usual tricks for hiding a command. Works on text only, nothing is run.
 
 const INVISIBLE = /[\u00AD\u034F\u061C\u115F\u1160\u17B4\u17B5\u180E\u200B-\u200F\u202A-\u202E\u2060-\u2069\u3164\uFEFF\uFFA0]/g;
 const FOLD_LIMIT = 16_000;
 
-// The Cyrillic and Greek letters that pass for Latin ones.
+// Cyrillic and Greek letters that look Latin
 const LOOKALIKE = new Map(Object.entries({
   а: 'a', в: 'b', с: 'c', ԁ: 'd', е: 'e', һ: 'h', і: 'i', ј: 'j', к: 'k', ӏ: 'l', м: 'm', п: 'n', о: 'o', р: 'p', ԛ: 'q',
   г: 'r', ѕ: 's', т: 't', ц: 'u', ѵ: 'v', ԝ: 'w', х: 'x', у: 'y', А: 'A', В: 'B', С: 'C', Е: 'E', Н: 'H', І: 'I', Ј: 'J',
@@ -12,7 +12,7 @@ const LOOKALIKE = new Map(Object.entries({
 }));
 const MIXED_WORD = /[A-Za-z\u0370-\u03FF\u0400-\u052F\u0261\u0131]{2,60}/g;
 
-/** Replace look-alike letters, but only in words that mix alphabets. */
+/** Only touches words that mix alphabets, so normal Russian or Greek stays as it is. */
 export function foldLookalikes(text) {
   return text.replace(MIXED_WORD, (w) => {
     if (!/[A-Za-z]/.test(w) || !/[^A-Za-z]/.test(w)) return w;
@@ -21,9 +21,9 @@ export function foldLookalikes(text) {
   });
 }
 
-/** Count characters that carry hidden data (Unicode tags, variation selectors). */
+/** Length of the longest run of characters that can smuggle text (tags, variation selectors). */
 export function hiddenDataLength(text) {
-  // Flag emoji such as Scotland legitimately use tag characters.
+  // the flags of Scotland, Wales and England are built from tags too
   const t = text.replace(/\u{1F3F4}[\u{E0020}-\u{E007F}]{1,8}/gu, '');
   let best = 0;
   for (const m of t.matchAll(/[\u{E0000}-\u{E01EF}]{4,}|[\uFE00-\uFE0E]{4,}/gu)) best = Math.max(best, m[0].length);
@@ -55,7 +55,7 @@ function atob8(s) {
   try { return atob(s); } catch { return ''; }
 }
 
-/** Decode Base64 that turns out to be readable text (UTF-8 or UTF-16LE). */
+/** PowerShell uses UTF-16 for -EncodedCommand, everyone else UTF-8. */
 export function decodeBlobs(text, limit = 6) {
   const out = [];
   for (const m of text.matchAll(/[A-Za-z0-9+/]{16,}={0,2}/g)) {
@@ -73,10 +73,7 @@ export function decodeBlobs(text, limit = 6) {
 const STR = `'([^'\\n]{0,400})'|"([^"\\n$]{0,400})"`;
 const joinList = (list, sep) => [...list.matchAll(new RegExp(STR, 'g'))].map((m) => m[1] ?? m[2]).join(sep);
 
-/**
- * Fold the string tricks used to break up commands: 'a'+'b', -join, -f,
- * .Replace(), [char]105, i`ex, p^owershell, $x='..' and reversed strings.
- */
+/** 'a'+'b', -join, -f, .Replace(), [char]105, i`ex, p^owershell, $x='..' */
 export function unfold(input) {
   let t = input.slice(0, FOLD_LIMIT);
   const rest = input.slice(FOLD_LIMIT);

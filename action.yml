@@ -14,11 +14,14 @@ inputs:
     description: Score (1-100) at which a post is called suspicious
     default: '40'
   hide-at:
-    description: Score (1-100) at which a comment is hidden
-    default: '70'
+    description: Lowest score (1-100) for hiding a comment. A post also needs three separate kinds of evidence.
+    default: '60'
   label:
-    description: Label added to the thread in protect mode. Empty turns it off.
+    description: Label for threads with a malicious post. Empty turns it off.
     default: possible-malware
+  review-label:
+    description: Label for threads with a suspicious post. Empty turns it off.
+    default: needs-security-review
   ignore-label:
     description: Threads with this label are never changed
     default: rsguard-ignore
@@ -26,7 +29,7 @@ inputs:
     description: Post one warning per thread in protect mode
     default: 'true'
   allow:
-    description: Extra trusted install addresses, separated by commas or spaces. A hostname, or a hostname with a path prefix.
+    description: Extra trusted install addresses, separated by commas or spaces. A hostname, or a hostname with a path prefix. Commands in your README are trusted already.
     default: ''
   sweep-hours:
     description: How far back scheduled and manual runs look

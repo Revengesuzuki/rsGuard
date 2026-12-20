@@ -13,20 +13,26 @@ in December 2026.
 rsGuard catches the reply, hides it in your repository and tells readers not to run it. It works from fixed rules, so it
 needs no AI service, no API key and no server.
 
+On 725,352 real posts from 120 randomly chosen days, it hid two. Both were attacks.
+[How that was measured](docs/accuracy.md)
+
 ## One fake fix, taken apart
 
 <picture><source media="(prefers-color-scheme: light)" srcset="docs/images/issue-light.webp"><img src="docs/images/issue-dark.webp" width="100%" alt="An issue thread. The reply from dev-helper-7731 carries a red rsGuard warning above its command."></picture>
 
-| What the reply does | Points |
-|---|---:|
-| Downloads code with PowerShell and runs it | 50 |
-| Cuts the address into pieces, so nobody can read where it leads | 40 |
-| Asks you to run it | 10 |
-| Claims it worked | 10 |
-| **Total, capped at 100** | **100** |
+| What the reply does | Kind of evidence | Points |
+|---|---|---:|
+| Downloads code with PowerShell and runs it | Danger | 30 |
+| Cuts the address into pieces, so nobody can read where it leads | Proof | 30 |
+| Asks you to run it | Lure | 15 |
+| Claims it worked | Lure | 15 |
+| **Total** | | **90** |
 
-From 40 points a post is *suspicious* and gets a label. From 70 it is *malicious* and gets hidden. A brand-new account or
-an instant reply adds points too, but only if the text is already dangerous. Nobody is flagged for being new.
+A comment is hidden from 60 points, and only with all three kinds of evidence: something dangerous, a lure, and proof
+that it is not normal advice. From 40 points it is *suspicious* and gets a label for you to check. That is why an install
+command, a password in a log or a new account is not a problem by itself.
+
+These always stay visible: comments that quote or warn about an attack, and comments by the person who opened the thread.
 
 <sub>The screenshots show real rsGuard output on invented posts, on a test page.</sub>
 
@@ -55,11 +61,12 @@ an instant reply adds points too, but only if the text is already dangerous. Nob
 1. Save [`examples/report.yml`](examples/report.yml) as `.github/workflows/rsguard.yml`. This mode only writes a report.
 2. Read the job summary for a few days.
 3. When you agree with it, switch to [`examples/protect.yml`](examples/protect.yml). Now rsGuard hides malicious comments,
-   adds the label `possible-malware` and posts one warning per thread.
+   adds a label and posts one warning per thread. Suspicious posts only get the label `needs-security-review`.
 
    <picture><source media="(prefers-color-scheme: light)" srcset="docs/images/summary-light.webp"><img src="docs/images/summary-dark.webp" width="620" alt="Job summary with three flagged posts, their scores, reasons and the action taken"></picture>
 
-Does your project have its own install script? Trust its address, or rsGuard may flag people who recommend it:
+rsGuard trusts [250 well-known installers](engine/installers.js) and the install commands in your README. If yours is
+written down somewhere else, add its address:
 
 ```yaml
 with:
@@ -129,21 +136,23 @@ Harmless posts edited into a lure later, the same text spread over several threa
 task which runs when someone opens the folder.
 </details>
 
-All 38 rules, with their points and where each trick has been seen, are in [docs/rules.md](docs/rules.md).
+All 39 rules, with their points and where each trick has been seen, are in [docs/rules.md](docs/rules.md).
 
 ## When it gets one wrong
 
-Unhide the comment and add the label `rsguard-ignore`. rsGuard then leaves that thread alone. It never deletes a post or
-blocks a user. Owners, members and collaborators are skipped, and [well-known installers](engine/rules.js) are trusted.
+Unhide the comment. rsGuard remembers it and leaves it alone unless someone edits it. To keep rsGuard out of a whole
+thread, add the label `rsguard-ignore`. It never deletes a post or blocks a user, and it skips owners, members and
+collaborators.
 
-Then please [send us the case](CONTRIBUTING.md), but never paste a working malicious command.
+Then please [report it](CONTRIBUTING.md), but never paste a working malicious command.
 
 ## Before you rely on it
 
-- **We do not know how many real attacks it catches.** [docs/accuracy.md](docs/accuracy.md) shows what we have measured.
+- **New tricks can get through.** The two big campaigns it was built on are caught almost completely. How it does against
+  the next one is unknown.
 - **The email may already be out.** GitHub can notify people before the comment is hidden.
 - **Only comments and reviews can be hidden.** Issue, pull request and discussion text gets the label and the warning.
-  Release notes are only reported.
+  Release notes and commit comments are only reported.
 - **Some checks run hourly:** pull request text and files, reviews and commit comments.
 - **It does not read** images, wikis or the pages behind links.
 

@@ -1,5 +1,5 @@
-// Samples are stored with a "¦" inside commands and addresses, so nothing in
-// this repository works when copied. It is removed only in memory.
+// The samples carry a "¦" inside every command and address, so nothing in this
+// repository works when someone copies it.
 import { readFileSync } from 'node:fs';
 export function loadCorpus(name) {
   return readFileSync(new URL(`../corpus/${name}.jsonl`, import.meta.url), 'utf8').split('\n').filter(Boolean).map((l) => {

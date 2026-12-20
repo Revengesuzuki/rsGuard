@@ -14,5 +14,5 @@ export function analyzeFiles(files) {
     if (AGENT_FILE.test(f.filename)) hits.add('agent-config');
   }
   const signals = [...hits].map((id) => ({ id, points: RULE[id].points, text: RULE[id].text }));
-  return { score: Math.min(100, signals.reduce((n, s) => n + s.points, 0)), signals, cautionary: false };
+  return { score: Math.min(100, signals.reduce((n, s) => n + s.points, 0)), signals, hold: null };
 }

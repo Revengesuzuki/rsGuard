@@ -20,6 +20,13 @@ Exit code: 0 nothing found, 1 something flagged, 2 wrong usage or incomplete sca
 rsguard never changes anything on GitHub, opens a link or runs a command.
 Set GITHUB_TOKEN to also scan discussions, reviews and commit comments.`;
 
+const HOLD = {
+  warning: 'it warns others',
+  quote: 'it quotes another post',
+  'own-thread': 'its author opened the thread',
+  evidence: 'there is not enough evidence to hide it',
+};
+
 let args;
 try {
   args = parseArgs({
@@ -28,7 +35,7 @@ try {
   });
 } catch (e) { console.error(`${e.message}\n\n${HELP}`); process.exit(2); }
 const { values: v, positionals: [command, target] } = args;
-const why = (r) => [...r.signals.map((s) => `  +${s.points} ${s.text}`), ...(r.cautionary ? ['  Looks like a warning to others, so it would not be hidden'] : [])].join('\n');
+const why = (r) => [...r.signals.map((s) => `  +${s.points} ${s.text}`), ...(r.score >= 60 && r.hold ? [`  Would stay visible: ${HOLD[r.hold]}`] : [])].join('\n');
 
 if (v.help) console.log(HELP);
 else if (command === 'rules') {
