@@ -1,0 +1,19 @@
+# Sources
+
+Public reports behind the rules, checked on 20 December 2026.
+
+| Trick | Report |
+|---|---|
+| PowerShell "fix" in comments, address built from pieces | [BleepingComputer, Dec 2026](https://www.bleepingcomputer.com/news/security/fake-fixes-in-openai-codex-claude-code-github-issues-push-malware/) |
+| Archive link with a password | [Gen, 2024](https://www.gendigital.com/blog/news/innovation/lumma-stealer-github) |
+| Fake security issue, then "press Win+R and paste" | [BleepingComputer, Sep 2024](https://www.bleepingcomputer.com/news/security/clever-github-scanner-campaign-abusing-repos-to-push-malware/) |
+| Fake VS Code alerts in Discussions | [BleepingComputer, Mar 2026](https://www.bleepingcomputer.com/news/security/fake-vs-code-alerts-on-github-spread-malware-to-developers/amp/) |
+| Malware attached to a comment under a trusted repository's address | [BleepingComputer, Apr 2024](https://www.bleepingcomputer.com/news/security/github-comments-abused-to-push-malware-via-microsoft-repo-urls/) |
+| Fake login alerts that lead to a malicious OAuth app | [Abnormal, 2025](https://abnormal.ai/threat-intelligence/digest/fake-github-alerts-oauth-phishing-developer-accounts) |
+| Editor tasks that run when a folder is opened | [Trend Micro, Apr 2026](https://www.trendmicro.com/en/research/26/d/void-dokkaebi-uses-fake-job-interview-lure-to-spread-malware-via-code-repositories.html) |
+| Orders to AI assistants in issues | [Datadog](https://datadoghq.com/blog/engineering/stopping-hackerbot-claw-with-bewaire), [Microsoft, Jun 2026](https://microsoft.com/en-us/security/blog/2026/06/05/securing-ci-cd-in-agentic-world-claude-code-github-action-case) |
+| Windows system tools: mshta, finger, nslookup | [Kaspersky](https://www.kaspersky.com/blog/clickfix-attack-variations/55340/) |
+| Remote share mapped and run | [The Hacker News, Mar 2026](https://thehackernews.com/2026/03/investigating-new-click-fix-variant.html?m=0) |
+| macOS: decode to shell, curl to shell, quarantine removal | [Microsoft, May 2026](https://microsoft.com/en-us/security/blog/2026/05/06/clickfix-campaign-uses-fake-macos-utilities-lures-deliver-infostealers) |
+
+[Back to rsGuard](../README.md)

@@ -1,0 +1,22 @@
+.rsguard-banner {
+  --rg-line: #e3ddd6; --rg-back: #faf8f5; --rg-text: #1f211d; --rg-soft: #5c5f58; --rg-mark: #a8443a; --rg-tag: #f3dcd8; --rg-tag-text: #8a3229;
+  box-sizing: border-box; margin: 0 0 16px; padding: 14px 16px; border: 1px solid var(--rg-line); border-left: 3px solid var(--rg-mark); border-radius: 6px;
+  background: var(--rg-back); color: var(--rg-text); font: 14px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", "Noto Sans", sans-serif;
+}
+.rsguard-banner[data-level="suspicious"] { --rg-mark: #a67c2d; --rg-tag: #f3e7cb; --rg-tag-text: #6f5012; }
+.rsguard-banner .rsguard-title { margin: 0; font-weight: 600; }
+.rsguard-banner .rsguard-tag { display: inline-block; margin-right: 8px; padding: 1px 7px; border-radius: 4px; background: var(--rg-tag); color: var(--rg-tag-text); font-size: 12px; }
+.rsguard-banner ul { margin: 6px 0 0; padding-left: 18px; list-style: disc; color: var(--rg-soft); }
+.rsguard-banner li { margin: 0; }
+.rsguard-banner .rsguard-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 14px; margin: 10px 0 0; color: var(--rg-text); }
+.rsguard-banner button { padding: 0; border: 0; background: none; color: var(--rg-soft); font: inherit; text-decoration: underline; text-underline-offset: 2px; cursor: pointer; }
+.rsguard-banner button:hover { color: var(--rg-text); }
+.rsguard-banner button:focus-visible { outline: 2px solid var(--rg-mark); outline-offset: 3px; border-radius: 2px; }
+.rsguard-blocked pre, .rsguard-blocked :not(pre) > code { box-shadow: 0 0 0 1px #a8443a; }
+
+html[data-color-mode="dark"] .rsguard-banner { --rg-line: #34302c; --rg-back: #1a1816; --rg-text: #ece9e3; --rg-soft: #a9a59d; --rg-mark: #c8594d; --rg-tag: #4a2621; --rg-tag-text: #f0b5ac; }
+html[data-color-mode="dark"] .rsguard-banner[data-level="suspicious"] { --rg-mark: #c39a4a; --rg-tag: #40331a; --rg-tag-text: #ecd09a; }
+@media (prefers-color-scheme: dark) {
+  html[data-color-mode="auto"] .rsguard-banner { --rg-line: #34302c; --rg-back: #1a1816; --rg-text: #ece9e3; --rg-soft: #a9a59d; --rg-mark: #c8594d; --rg-tag: #4a2621; --rg-tag-text: #f0b5ac; }
+  html[data-color-mode="auto"] .rsguard-banner[data-level="suspicious"] { --rg-mark: #c39a4a; --rg-tag: #40331a; --rg-tag-text: #ecd09a; }
+}

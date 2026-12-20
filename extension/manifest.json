@@ -1,0 +1,19 @@
+{
+  "manifest_version": 3,
+  "name": "rsGuard for GitHub",
+  "version": "0.2.0",
+  "description": "Warns you before you copy a malicious \"fix\" from a GitHub comment.",
+  "icons": { "48": "icon48.png", "128": "icon128.png" },
+  "content_scripts": [
+    {
+      "matches": ["https://github.com/*", "https://gist.github.com/*"],
+      "exclude_matches": ["https://github.com/login*", "https://github.com/settings/*"],
+      "js": ["engine.js", "content.js"],
+      "css": ["content.css"],
+      "run_at": "document_idle"
+    }
+  ],
+  "browser_specific_settings": {
+    "gecko": { "id": "rsguard@revengesuzuki.me", "strict_min_version": "140.0", "data_collection_permissions": { "required": ["none"] } }
+  }
+}

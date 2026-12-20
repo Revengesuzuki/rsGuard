@@ -1,0 +1,16 @@
+{
+  "name": "rsguard",
+  "version": "0.2.0",
+  "description": "Finds malware posted as a fix in GitHub issues, pull requests, reviews and discussions.",
+  "type": "module",
+  "license": "MIT",
+  "repository": "github:Revengesuzuki/rsguard",
+  "bin": { "rsguard": "bin/rsguard.js" },
+  "files": ["bin", "engine", "src"],
+  "engines": { "node": ">=20" },
+  "scripts": {
+    "test": "node --test",
+    "benchmark": "node scripts/benchmark.js",
+    "build:extension": "node scripts/build-extension.js"
+  }
+}
