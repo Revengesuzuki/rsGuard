@@ -37,6 +37,20 @@ The comments were collected with a separate text search and checked by pattern, 
 written with these campaigns in view**, so this shows that they fit known attacks. It does not predict the next one.
 Nearly all of the August comments use one of three texts.
 
+## Check of version 1.0.1
+
+Version 1.0.1 changes when a warning or a quote keeps a post visible. On 21 December 2026 it ran next to 1.0.0 on the
+same posts:
+
+| Posts | Count | Hidden by 1.0.0 | Hidden by 1.0.1 |
+|---|---:|---:|---:|
+| Three random hours from each of 120 days, November 2025 to December 2026 | 524,102 | 0 | 0 |
+| December 2026 campaign | 116,943 | 80 | 80 |
+| August 2024 campaign | 937,553 | 29,400 | 29,400 |
+
+Every verdict was the same in both versions. No post in this data used the trick that 1.0.1 closes, so six invented
+samples cover it. Account age was only estimated, and some of the 120 days may also be in the first measurement.
+
 ## What to keep in mind
 
 - The archive does not say who is a member of a project. Only owners were left out, so many posts counted here would have

@@ -1,4 +1,4 @@
-<picture><source media="(prefers-color-scheme: light)" srcset="docs/images/banner-light.webp"><img src="docs/images/banner-dark.webp" width="100%" alt="rsGuard. A red comment claiming to fix a bug stands out from the other replies in an issue."></picture>
+<picture><source media="(prefers-color-scheme: light)" srcset="docs/images/banner-light.webp"><img src="docs/images/banner-dark.webp" width="100%" alt="rsGuard. An adhesive bandage used as bait on a fish hook."></picture>
 
 # Malware is posted as bug fixes. rsGuard finds it.
 
@@ -75,6 +75,20 @@ with:
 ```
 
 More settings are in [`action.yml`](action.yml).
+
+#### Updates
+
+The examples name an exact version, so nothing changes in your repository until you change it. To hear about new versions,
+save this as `.github/dependabot.yml`. Dependabot then opens a pull request for each release.
+
+```yaml
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+```
 
 ### Browser extension
 
@@ -153,7 +167,9 @@ Then please [report it](CONTRIBUTING.md), but never paste a working malicious co
 - **The email may already be out.** GitHub can notify people before the comment is hidden.
 - **Only comments and reviews can be hidden.** Issue, pull request and discussion text gets the label and the warning.
   Release notes and commit comments are only reported.
-- **Some checks run hourly:** pull request text and files, reviews and commit comments.
+- **Some checks run hourly:** pull request text and files, reviews and commit comments. In a public repository GitHub turns
+  scheduled workflows off after 60 days without activity, and these checks stop until you turn rsGuard on again in the
+  **Actions** tab.
 - **It does not read** images, wikis or the pages behind links.
 
 Other tools do some things better. [docs/comparison.md](docs/comparison.md) says which.

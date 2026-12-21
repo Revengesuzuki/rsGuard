@@ -57,6 +57,17 @@ const FIX_CLAIM = /\b(?:this|it|that|which)\s{1,3}(?:\w{1,10}\s{1,3})?(?:fixed|s
 const URGENT = /\b(?:unusual|suspicious|unauthori[sz]ed)\s{1,3}(?:login|sign-?in|access|activity)|\b(?:update|patch|act)\s{1,3}immediately\b|\bcritical\s{1,3}(?:security\s{1,3})?(?:vulnerability|update|alert)\b|\bsecurity\s{1,3}(?:alert|vulnerability\s{1,3}detected)\b|\baccount\s{1,3}(?:will\s{1,3}be|has\s{1,3}been)\s{1,3}(?:suspended|locked|deleted|restricted|compromised)\b|\bgithub\s{1,3}(?:security|support|scanner)\s{0,3}(?:team|notice)?\b/i;
 const PASSWORD = /(?:^|[^\p{L}\w-])(?:password|passcode|pass|pwd|pw|parola|şifre(?:si)?|пароль|contraseña|senha|mot de passe|passwort|密码)\s{0,3}(?:is\s|:|-\s|：)[\s*_`]{0,4}(?![!$<{(*[])\S/imu;
 const CAUTION = /\b(?:do\s?n[o']?t|never|nobody\s{1,3}should|(?:won|wouldn)['’]?t)\s{1,3}(?:\w{1,10}\s{1,3}){0,2}(?:run|execute|open|click|download|paste|install|trust)\b|(?<!\bnot\s)(?<!\bno\s)(?<!\bnot\sa\s)(?<!\banti[ -]?)\b(?:malware|malicious|virus(?:es)?|trojan|scam(?:mer)?s?|infostealer|stealer|phishing|obfuscated|spam|rat\s{1,3}malware)\b|вирус|троян|скам|вредонос|стиллер|病毒|木马|恶意|骗|바이러스|악성|ウイルス|マルウェア|\bvirüs|zararlı|dolandırıcı|çalıştırmayın|\bschadsoftware\b|\bmaliciel\b/i;
+// The words above turn up in lures too ("don't open a new issue"). When a post also
+// sells a command, the warning has to be about that command.
+const BAD = '(?:malware|malicious|virus(?:es)?|trojan|scam(?:mer)?s?|infostealer|stealer|phishing|obfuscated|spam)';
+const AIMED = new RegExp([
+  '\\b(?:do\\s?n[o\']?t|never|nobody\\s{1,3}should|(?:i|we)\\s{1,3}(?:won|wouldn)[\'’]?t)\\s{1,3}(?:\\w{1,10}\\s{1,3}){0,2}(?:run|execute|open|click|download|paste|install|trust)\\s{1,3}(?:on\\s{1,3})?(?:(?:this|that|it|them|these|those|any\\s{1,3}of\\s{1,3}(?:this|these|it))\\b|(?:the\\s{1,3}|any\\s{1,3}|random\\s{1,3}|unknown\\s{1,3})(?:\\w{1,12}\\s{1,3}){0,2}(?:commands?|scripts?|links?|files?|code|archives?|zip|comments?)\\b)(?!\\s{1,3}(?:twice|again|as|with|without|unless|until|before|while|more|in|from|on|if)\\b)',
+  `\\b(?:this|that|it|these|those|above|links?|commands?|scripts?|comments?|files?|accounts?|users?|contains?|careful|beware|warning|reported|nice|obvious|likely|probably|possibly)\\b[^\\n.!?]{0,80}\\b${BAD}\\b`,
+  `^\\W{0,10}(?:\\w{1,12}\\s{1,3}){0,2}${BAD}\\W{0,10}$`,
+  'вирус|троян|скам|вредонос|стиллер|病毒|木马|恶意|骗|바이러스|악성|ウイルス|マルウェア|\\bvirüs|zararlı|dolandırıcı|çalıştırmayın|\\bschadsoftware\\b|\\bmaliciel\\b',
+].join('|'), 'im');
+// "it is not a virus", "Defender calls it a trojan, that is a false positive"
+const REASSURED = new RegExp(`\\bfalse\\s{1,3}(?:positive|alarm)|\\b(?:not|no|isn['’]?t|without|zero|free\\s{1,3}of)\\s{1,3}(?:\\w{1,10}\\s{1,3}){0,2}${BAD}\\b|не\\s{1,3}вирус|不是病毒|virüs\\s{1,3}(?:değil|yok)|zararlı\\s{1,3}değil`, 'i');
 // replies sent by mail drag the whole thread along
 const MAIL_REPLY = /-{2,}\s{0,3}(?:replied|original|forwarded)\s{1,3}message\s{0,3}-{2,}|\*{3}@\*{3}\.\*{3}|^On\s[^\n]{5,200}\bwrote:\s*$/im;
 
@@ -340,14 +351,23 @@ export function analyze(body, ctx = {}) {
 
   function reasonToHold() {
     if (ctx.isThreadAuthor) return 'own-thread';
-    if (CAUTION.test(text)) return 'warning';
     const danger = [...hits].filter((id) => DANGER.has(id));
     const unquoted = text.replace(/^[ \t]{0,3}>.*$/gm, '');
-    if (danger.length && unquoted !== text) {
-      const left = new Set([...scan(unquoted), ...linkSignals(unquoted, parseUrls(unquoted), repo, isSafe, ctx.isOpening)]);
-      if (!danger.some((id) => left.has(id))) return 'quote';
+    const own = unquoted.replace(/(`{3,}|~{3,})[\s\S]*?(?:\1|$)/g, ' ').replace(/`[^`\n]{0,2000}`/g, ' ');
+    const sells = FIX_CLAIM.test(own) || RUN_REQUEST.test(own) || PASTE_RUN.test(own);
+    if (CAUTION.test(text) && (!sells || (AIMED.test(own) && !REASSURED.test(own)))) return 'warning';
+    const dangerIn = (t) => {
+      const left = new Set([...scan(t), ...linkSignals(t, parseUrls(t), repo, isSafe, ctx.isOpening)]);
+      return danger.some((id) => left.has(id));
+    };
+    if (danger.length && unquoted !== text && !dangerIn(unquoted)) {
+      // a real quote brings the sales talk along, a lure only dresses its command up as one
+      const quoted = text.match(/^[ \t]{0,3}>.*$/gm).join('\n').replace(/^[ \t]{0,3}>[ \t]?/gm, '');
+      if (!(FIX_CLAIM.test(own) && RUN_REQUEST.test(own)) || FIX_CLAIM.test(quoted) || RUN_REQUEST.test(quoted)) return 'quote';
     }
-    if (MAIL_REPLY.test(text)) return 'quote';
+    // only what follows the mail header is quoted
+    const mail = MAIL_REPLY.exec(text);
+    if (mail && !dangerIn(text.slice(0, mail.index))) return 'quote';
     return danger.length && has(PROOF) && (has(LURE) || isCovert(hits)) ? null : 'evidence';
   }
 }
