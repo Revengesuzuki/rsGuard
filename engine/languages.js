@@ -9,7 +9,9 @@
 // Capitals and accents do not matter: "çözüldü" also finds "Cozuldu".
 //
 // What the lists mean:
-//   fix       it worked, or same problem here
+//   fix       it worked
+//   same      same problem here
+//   doubt     "is this safe". Counts when a question mark follows
 //   run       verbs that ask you to run something. Counts next to a word from thing or place
 //   thing     command, code, script
 //   place     where you would type it (PowerShell, cmd and terminal are always included)
@@ -24,8 +26,8 @@
 //   harmless  "not a virus"
 export const LANGUAGES = {
   tr: {
-    fix: ['düzeldi', 'çözüldü', 'çözdü', 'çözdüm', 'çözülür', 'çözülecek', 'düzelir', 'düzelecek', 'işe yaradı', '(sorun|hata|problem)~ … (gitti|giderildi|kayboldu|kalmadı)', '(bende|benim)~ … (çalıştı|oldu)',
-      'aynı (sorun|hata|problem)~', '(sorunu|hatayı|problemi)~ … (çözer|çözüyor|çözecek|çözen|düzeltir|düzeltiyor|düzeltecek|gideriyor|giderir)', '(çözmek|düzeltmek|gidermek) için'],
+    fix: ['düzeldi', 'çözüldü', 'çözdü', 'çözdüm', 'çözülür', 'çözülecek', 'düzelir', 'düzelecek', 'işe yaradı', '(sorun|hata|problem)~ … (gitti|giderildi|kayboldu|kalmadı)', '(bende|benim)~ … (çalıştı|oldu)', '(sorunu|hatayı|problemi)~ … (çözer|çözüyor|çözecek|çözen|düzeltir|düzeltiyor|düzeltecek|gideriyor|giderir)', '(çözmek|düzeltmek|gidermek) için'],
+    same: ['aynı (sorun|hata|problem)~'], doubt: ['(güvenli|güvenilir|zararlı|virüs|gerçek|sahte) m(i|ı|u|ü)~'],
     run: ['çalıştır', 'çalıştırın', 'çalıştırınız', 'çalıştırıp', 'çalıştırman~', 'çalıştırmak', 'çalıştırmalısın~', 'girin', 'yazın', 'yazıp', 'kullanın', 'uygulayın', 'yürütün'],
     thing: ['komut~', 'kodu', 'kodları', 'betiği', 'scripti'],
     place: ['komut istemi~', 'komut satırı~', 'konsol~', 'terminal~', 'powershell~', 'çalıştır penceresi~'],
@@ -41,7 +43,8 @@ export const LANGUAGES = {
   },
   es: {
     fix: ['(me|nos) (funcionó|funciona|sirvió)', '(lo|se) (solucionó|resolvió|arregló|soluciona|resuelve|arregla)', '(solucionó|resolvió|arregló|corrigió|soluciona|resuelve|arregla|corrige) (el|este|ese|mi) (problema|error|fallo)',
-      'solucionado', '(problema|error) resuelto', 'mism(o|a) (problema|error|fallo)'],
+      'solucionado', '(problema|error) resuelto'],
+    same: ['mism(o|a) (problema|error|fallo)'], doubt: ['(es|será|son) (est~ |un )?(segur~|fiable~|confiable~|virus|malware|estafa|legítim~)'],
     run: ['ejecuta', 'ejecute', 'ejecuten', 'ejecutar', 'ejecútalo', 'corre', 'corra', 'abre', 'abra', 'escribe', 'escriba'],
     thing: ['comando~', 'código'], place: ['consola', 'símbolo del sistema', 'línea de comandos'],
     ask: ['(usa|use|utiliza|utilice|copia|copie) (este|el siguiente|estos) (comando|código)~'],
@@ -55,7 +58,8 @@ export const LANGUAGES = {
     harmless: ['(no es|no tiene|sin|ningún) (un )?(virus|malware|troyano|malicios~)'],
   },
   pt: {
-    fix: ['funcionou', 'resolveu', 'corrigiu', 'resolvido', '(isso|isto|esse|este) … (resolve|corrige|conserta)', '(problema|erro) (corrigido|sumiu)', 'mesmo (problema|erro)', 'deu certo'],
+    fix: ['funcionou', 'resolveu', 'corrigiu', 'resolvido', '(isso|isto|esse|este) … (resolve|corrige|conserta)', '(problema|erro) (corrigido|sumiu)', 'deu certo'],
+    same: ['mesmo (problema|erro)'], doubt: ['(é|são|será) (ist~ |ess~ |um )?(segur~|confiável|vírus|malware|golpe|legítim~)'],
     run: ['executem', 'executar', 'rodem', 'rodar', 'digite', 'digitem', 'insira', 'abra'],
     thing: ['comando~', 'código'], place: ['prompt de comando', 'linha de comando'],
     ask: ['(execute|rode|use|utilize|copie) (este|esse|esses|o seguinte|o) (comando|código)~', '(execute|rode|cole) (isso|isto) (no|na|em)'],
@@ -69,7 +73,8 @@ export const LANGUAGES = {
     harmless: ['(não é|não tem|sem|nenhum) (um )?(vírus|malware|malicios~)'],
   },
   fr: {
-    fix: ['résolu', '(ça|cela|ceci) (a |m\'a )?(marche|marché|fonctionne|fonctionné|corrigé|réglé|résout|corrige|règle)', '(a|ai) (corrigé|réglé) (le|mon|ce|cette)', '(problème|erreur|bug) (corrigé|réglé|disparu)e?', 'même (problème|erreur|souci|bug)'],
+    fix: ['résolu', 'a (tout |bien )?(réglé|corrigé|arrangé)', '(ça|cela|ceci) (a |m\'a )?(marche|marché|fonctionne|fonctionné|corrigé|réglé|résout|corrige|règle)', '(a|ai) (corrigé|réglé) (le|mon|ce|cette)', '(problème|erreur|bug) (corrigé|réglé|disparu)e?'],
+    same: ['même (problème|erreur|souci|bug)'], doubt: ['(est|est-ce|est-il|est-elle) … (sûr~|fiable~|virus|malware|arnaque|légitime~)'],
     run: ['exécute', 'exécutez', 'exécuter', 'lancez', 'lancer', 'tapez', 'taper', 'entrez', 'saisissez', 'ouvrez'],
     thing: ['commandes?', 'le code', 'ce code'], place: ['invite de commandes?', 'ligne de commandes?'],
     ask: ['(utilise|utilisez|lance|tape|copiez) (cette|la) commande'],
@@ -83,8 +88,8 @@ export const LANGUAGES = {
     harmless: ['(pas|aucun|sans) (un |de )?(virus|malware)'],
   },
   de: {
-    fix: ['(hat|haben) … (geholfen|geklappt|behoben|gelöst)', '(bei|für) mich? … (funktioniert|geholfen|geklappt)', 'funktioniert bei mir', '(läuft|lief|geht|ging) (es )?(jetzt|wieder|bei mir)', '(problem|fehler) … (behoben|gelöst|weg|verschwunden)', '(behebt|löst) (das|den|dieses)',
-      '(gleiche|selbe|dasselbe|identische)~ (problem|fehler)'],
+    fix: ['(hat|haben) … (geholfen|geklappt|behoben|gelöst)', '(bei|für) mich? … (funktioniert|geholfen|geklappt)', 'funktioniert bei mir', '(läuft|lief|geht|ging) (es )?(jetzt|wieder|bei mir)', '(problem|fehler) … (behoben|gelöst|weg|verschwunden)', '(behebt|löst) (das|den|dieses)'],
+    same: ['(gleiche|selbe|dasselbe|identische)~ (problem|fehler)'], doubt: ['(ist|sind) … (sicher|seriös|echt|virus|malware|betrug|schadsoftware)'],
     run: ['führe', 'führen sie', 'ausführen', 'ausführt', 'eingeben', 'gib', 'geben sie', 'starte', 'nutze', 'verwende', 'benutze'],
     thing: ['befehl~', 'kommando~', 'den code', 'diesen code', 'skript'], place: ['eingabeaufforderung', 'konsole', 'kommandozeile'],
     paste: ['einfügen', 'einfügt', 'füge', 'fügen sie'],
@@ -97,7 +102,8 @@ export const LANGUAGES = {
     harmless: ['(kein|keine|keinen|ohne) (virus|viren|trojaner|malware|schadsoftware)'],
   },
   it: {
-    fix: ['risolto', '(ha|mi ha) (funzionato|sistemato)', '(funziona|funzionato) per me', 'risolve (il|questo)', 'stesso (problema|errore)'],
+    fix: ['risolto', '(ha|mi ha) (funzionato|sistemato)', '(funziona|funzionato) per me', 'risolve (il|questo)'],
+    same: ['stesso (problema|errore)'], doubt: ['(è|sono) … (sicur~|affidabil~|virus|malware|truffa|legittim~)'],
     run: ['esegui', 'eseguite', 'esegua', 'eseguire', 'digita', 'digitate', 'inserisci', 'apri', 'aprite'],
     thing: ['comando', 'comandi', 'codice'], place: ['terminale', 'prompt dei comandi', 'riga di comando'],
     ask: ['(usa|usate|lancia|copia) (questo|il seguente) (comando|codice)'],
@@ -110,7 +116,8 @@ export const LANGUAGES = {
     harmless: ['(non è|nessun|senza) (un )?(virus|malware)'],
   },
   pl: {
-    fix: ['pomogło', 'zadziałało', 'u mnie … działa', 'działa u mnie', 'naprawiło', 'rozwiązało', 'rozwiązane', '(problem|błąd) … (rozwiązany|naprawiony|zniknął)', '(ten sam|taki sam) (problem|błąd)'],
+    fix: ['pomogło', 'zadziałało', 'u mnie … działa', 'działa u mnie', 'naprawiło', 'rozwiązało', 'rozwiązane', '(problem|błąd) … (rozwiązany|naprawiony|zniknął)'],
+    same: ['(ten sam|taki sam) (problem|błąd)'], doubt: ['czy … (bezpieczn~|wirus~|legaln~|oszustw~|prawdziw~)'],
     run: ['uruchom', 'uruchomić', 'uruchomcie', 'wykonaj', 'wykonać', 'wpisz', 'wpisać', 'użyj', 'otwórz'],
     thing: ['poleceni~', 'komend~', 'skrypt', 'kod'], place: ['terminal~', 'wiersz~ poleceń', 'konsol~'],
     paste: ['wklej', 'wkleić', 'wklejcie'],
@@ -123,7 +130,8 @@ export const LANGUAGES = {
     harmless: ['(to nie|bez|nie ma|żaden) (wirus|malware|trojan)~'],
   },
   ru: {
-    fix: ['помог', 'помогло', 'помогла', 'сработало', 'заработало', 'решено', 'решило', '(решил|исправил|решает|исправляет)~ … (проблем|ошибк)~', '(проблема|ошибка) … (решена|решилась|исчезла|пропала|ушла|исправлена)', '(такая|та) же (проблема|ошибка)'],
+    fix: ['помог', 'помогло', 'помогла', 'сработало', 'заработало', 'решено', 'решило', '(решил|исправил|решает|исправляет)~ … (проблем|ошибк)~', '(проблема|ошибка) … (решена|решилась|исчезла|пропала|ушла|исправлена)'],
+    same: ['(такая|та) же (проблема|ошибка)'], doubt: ['(это|он|она|там) … (безопасно|вирус|скам|правда|троян)'],
     run: ['выполните', 'выполни', 'выполнить', 'запустите', 'запусти', 'запустить', 'введите', 'введи', 'используйте', 'откройте'],
     thing: ['команд~', 'код', 'скрипт'], place: ['терминал~', 'консол~', 'командн~ строк~', 'павершелл'],
     paste: ['вставьте', 'вставь', 'вставить'],
@@ -136,7 +144,8 @@ export const LANGUAGES = {
     harmless: ['(не|нет) (вирус|троян|вредонос)~', '(вирус|троян)~ нет', 'без вирусов'],
   },
   uk: {
-    fix: ['допомогло', 'допоміг', 'спрацювало', 'запрацювало', 'вирішено', 'вирішило', '(проблема|помилка) … (вирішена|зникла|виправлена)', 'така ж (проблема|помилка)'],
+    fix: ['допомогло', 'допоміг', 'спрацювало', 'запрацювало', 'вирішено', 'вирішило', '(проблема|помилка) … (вирішена|зникла|виправлена)'],
+    same: ['така ж (проблема|помилка)'], doubt: ['(це|він|там) … (безпечно|вірус|скам|троян)'],
     run: ['виконайте', 'виконати', 'запустіть', 'запустити', 'введіть', 'використайте', 'відкрийте'],
     thing: ['команд~', 'код', 'скрипт'], place: ['термінал~', 'консол~', 'командн~ рядк~'],
     paste: ['вставте', 'вставити'],
@@ -148,7 +157,8 @@ export const LANGUAGES = {
     harmless: ['не (вірус|шкідлив)~', 'вірусів немає'],
   },
   id: {
-    fix: ['berhasil (di|untuk|buat) (saya|aku|gue)', '(di|punya) (saya|aku|gue) berhasil', 'sudah (teratasi|beres|diperbaiki)', '(masalah|error)~ … (teratasi|hilang|beres)', '(masalah|error) yang sama', 'memperbaiki (masalah|error)~'],
+    fix: ['berhasil (di|untuk|buat) (saya|aku|gue)', '(di|punya) (saya|aku|gue) berhasil', 'sudah (teratasi|beres|diperbaiki)', '(masalah|error)~ … (teratasi|hilang|beres)', 'memperbaiki (masalah|error)~'],
+    same: ['(masalah|error) yang sama'], doubt: ['(apakah|ini) … (aman|virus|penipuan|malware|asli)'],
     run: ['jalankan', 'jalanin', 'eksekusi', 'ketik', 'ketikkan', 'gunakan', 'masukkan', 'buka'],
     thing: ['perintah', 'kode', 'skrip'], place: ['konsol'],
     paste: ['tempel', 'tempelkan'],
@@ -163,7 +173,8 @@ export const LANGUAGES = {
   // without its accents Vietnamese looks like English ("gõ" is "go")
   vi: {
     accents: true,
-    fix: ['đã (sửa|khắc phục|giải quyết) (được|xong)', '(sửa|khắc phục|giải quyết) được (lỗi|vấn đề)', '(hoạt động|chạy) (được|tốt) (với|cho|trên máy) (tôi|mình)', 'hết lỗi', '(chạy|sửa|dùng) được rồi', '(cùng|cũng bị) (lỗi|vấn đề)'],
+    fix: ['đã (sửa|khắc phục|giải quyết) (được|xong)', '(sửa|khắc phục|giải quyết) được (lỗi|vấn đề)', '(hoạt động|chạy) (được|tốt) (với|cho|trên máy) (tôi|mình)', 'hết lỗi', '(chạy|sửa|dùng) được rồi'],
+    same: ['(cùng|cũng bị) (lỗi|vấn đề)'], doubt: ['(có|này) … (an toàn|virus|lừa đảo|mã độc)'],
     run: ['chạy', 'thực thi', 'nhập', 'gõ', 'sử dụng', 'dùng', 'mở'],
     thing: ['lệnh', 'đoạn mã'], place: ['dấu nhắc lệnh', 'cửa sổ lệnh'],
     paste: ['dán'],
@@ -176,7 +187,8 @@ export const LANGUAGES = {
     harmless: ['không (phải|có) (là )?(virus|mã độc)'],
   },
   ar: {
-    fix: ['(تم|لقد) (حل|إصلاح) (المشكلة|الخطأ)', '(حل|حلت|أصلح) … المشكلة', '(نجح|اشتغل|نفع) معي', 'نفس (المشكلة|الخطأ)'],
+    fix: ['(تم|لقد) (حل|إصلاح) (المشكلة|الخطأ)', '(حل|حلت|أصلح) … المشكلة', '(نجح|اشتغل|نفع) معي', '(حلها|حله|حلتها)'],
+    same: ['نفس (المشكلة|الخطأ)'], doubt: ['هل … (آمن|فيروس|موثوق|احتيال|ضار)~'],
     run: ['شغل', 'شغّل', 'قم بتشغيل', 'نفذ', 'نفّذ', 'اكتب', 'أدخل', 'استخدم', 'افتح'],
     thing: ['الأمر', 'الأوامر', 'الكود', 'السكربت'], place: ['موجه الأوامر', 'الطرفية', 'التيرمنال'],
     paste: ['الصق', 'لصق', 'والصق', 'والصقه'],
@@ -189,7 +201,8 @@ export const LANGUAGES = {
     harmless: ['(ليس|لا يوجد|بدون) فيروس~'],
   },
   hi: {
-    fix: ['(समस्या|प्रॉब्लम|एरर) … (हल|ठीक) (हो|हु)~', 'ठीक हो (गया|गई)', 'मेरे लिए काम (किया|कर)', 'यही (समस्या|एरर|प्रॉब्लम)'],
+    fix: ['(समस्या|प्रॉब्लम|एरर) … (हल|ठीक) (हो|हु)~', 'ठीक हो (गया|गई)', 'मेरे लिए काम (किया|कर)'],
+    same: ['यही (समस्या|एरर|प्रॉब्लम)'], doubt: ['(क्या|यह|ये) … (सुरक्षित|वायरस|असली|सेफ)'],
     run: ['चलाएं', 'चलाएँ', 'चलाओ', 'रन करें', 'रन करो', 'डालें', 'टाइप करें', 'दर्ज करें', 'खोलें'],
     thing: ['कमांड', 'कोड', 'स्क्रिप्ट'], place: ['टर्मिनल', 'पावरशेल', 'कमांड प्रॉम्प्ट'],
     paste: ['पेस्ट करें', 'पेस्ट करो', 'पेस्ट कर'],
@@ -204,7 +217,8 @@ export const LANGUAGES = {
   // these are written without spaces between words
   zh: {
     dense: true,
-    fix: ['(解决|解決|修复|修復)了(?!(吗|嗎|没))', '已(解决|解決|修复|修復)', '修好了', '搞定了', '(对|對)我(有用|有效)', '(亲测|親測)(有效|可用)', '(同样|同樣|一样|一樣)的?(问题|問題|错误|錯誤)', '(可以|能|即可)(解决|解決|修复|修復)'],
+    fix: ['(解决|解決|修复|修復)了(?!(吗|嗎|没))', '已(解决|解決|修复|修復)', '(修|就)好了', '搞定了', '(对|對)我(有用|有效)', '(亲测|親測)(有效|可用)', '(可以|能|即可)(解决|解決|修复|修復)'],
+    same: ['(同样|同樣|一样|一樣)的?(问题|問題|错误|錯誤)'], doubt: ['(安全|可信|病毒|木马|木馬|骗局|騙局|官方的?)(吗|嗎|么)', '(是不是|是否)(安全|病毒|木马|木馬|骗局|騙局)'],
     run: ['(运行|運行|执行|執行|输入|輸入|打开|打開|開啟)'],
     thing: ['命令', '指令', '代码', '代碼', '程式碼', '脚本', '腳本'], place: ['终端', '終端', '命令行', '命令提示符', '控制台'],
     ask: ['(运行|運行|执行|執行) ?:'],
@@ -219,7 +233,8 @@ export const LANGUAGES = {
   },
   ja: {
     dense: true,
-    fix: ['(直|治)(った|りました)', '解決(しました|した|できました|します|できます)', 'うまくいきました', '(動く|直る)ようになりました', '同じ(問題|エラー|症状|現象)'],
+    fix: ['(直|治)(った|りました)', '解決(しました|した|できました|します|できます)', 'うまくいきました', '(動く|直る)ようになりました'],
+    same: ['同じ(問題|エラー|症状|現象)'], doubt: ['(安全|ウイルス|マルウェア|詐欺|公式)(です|でしょう|なの)?か'],
     run: ['実行(して|する|すれば|すると)', '入力(して|する|すれば)', '開いて'],
     thing: ['コマンド', 'コード', 'スクリプト'], place: ['ターミナル', 'コマンドプロンプト', 'コンソール', 'パワーシェル'],
     paste: ['(貼り付け|貼付け|ペースト)(?!(ない|しない))', 'コピペ'],
@@ -233,7 +248,8 @@ export const LANGUAGES = {
   },
   ko: {
     dense: true,
-    fix: ['해결(됐|되었|됨|했|됩니다|되네|돼요)', '고쳐졌', '고쳤', '잘 (됩니다|되네요|돼요)', '(같은|동일한) (문제|오류|에러|증상)'],
+    fix: ['해결(됐|되었|됨|했|됩니다|되네|돼요)', '고쳐졌', '고쳤', '잘 (됩니다|되네요|돼요)'],
+    same: ['(같은|동일한) (문제|오류|에러|증상)'], doubt: ['(안전한가|안전한 ?거|바이러스인가|악성코드인가|믿어도)'],
     run: ['실행 ?(하세요|하시|해 ?보|해 ?주|하면|하고)', '입력 ?(하세요|하시|해 ?보|해 ?주|하면|하고)', '사용하세요', '열고'],
     thing: ['명령', '코드', '스크립트'], place: ['터미널', '명령 ?프롬프트', '파워(셸|쉘)', '콘솔'],
     paste: ['붙여 ?넣(?!지)', '복붙'],
@@ -271,7 +287,8 @@ function compile(language) {
   const password = any('password');
   const is = (language.is ?? []).map((w) => (accents ? w : bare(w))).join('|');
   return {
-    fix: any('fix'),
+    fix: any('fix'), same: any('same'),
+    doubt: language.doubt && `${any('doubt')}[^\\n]{0,30}?${dense ? '(?:[?？。]|$)' : '[?？؟]'}`,
     run: [near(run, any('thing')), near(run, place), near(paste, any('thing')), any('ask')].filter(Boolean).join('|'),
     paste: near(paste, place),
     // a password that starts with $ or < is a placeholder

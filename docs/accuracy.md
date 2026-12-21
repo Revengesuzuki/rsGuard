@@ -82,6 +82,28 @@ after 30 seconds.
 The data holds no lure in one of the new languages, and very few posts in Hindi, Turkish or Indonesian. How well the word
 lists catch real ones is not known. Native speakers can [correct them](../CONTRIBUTING.md).
 
+## Check of version 1.2.0
+
+Version 1.2.0 closes several ways to hide an honest comment by mistake, and adds the rules `fix-archive` and
+`workflow-code`. The rules were frozen first and then run once on hours nobody had looked at. On 21 December 2026 version
+1.2.0 ran next to 1.1.0 on the same posts:
+
+| Posts | Count | Hidden by 1.1.0 | Hidden by 1.2.0 | Labelled by 1.1.0 | Labelled by 1.2.0 |
+|---|---:|---:|---:|---:|---:|
+| New random hour from each of 119 days, November 2025 to December 2026 | 195,998 | 0 | 0 | 2 | 2 |
+| All hours from 6 to 20 December 2026, used while writing the rules | 145,156 | 80 | 80 | 19 | 19 |
+
+If every author were a two-day-old account that replies after 30 seconds, 1.1.0 would hide one harmless post in the first
+row and 1.2.0 none. The price is more labels: 58 instead of 38.
+
+Two waves of `fix.zip` links, on 5 July and 29 November 2026, were used to write `fix-archive`. It labels all 24 comments
+found there. Version 1.1.0 missed every one. Nothing is hidden for this alone, so somebody has to look at the label.
+
+The branch name check ran on 174,977 newly opened pull requests from the hours used while writing the rules. It reported
+seven, all with shell code in the name.
+
+What the Action does on GitHub was tested against an imitation of its API, not in a live repository.
+
 ## What to keep in mind
 
 - The archive does not say who is a member of a project. Only owners were left out, so many posts counted here would have
@@ -93,7 +115,7 @@ lists catch real ones is not known. Native speakers can [correct them](../CONTRI
 
 ## Samples in this repository
 
-`npm run benchmark` runs 132 malicious and 112 harmless samples. They were written for this project, so they only show that
+`npm run benchmark` runs 143 malicious and 124 harmless samples. They were written for this project, so they only show that
 nothing broke. They carry a `¦` inside commands and addresses, and no name in them resolves to a live download.
 
 [Back to rsGuard](../README.md)

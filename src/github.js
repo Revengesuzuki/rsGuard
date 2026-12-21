@@ -26,6 +26,7 @@ export class GitHub {
   }
 
   async send(method, url, body) {
+    if (this.limited && method === 'GET') throw Object.assign(new Error('GitHub API rate limit reached'), { status: 429 });
     const res = await fetch(url.startsWith('http') ? url : API + url, {
       method,
       headers: {
@@ -42,6 +43,8 @@ export class GitHub {
       e.status = res.status;
       const after = Number(res.headers.get('retry-after') ?? NaN);
       if (Number.isFinite(after)) e.retryAfter = after;
+      // asking on would only make GitHub block us for longer
+      if (method === 'GET' && (res.status === 429 || (res.status === 403 && res.headers.get('x-ratelimit-remaining') === '0'))) this.limited = true;
       throw e;
     }
     return res.status === 204 ? null : res.json();
@@ -85,12 +88,25 @@ export class GitHub {
     if (!d?.minimizeComment?.minimizedComment?.isMinimized) throw new Error('GitHub did not confirm that the comment was hidden');
   }
 
+  /** Is a post hidden now, and did we already deal with this version of it? */
+  async state(nodeId) {
+    const d = await this.graphql(`query($id:ID!){node(id:$id){... on Minimizable{isMinimized} ... on Comment{lastEditedAt}
+      ... on Reactable{reactionGroups{content createdAt viewerHasReacted}}}}`, { id: nodeId });
+    const eyes = d?.node?.reactionGroups?.find((g) => g.content === 'EYES' && g.viewerHasReacted);
+    const edited = Date.parse(d?.node?.lastEditedAt ?? 0);
+    return { hidden: d?.node?.isMinimized === true, seen: !!eyes && Date.parse(eyes.createdAt) > edited };
+  }
+
+  /** Our eyes reaction is the memory for `state`. Nobody else can react in our name. */
+  async markSeen(nodeId) {
+    await this.graphql('mutation($id:ID!){addReaction(input:{subjectId:$id,content:EYES}){clientMutationId}}', { id: nodeId });
+  }
+
   async issue(repo, number) {
     if (!this.issues.has(number)) {
       let issue = null;
       try { issue = await this.request('GET', `/repos/${repo}/issues/${number}`); } catch (e) {
-        if (e.temporary) throw e;
-        // otherwise deleted or moved
+        if (![404, 410].includes(e.status)) throw e; // those two mean deleted or moved
       }
       this.issues.set(number, issue);
     }
@@ -154,8 +170,9 @@ export class GitHub {
       const r = await this.request('GET', `/repos/${repo}/readme`);
       return Buffer.from(r.content ?? '', 'base64').toString('utf8');
     } catch (e) {
-      if (e.temporary) throw e;
-      return ''; // no README, or no permission to read it
+      if (e.status === 404) return '';
+      this.problems.add(`README (${e.message})`);
+      throw e;
     }
   }
 }

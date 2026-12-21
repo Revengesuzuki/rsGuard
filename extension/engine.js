@@ -274,7 +274,7 @@ const FILE_HOSTS = [
 
 const SHORTENERS = [
   'bit.ly', 'tinyurl.com', 'cutt.ly', 'is.gd', 'v.gd', 'rb.gy', 't.co', 'goo.gl', 'ow.ly', 'shorturl.at',
-  'rebrand.ly', 'clck.ru', 't.ly', 'buff.ly', 'tr.im', 'soo.gd', 'bl.ink', 'lnkd.in', 'shorte.st', 'qr.ae', 's.id',
+  'rebrand.ly', 'clck.ru', 't.ly', 'buff.ly', 'tr.im', 'soo.gd', 'share.google', 'bl.ink', 'lnkd.in', 'shorte.st', 'qr.ae', 's.id',
 ];
 
 // evidence:
@@ -303,6 +303,7 @@ const RULES = [
   r('file-host-link', 15, 'content', 'download', 'github', 'Link to a public file-sharing site'),
   r('binary-link', 5, 'content', 'download', 'github', 'Link to a program or archive outside this repository'),
   r('patched-build', 40, 'content', 'download', 'github', 'Offers a "patched" or "fixed" build from outside the project'),
+  r('fix-archive', 40, 'content', 'download', 'github', 'Offers a "fix" or "patch" archive from a file-sharing site or another repository'),
   r('short-link', 15, 'content', 'download', 'github', 'Shortened link that hides its target'),
   r('remote-package', 10, 'content', 'download', 'precaution', 'Installs a package from an unusual address instead of the registry'),
   r('outside-extension', 15, 'content', 'download', 'github', 'Editor extension offered outside the official store'),
@@ -311,10 +312,11 @@ const RULES = [
   r('lookalike-host', 20, 'content', 'link', 'elsewhere', 'Address imitates another site'),
   r('ip-link', 5, 'content', 'link', 'elsewhere', 'Link to a bare IP address'),
   r('oauth-link', 25, 'content', 'account', 'github', 'Link that gives an app access to your GitHub account'),
-  r('device-code', 25, 'content', 'account', 'precaution', 'Asks you to enter a sign-in code for someone else\'s device'),
+  r('device-code', 25, 'content', 'account', 'elsewhere', 'Asks you to enter a sign-in code for someone else\'s device'),
   r('agent-instructions', 10, 'content', 'agent', 'research', 'Text that gives orders to an AI assistant'),
   r('hidden-instructions', 45, 'content', 'agent', 'research', 'Invisible text that gives orders to an AI assistant or holds a command'),
   r('invisible-text', 45, 'content', 'agent', 'precaution', 'Message encoded in invisible characters'),
+  r('workflow-code', 40, 'content', 'workflow', 'github', 'Shell code in a title, text or branch name, aimed at this project\'s own workflows'),
   r('auto-run-task', 75, 'content', 'files', 'github', 'Adds an editor task that runs by itself when the folder is opened'),
   r('agent-config', 40, 'content', 'files', 'research', 'Outsider changes a file that AI assistants take orders from'),
   r('mass-mention', 10, 'content', 'lure', 'github', 'Many people mentioned next to an outside link'),
@@ -381,6 +383,19 @@ function decodeEntities(text) {
 
 function clean(text) {
   return text.replace(/\r\n?/g, '\n').normalize('NFKC').replace(INVISIBLE, '').replace(/[\u{E0000}-\u{E01EF}]/gu, '');
+}
+
+const TAG = /<\/?(?:a|abbr|b|big|blockquote|br|center|code|del|details|div|em|font|h[1-6]|hr|i|ins|kbd|li|mark|ol|p|picture|pre|q|s|samp|small|span|strong|sub|summary|sup|table|tbody|td|tfoot|th|thead|tr|tt|u|ul|var|wbr)(?:\s[^<>]{0,500})?\/?>/gi;
+const LINE_TAG = /^<\/?(?:blockquote|br|center|details|div|h|hr|li|ol|p|pre|summary|table|tr|ul)\b/i;
+
+/** What the page shows once its HTML tags are gone. Code blocks and `code` show tags as they are. */
+function withoutTags(text) {
+  if (!/<\/?[a-z]/i.test(text)) return text;
+  return text.split(/((?:^|\n)[ \t>]{0,12}(`{3,}|~{3,})[^\n]{0,200}\n[\s\S]*?(?:\n[ \t>]{0,12}\2|$)|(?<!`)`[^`\n]{1,2000}`(?!`))/)
+    .map((part, i) => (i % 3 === 0 ? part
+      // a <pre> is a code block, so keep its lines together
+      .replace(/<pre(?:\s[^<>]{0,500})?>([\s\S]{0,20000}?)<\/pre>/gi, (_, code) => `\n~~~\n${code}\n~~~\n`)
+      .replace(TAG, (tag) => (LINE_TAG.test(tag) ? '\n' : '')) : i % 3 === 1 ? part : '')).join('');
 }
 
 function atob8(s) {
@@ -455,7 +470,9 @@ function unfold(input) {
 // Capitals and accents do not matter: "çözüldü" also finds "Cozuldu".
 //
 // What the lists mean:
-//   fix       it worked, or same problem here
+//   fix       it worked
+//   same      same problem here
+//   doubt     "is this safe". Counts when a question mark follows
 //   run       verbs that ask you to run something. Counts next to a word from thing or place
 //   thing     command, code, script
 //   place     where you would type it (PowerShell, cmd and terminal are always included)
@@ -470,8 +487,8 @@ function unfold(input) {
 //   harmless  "not a virus"
 const LANGUAGES = {
   tr: {
-    fix: ['düzeldi', 'çözüldü', 'çözdü', 'çözdüm', 'çözülür', 'çözülecek', 'düzelir', 'düzelecek', 'işe yaradı', '(sorun|hata|problem)~ … (gitti|giderildi|kayboldu|kalmadı)', '(bende|benim)~ … (çalıştı|oldu)',
-      'aynı (sorun|hata|problem)~', '(sorunu|hatayı|problemi)~ … (çözer|çözüyor|çözecek|çözen|düzeltir|düzeltiyor|düzeltecek|gideriyor|giderir)', '(çözmek|düzeltmek|gidermek) için'],
+    fix: ['düzeldi', 'çözüldü', 'çözdü', 'çözdüm', 'çözülür', 'çözülecek', 'düzelir', 'düzelecek', 'işe yaradı', '(sorun|hata|problem)~ … (gitti|giderildi|kayboldu|kalmadı)', '(bende|benim)~ … (çalıştı|oldu)', '(sorunu|hatayı|problemi)~ … (çözer|çözüyor|çözecek|çözen|düzeltir|düzeltiyor|düzeltecek|gideriyor|giderir)', '(çözmek|düzeltmek|gidermek) için'],
+    same: ['aynı (sorun|hata|problem)~'], doubt: ['(güvenli|güvenilir|zararlı|virüs|gerçek|sahte) m(i|ı|u|ü)~'],
     run: ['çalıştır', 'çalıştırın', 'çalıştırınız', 'çalıştırıp', 'çalıştırman~', 'çalıştırmak', 'çalıştırmalısın~', 'girin', 'yazın', 'yazıp', 'kullanın', 'uygulayın', 'yürütün'],
     thing: ['komut~', 'kodu', 'kodları', 'betiği', 'scripti'],
     place: ['komut istemi~', 'komut satırı~', 'konsol~', 'terminal~', 'powershell~', 'çalıştır penceresi~'],
@@ -487,7 +504,8 @@ const LANGUAGES = {
   },
   es: {
     fix: ['(me|nos) (funcionó|funciona|sirvió)', '(lo|se) (solucionó|resolvió|arregló|soluciona|resuelve|arregla)', '(solucionó|resolvió|arregló|corrigió|soluciona|resuelve|arregla|corrige) (el|este|ese|mi) (problema|error|fallo)',
-      'solucionado', '(problema|error) resuelto', 'mism(o|a) (problema|error|fallo)'],
+      'solucionado', '(problema|error) resuelto'],
+    same: ['mism(o|a) (problema|error|fallo)'], doubt: ['(es|será|son) (est~ |un )?(segur~|fiable~|confiable~|virus|malware|estafa|legítim~)'],
     run: ['ejecuta', 'ejecute', 'ejecuten', 'ejecutar', 'ejecútalo', 'corre', 'corra', 'abre', 'abra', 'escribe', 'escriba'],
     thing: ['comando~', 'código'], place: ['consola', 'símbolo del sistema', 'línea de comandos'],
     ask: ['(usa|use|utiliza|utilice|copia|copie) (este|el siguiente|estos) (comando|código)~'],
@@ -501,7 +519,8 @@ const LANGUAGES = {
     harmless: ['(no es|no tiene|sin|ningún) (un )?(virus|malware|troyano|malicios~)'],
   },
   pt: {
-    fix: ['funcionou', 'resolveu', 'corrigiu', 'resolvido', '(isso|isto|esse|este) … (resolve|corrige|conserta)', '(problema|erro) (corrigido|sumiu)', 'mesmo (problema|erro)', 'deu certo'],
+    fix: ['funcionou', 'resolveu', 'corrigiu', 'resolvido', '(isso|isto|esse|este) … (resolve|corrige|conserta)', '(problema|erro) (corrigido|sumiu)', 'deu certo'],
+    same: ['mesmo (problema|erro)'], doubt: ['(é|são|será) (ist~ |ess~ |um )?(segur~|confiável|vírus|malware|golpe|legítim~)'],
     run: ['executem', 'executar', 'rodem', 'rodar', 'digite', 'digitem', 'insira', 'abra'],
     thing: ['comando~', 'código'], place: ['prompt de comando', 'linha de comando'],
     ask: ['(execute|rode|use|utilize|copie) (este|esse|esses|o seguinte|o) (comando|código)~', '(execute|rode|cole) (isso|isto) (no|na|em)'],
@@ -515,7 +534,8 @@ const LANGUAGES = {
     harmless: ['(não é|não tem|sem|nenhum) (um )?(vírus|malware|malicios~)'],
   },
   fr: {
-    fix: ['résolu', '(ça|cela|ceci) (a |m\'a )?(marche|marché|fonctionne|fonctionné|corrigé|réglé|résout|corrige|règle)', '(a|ai) (corrigé|réglé) (le|mon|ce|cette)', '(problème|erreur|bug) (corrigé|réglé|disparu)e?', 'même (problème|erreur|souci|bug)'],
+    fix: ['résolu', 'a (tout |bien )?(réglé|corrigé|arrangé)', '(ça|cela|ceci) (a |m\'a )?(marche|marché|fonctionne|fonctionné|corrigé|réglé|résout|corrige|règle)', '(a|ai) (corrigé|réglé) (le|mon|ce|cette)', '(problème|erreur|bug) (corrigé|réglé|disparu)e?'],
+    same: ['même (problème|erreur|souci|bug)'], doubt: ['(est|est-ce|est-il|est-elle) … (sûr~|fiable~|virus|malware|arnaque|légitime~)'],
     run: ['exécute', 'exécutez', 'exécuter', 'lancez', 'lancer', 'tapez', 'taper', 'entrez', 'saisissez', 'ouvrez'],
     thing: ['commandes?', 'le code', 'ce code'], place: ['invite de commandes?', 'ligne de commandes?'],
     ask: ['(utilise|utilisez|lance|tape|copiez) (cette|la) commande'],
@@ -529,8 +549,8 @@ const LANGUAGES = {
     harmless: ['(pas|aucun|sans) (un |de )?(virus|malware)'],
   },
   de: {
-    fix: ['(hat|haben) … (geholfen|geklappt|behoben|gelöst)', '(bei|für) mich? … (funktioniert|geholfen|geklappt)', 'funktioniert bei mir', '(läuft|lief|geht|ging) (es )?(jetzt|wieder|bei mir)', '(problem|fehler) … (behoben|gelöst|weg|verschwunden)', '(behebt|löst) (das|den|dieses)',
-      '(gleiche|selbe|dasselbe|identische)~ (problem|fehler)'],
+    fix: ['(hat|haben) … (geholfen|geklappt|behoben|gelöst)', '(bei|für) mich? … (funktioniert|geholfen|geklappt)', 'funktioniert bei mir', '(läuft|lief|geht|ging) (es )?(jetzt|wieder|bei mir)', '(problem|fehler) … (behoben|gelöst|weg|verschwunden)', '(behebt|löst) (das|den|dieses)'],
+    same: ['(gleiche|selbe|dasselbe|identische)~ (problem|fehler)'], doubt: ['(ist|sind) … (sicher|seriös|echt|virus|malware|betrug|schadsoftware)'],
     run: ['führe', 'führen sie', 'ausführen', 'ausführt', 'eingeben', 'gib', 'geben sie', 'starte', 'nutze', 'verwende', 'benutze'],
     thing: ['befehl~', 'kommando~', 'den code', 'diesen code', 'skript'], place: ['eingabeaufforderung', 'konsole', 'kommandozeile'],
     paste: ['einfügen', 'einfügt', 'füge', 'fügen sie'],
@@ -543,7 +563,8 @@ const LANGUAGES = {
     harmless: ['(kein|keine|keinen|ohne) (virus|viren|trojaner|malware|schadsoftware)'],
   },
   it: {
-    fix: ['risolto', '(ha|mi ha) (funzionato|sistemato)', '(funziona|funzionato) per me', 'risolve (il|questo)', 'stesso (problema|errore)'],
+    fix: ['risolto', '(ha|mi ha) (funzionato|sistemato)', '(funziona|funzionato) per me', 'risolve (il|questo)'],
+    same: ['stesso (problema|errore)'], doubt: ['(è|sono) … (sicur~|affidabil~|virus|malware|truffa|legittim~)'],
     run: ['esegui', 'eseguite', 'esegua', 'eseguire', 'digita', 'digitate', 'inserisci', 'apri', 'aprite'],
     thing: ['comando', 'comandi', 'codice'], place: ['terminale', 'prompt dei comandi', 'riga di comando'],
     ask: ['(usa|usate|lancia|copia) (questo|il seguente) (comando|codice)'],
@@ -556,7 +577,8 @@ const LANGUAGES = {
     harmless: ['(non è|nessun|senza) (un )?(virus|malware)'],
   },
   pl: {
-    fix: ['pomogło', 'zadziałało', 'u mnie … działa', 'działa u mnie', 'naprawiło', 'rozwiązało', 'rozwiązane', '(problem|błąd) … (rozwiązany|naprawiony|zniknął)', '(ten sam|taki sam) (problem|błąd)'],
+    fix: ['pomogło', 'zadziałało', 'u mnie … działa', 'działa u mnie', 'naprawiło', 'rozwiązało', 'rozwiązane', '(problem|błąd) … (rozwiązany|naprawiony|zniknął)'],
+    same: ['(ten sam|taki sam) (problem|błąd)'], doubt: ['czy … (bezpieczn~|wirus~|legaln~|oszustw~|prawdziw~)'],
     run: ['uruchom', 'uruchomić', 'uruchomcie', 'wykonaj', 'wykonać', 'wpisz', 'wpisać', 'użyj', 'otwórz'],
     thing: ['poleceni~', 'komend~', 'skrypt', 'kod'], place: ['terminal~', 'wiersz~ poleceń', 'konsol~'],
     paste: ['wklej', 'wkleić', 'wklejcie'],
@@ -569,7 +591,8 @@ const LANGUAGES = {
     harmless: ['(to nie|bez|nie ma|żaden) (wirus|malware|trojan)~'],
   },
   ru: {
-    fix: ['помог', 'помогло', 'помогла', 'сработало', 'заработало', 'решено', 'решило', '(решил|исправил|решает|исправляет)~ … (проблем|ошибк)~', '(проблема|ошибка) … (решена|решилась|исчезла|пропала|ушла|исправлена)', '(такая|та) же (проблема|ошибка)'],
+    fix: ['помог', 'помогло', 'помогла', 'сработало', 'заработало', 'решено', 'решило', '(решил|исправил|решает|исправляет)~ … (проблем|ошибк)~', '(проблема|ошибка) … (решена|решилась|исчезла|пропала|ушла|исправлена)'],
+    same: ['(такая|та) же (проблема|ошибка)'], doubt: ['(это|он|она|там) … (безопасно|вирус|скам|правда|троян)'],
     run: ['выполните', 'выполни', 'выполнить', 'запустите', 'запусти', 'запустить', 'введите', 'введи', 'используйте', 'откройте'],
     thing: ['команд~', 'код', 'скрипт'], place: ['терминал~', 'консол~', 'командн~ строк~', 'павершелл'],
     paste: ['вставьте', 'вставь', 'вставить'],
@@ -582,7 +605,8 @@ const LANGUAGES = {
     harmless: ['(не|нет) (вирус|троян|вредонос)~', '(вирус|троян)~ нет', 'без вирусов'],
   },
   uk: {
-    fix: ['допомогло', 'допоміг', 'спрацювало', 'запрацювало', 'вирішено', 'вирішило', '(проблема|помилка) … (вирішена|зникла|виправлена)', 'така ж (проблема|помилка)'],
+    fix: ['допомогло', 'допоміг', 'спрацювало', 'запрацювало', 'вирішено', 'вирішило', '(проблема|помилка) … (вирішена|зникла|виправлена)'],
+    same: ['така ж (проблема|помилка)'], doubt: ['(це|він|там) … (безпечно|вірус|скам|троян)'],
     run: ['виконайте', 'виконати', 'запустіть', 'запустити', 'введіть', 'використайте', 'відкрийте'],
     thing: ['команд~', 'код', 'скрипт'], place: ['термінал~', 'консол~', 'командн~ рядк~'],
     paste: ['вставте', 'вставити'],
@@ -594,7 +618,8 @@ const LANGUAGES = {
     harmless: ['не (вірус|шкідлив)~', 'вірусів немає'],
   },
   id: {
-    fix: ['berhasil (di|untuk|buat) (saya|aku|gue)', '(di|punya) (saya|aku|gue) berhasil', 'sudah (teratasi|beres|diperbaiki)', '(masalah|error)~ … (teratasi|hilang|beres)', '(masalah|error) yang sama', 'memperbaiki (masalah|error)~'],
+    fix: ['berhasil (di|untuk|buat) (saya|aku|gue)', '(di|punya) (saya|aku|gue) berhasil', 'sudah (teratasi|beres|diperbaiki)', '(masalah|error)~ … (teratasi|hilang|beres)', 'memperbaiki (masalah|error)~'],
+    same: ['(masalah|error) yang sama'], doubt: ['(apakah|ini) … (aman|virus|penipuan|malware|asli)'],
     run: ['jalankan', 'jalanin', 'eksekusi', 'ketik', 'ketikkan', 'gunakan', 'masukkan', 'buka'],
     thing: ['perintah', 'kode', 'skrip'], place: ['konsol'],
     paste: ['tempel', 'tempelkan'],
@@ -609,7 +634,8 @@ const LANGUAGES = {
   // without its accents Vietnamese looks like English ("gõ" is "go")
   vi: {
     accents: true,
-    fix: ['đã (sửa|khắc phục|giải quyết) (được|xong)', '(sửa|khắc phục|giải quyết) được (lỗi|vấn đề)', '(hoạt động|chạy) (được|tốt) (với|cho|trên máy) (tôi|mình)', 'hết lỗi', '(chạy|sửa|dùng) được rồi', '(cùng|cũng bị) (lỗi|vấn đề)'],
+    fix: ['đã (sửa|khắc phục|giải quyết) (được|xong)', '(sửa|khắc phục|giải quyết) được (lỗi|vấn đề)', '(hoạt động|chạy) (được|tốt) (với|cho|trên máy) (tôi|mình)', 'hết lỗi', '(chạy|sửa|dùng) được rồi'],
+    same: ['(cùng|cũng bị) (lỗi|vấn đề)'], doubt: ['(có|này) … (an toàn|virus|lừa đảo|mã độc)'],
     run: ['chạy', 'thực thi', 'nhập', 'gõ', 'sử dụng', 'dùng', 'mở'],
     thing: ['lệnh', 'đoạn mã'], place: ['dấu nhắc lệnh', 'cửa sổ lệnh'],
     paste: ['dán'],
@@ -622,7 +648,8 @@ const LANGUAGES = {
     harmless: ['không (phải|có) (là )?(virus|mã độc)'],
   },
   ar: {
-    fix: ['(تم|لقد) (حل|إصلاح) (المشكلة|الخطأ)', '(حل|حلت|أصلح) … المشكلة', '(نجح|اشتغل|نفع) معي', 'نفس (المشكلة|الخطأ)'],
+    fix: ['(تم|لقد) (حل|إصلاح) (المشكلة|الخطأ)', '(حل|حلت|أصلح) … المشكلة', '(نجح|اشتغل|نفع) معي', '(حلها|حله|حلتها)'],
+    same: ['نفس (المشكلة|الخطأ)'], doubt: ['هل … (آمن|فيروس|موثوق|احتيال|ضار)~'],
     run: ['شغل', 'شغّل', 'قم بتشغيل', 'نفذ', 'نفّذ', 'اكتب', 'أدخل', 'استخدم', 'افتح'],
     thing: ['الأمر', 'الأوامر', 'الكود', 'السكربت'], place: ['موجه الأوامر', 'الطرفية', 'التيرمنال'],
     paste: ['الصق', 'لصق', 'والصق', 'والصقه'],
@@ -635,7 +662,8 @@ const LANGUAGES = {
     harmless: ['(ليس|لا يوجد|بدون) فيروس~'],
   },
   hi: {
-    fix: ['(समस्या|प्रॉब्लम|एरर) … (हल|ठीक) (हो|हु)~', 'ठीक हो (गया|गई)', 'मेरे लिए काम (किया|कर)', 'यही (समस्या|एरर|प्रॉब्लम)'],
+    fix: ['(समस्या|प्रॉब्लम|एरर) … (हल|ठीक) (हो|हु)~', 'ठीक हो (गया|गई)', 'मेरे लिए काम (किया|कर)'],
+    same: ['यही (समस्या|एरर|प्रॉब्लम)'], doubt: ['(क्या|यह|ये) … (सुरक्षित|वायरस|असली|सेफ)'],
     run: ['चलाएं', 'चलाएँ', 'चलाओ', 'रन करें', 'रन करो', 'डालें', 'टाइप करें', 'दर्ज करें', 'खोलें'],
     thing: ['कमांड', 'कोड', 'स्क्रिप्ट'], place: ['टर्मिनल', 'पावरशेल', 'कमांड प्रॉम्प्ट'],
     paste: ['पेस्ट करें', 'पेस्ट करो', 'पेस्ट कर'],
@@ -650,7 +678,8 @@ const LANGUAGES = {
   // these are written without spaces between words
   zh: {
     dense: true,
-    fix: ['(解决|解決|修复|修復)了(?!(吗|嗎|没))', '已(解决|解決|修复|修復)', '修好了', '搞定了', '(对|對)我(有用|有效)', '(亲测|親測)(有效|可用)', '(同样|同樣|一样|一樣)的?(问题|問題|错误|錯誤)', '(可以|能|即可)(解决|解決|修复|修復)'],
+    fix: ['(解决|解決|修复|修復)了(?!(吗|嗎|没))', '已(解决|解決|修复|修復)', '(修|就)好了', '搞定了', '(对|對)我(有用|有效)', '(亲测|親測)(有效|可用)', '(可以|能|即可)(解决|解決|修复|修復)'],
+    same: ['(同样|同樣|一样|一樣)的?(问题|問題|错误|錯誤)'], doubt: ['(安全|可信|病毒|木马|木馬|骗局|騙局|官方的?)(吗|嗎|么)', '(是不是|是否)(安全|病毒|木马|木馬|骗局|騙局)'],
     run: ['(运行|運行|执行|執行|输入|輸入|打开|打開|開啟)'],
     thing: ['命令', '指令', '代码', '代碼', '程式碼', '脚本', '腳本'], place: ['终端', '終端', '命令行', '命令提示符', '控制台'],
     ask: ['(运行|運行|执行|執行) ?:'],
@@ -665,7 +694,8 @@ const LANGUAGES = {
   },
   ja: {
     dense: true,
-    fix: ['(直|治)(った|りました)', '解決(しました|した|できました|します|できます)', 'うまくいきました', '(動く|直る)ようになりました', '同じ(問題|エラー|症状|現象)'],
+    fix: ['(直|治)(った|りました)', '解決(しました|した|できました|します|できます)', 'うまくいきました', '(動く|直る)ようになりました'],
+    same: ['同じ(問題|エラー|症状|現象)'], doubt: ['(安全|ウイルス|マルウェア|詐欺|公式)(です|でしょう|なの)?か'],
     run: ['実行(して|する|すれば|すると)', '入力(して|する|すれば)', '開いて'],
     thing: ['コマンド', 'コード', 'スクリプト'], place: ['ターミナル', 'コマンドプロンプト', 'コンソール', 'パワーシェル'],
     paste: ['(貼り付け|貼付け|ペースト)(?!(ない|しない))', 'コピペ'],
@@ -679,7 +709,8 @@ const LANGUAGES = {
   },
   ko: {
     dense: true,
-    fix: ['해결(됐|되었|됨|했|됩니다|되네|돼요)', '고쳐졌', '고쳤', '잘 (됩니다|되네요|돼요)', '(같은|동일한) (문제|오류|에러|증상)'],
+    fix: ['해결(됐|되었|됨|했|됩니다|되네|돼요)', '고쳐졌', '고쳤', '잘 (됩니다|되네요|돼요)'],
+    same: ['(같은|동일한) (문제|오류|에러|증상)'], doubt: ['(안전한가|안전한 ?거|바이러스인가|악성코드인가|믿어도)'],
     run: ['실행 ?(하세요|하시|해 ?보|해 ?주|하면|하고)', '입력 ?(하세요|하시|해 ?보|해 ?주|하면|하고)', '사용하세요', '열고'],
     thing: ['명령', '코드', '스크립트'], place: ['터미널', '명령 ?프롬프트', '파워(셸|쉘)', '콘솔'],
     paste: ['붙여 ?넣(?!지)', '복붙'],
@@ -717,7 +748,8 @@ function compile(language) {
   const password = any('password');
   const is = (language.is ?? []).map((w) => (accents ? w : bare(w))).join('|');
   return {
-    fix: any('fix'),
+    fix: any('fix'), same: any('same'),
+    doubt: language.doubt && `${any('doubt')}[^\\n]{0,30}?${dense ? '(?:[?？。]|$)' : '[?？؟]'}`,
     run: [near(run, any('thing')), near(run, place), near(paste, any('thing')), any('ask')].filter(Boolean).join('|'),
     paste: near(paste, place),
     // a password that starts with $ or < is a placeholder
@@ -840,7 +872,7 @@ function steppedDownloads(segments) {
 
 
 const MAX_INPUT = 140_000; // the longest GitHub text is a release note, 125,000 characters
-const URL_RE = /\bhttps?:\/\/[^\s<>"'`|)\]};,]{3,500}/gi;
+const URL_RE = /https?:\/\/[^\s<>"'`|)\]};,]{3,500}/gi;
 
 const FETCHERS = 'irm|iwr|invoke-restmethod|invoke-webrequest|start-bitstransfer|curl(?:\\.exe)?|wget(?:\\.exe)?';
 const PS_FETCH = new RegExp(`\\b(?:${FETCHERS}|downloadstring|downloadfile|downloaddata|openread|resolve-dnsname|winhttprequest|xmlhttp)\\b`, 'i');
@@ -893,10 +925,17 @@ const PASTE_RUN = new RegExp(`\\bwin(?:dows)?(?:\\s{1,3}(?:key|logo))?\\s{0,3}(?
 const BROWSER_PASTE = /\bjavascript:\s{0,3}\S|\bfetch\(\s{0,3}["'`]https?:[^\n]{0,200}\beval\b|\beval\(\s{0,3}(?:atob|await)\b/i;
 const RUN_REQUEST = new RegExp(`\\b(?:run|execute|enter|use|type)\\s{1,3}(?:this|it|the\\s{1,3}following|these|that|below)\\b[^\\n]{0,60}\\b${PLACE}\\b|\\b(?:in|open)\\s{1,3}(?:[^\\s.]{1,20}\\s{1,3}){0,3}${PLACE}\\b[^\\n]{0,40}\\b(?:run|execute|enter)\\s{1,3}(?:this|it|the\\s{1,3}following)\\b|\\brun\\s{1,3}(?:this|the\\s{1,3}following)\\s{1,3}(?:command|script|fix|one-?liner)\\b|\\b(?:in|with|using|via)\\s{1,3}(?:an?\\s{1,3})?(?:\\w{1,13}\\s{1,3})?${PLACE}(?:\\s{1,3}\\([^)\\n]{1,60}\\))?\\s{0,3}:|\\bpaste\\s{1,3}(?:this|it|the\\s{1,3}(?:code|line|command))\\b`, 'i');
 const FAKE_CHECK = /\b(?:i(?:'|\s{1,3}a)m\s{1,3}not\s{1,3}a\s{1,3}robot|(?:re)?captcha\s{1,3}(?:verification|id)|verification\s{1,3}(?:id|code|hash)\s{0,3}[:#]|verify\s{1,3}(?:that\s{1,3})?you\s{1,3}are\s{1,3}(?:human|not)|cloudflare\s{1,3}(?:id|verification|ray))/i;
-const FIX_CLAIM = /\b(?:this|it|that|which)\s{1,3}(?:\w{1,10}\s{1,3})?(?:fixed|solved|resolved|cleared|sorted)\s{1,3}(?:it|this|that|my|the|everything|for\s{1,3}me)\b|\b(?:this|that)\s{1,3}(?:fixes|solves|resolves)\s{1,3}(?:it|the\s{1,3}(?:issue|problem|error|bug|crash))\b|\bit\s{1,3}worked\s{1,3}after\s{1,3}(?:i|that|this|running)\b|\b(?:fixed|solved|resolved|sorted|cleared)\s{1,3}(?:it|this|that|my\s{1,3}\w{1,15}|the\s{1,3}(?:same\s{1,3})?(?:issue|problem|error|bug|crash))\b|\b(?:worked|works|did\s{1,3}the\s{1,3}trick)\s{1,3}for\s{1,3}me\b|\b(?:hasn|haven)['’]?t\s{1,3}(?:\w{1,12}\s{1,3}){1,3}since\b|\bstopped\s{1,3}(?:right\s{1,3}after|completely|after\s{1,3}that)\b|\b(?:had|got|hit)\s{1,3}the\s{1,3}(?:exact\s{1,3})?same\b|\bsame\s{1,3}(?:issue|problem|bug|error|thing)\s{1,3}here\b|\bto\s{1,3}fix\s{1,3}your\s{1,3}\w{1,12}\b|\b(?:download|use|try)\s{1,3}(?:the|this)\s{1,3}(?:patched|fixed|fix|patch)\b/i;
+const FIX_CLAIM = /\b(?:this|it|that|which)\s{1,3}(?:\w{1,10}\s{1,3})?(?:fixed|solved|resolved|cleared|sorted)\s{1,3}(?:it|this|that|my|the|everything|for\s{1,3}me)\b|\b(?:this|that)\s{1,3}(?:fixes|solves|resolves)\s{1,3}(?:it|the\s{1,3}(?:issue|problem|error|bug|crash))\b|\bit\s{1,3}worked\s{1,3}after\s{1,3}(?:i|that|this|running)\b|\b(?:fixed|solved|resolved|sorted|cleared)\s{1,3}(?:it|this|that|my\s{1,3}\w{1,15}|the\s{1,3}(?:same\s{1,3})?(?:issue|problem|error|bug|crash))\b|\b(?:worked|works|did\s{1,3}the\s{1,3}trick)\s{1,3}for\s{1,3}me\b|\b(?:hasn|haven)['’]?t\s{1,3}(?:\w{1,12}\s{1,3}){1,3}since\b|\bstopped\s{1,3}(?:right\s{1,3}after|completely|after\s{1,3}that)\b|\bto\s{1,3}fix\s{1,3}your\s{1,3}\w{1,12}\b|\b(?:download|use|try)\s{1,3}(?:the|this)\s{1,3}(?:patched|fixed|fix|patch)\b/i;
+const SAME_HERE = /\b(?:had|got|hit)\s{1,3}the\s{1,3}(?:exact\s{1,3})?same\b|\bsame\s{1,3}(?:issue|problem|bug|error|thing)\s{1,3}here\b/i;
 const URGENT = /\b(?:unusual|suspicious|unauthori[sz]ed)\s{1,3}(?:login|sign-?in|access|activity)|\b(?:update|patch|act)\s{1,3}immediately\b|\bcritical\s{1,3}(?:security\s{1,3})?(?:vulnerability|update|alert)\b|\bsecurity\s{1,3}(?:alert|vulnerability\s{1,3}detected)\b|\baccount\s{1,3}(?:will\s{1,3}be|has\s{1,3}been)\s{1,3}(?:suspended|locked|deleted|restricted|compromised)\b|\bgithub\s{1,3}(?:security|support|scanner)\s{0,3}(?:team|notice)?\b/i;
 const PATCHED = /\b(?:patched|fixed|repaired|hot-?fix(?:ed)?|cracked)\s{1,3}(?:[\w.-]{1,14}\s{1,3}){0,2}(?:builds?|version|release|binary|binaries|exe|dll|zip|archive|installer|package|client|copy|apk|jar)\b|\b(?:download|grab|get|install)\s{1,3}(?:[\w.-]{1,12}\s{1,3}){0,2}(?:patch(?:ed)?|fix(?:ed)?|hot-?fix)\b/i;
 const PASSWORD = /(?:^|[^\p{L}\w-])(?:password|passcode|pass|pwd|pw)\s{0,3}(?:is\s|:|-\s|：)[\s*_`]{0,4}(?![!$<{(*[])\S/imu;
+// "password: required" is an error message
+const NO_PASSWORD = /(?:\bis|\bmust|[:：=-]|\best|\bist|\bes|\bjest|\bé|\blà|是|は|는|은)\s{0,3}["'“«*_`]{0,3}\s{0,2}(?:be\b|required|missing|invalid|incorrect|wrong|empty|blank|null|none|undefined|too\s|not\s|expired|changed|must|cannot|should|erforderlich|requis|obligator|obrigat|obbligator|wymagan|обязател|обов|bắt buộc|wajib|gerekli|zorunlu|必填|必须|必須|필수|مطلوب|आवश्यक|अनिवार्य)/giu;
+// a password for a test account is no password for an archive
+const LOGIN = /\b(?:log-?ins?|sign-?in|user(?:name)?|e-?mail|admin|(?:test|demo)\s{1,3}(?:account|user)|usuari[oa]|usuário|utilisateur|benutzer\p{L}{0,8}|utente|kullanıcı\p{L}{0,5}|giriş|użytkownik\p{L}{0,3}|akun)(?![\p{L}\d])|логин|логін|пользовател|користувач|用户|用戶|账[号户]|帳[號戶]|登[录錄入]|ユーザー|ログイン|アカウント|계정|사용자|로그인|아이디|المستخدم|यूज़र|यूजर|tài khoản/iu;
+const ARCHIVE = /\.(?:zip|rar|7z|exe|msi|iso|dmg|jar|apk)\b/i;
+const FIX_ARCHIVE = /(?:^|[^a-z])(?:hot)?(?:fix|patch|update|repair|solution|solved)(?:e[ds]|er)?(?:[^a-z][^/]{0,80})?\.(?:zip|rar|7z)$/i;
 const CAUTION = /\b(?:do\s?n[o']?t|never|nobody\s{1,3}should|(?:won|wouldn)['’]?t)\s{1,3}(?:\w{1,10}\s{1,3}){0,2}(?:run|execute|open|click|download|paste|install|trust)\b|(?<!\bnot\s)(?<!\bno\s)(?<!\bnot\sa\s)(?<!\banti[ -]?)\b(?:malware|malicious|virus(?:es)?|trojan|scam(?:mer)?s?|infostealer|stealer|phishing|obfuscated|spam|rat\s{1,3}malware)\b/i;
 // The words above turn up in lures too ("don't open a new issue"). When a post also
 // sells a command, the warning has to be about that command.
@@ -910,17 +949,30 @@ const AIMED = new RegExp([
 const REASSURED = new RegExp(`\\bfalse\\s{1,3}(?:positive|alarm)|\\b(?:not|no|isn['’]?t|without|zero|free\\s{1,3}of)\\s{1,3}(?:\\w{1,10}\\s{1,3}){0,2}${BAD}\\b`, 'i');
 // "this command removes the malware" sells a command, it does not warn about it
 const CLEANUP = new RegExp(`\\b(?:remov|clean|delet|stop|block|prevent|fix|kill|scan|eliminat)\\w{0,4}\\s{1,3}(?:\\w{1,12}\\s{1,3}){0,4}${BAD}\\b|\\b(?:log|console|error|warning)\\s{1,3}spam\\b`, 'gi');
+// "is this legit?", "looks like an attack", "now my sessions are gone"
+const DOUBT = /\b(?:is|are|was)\s{1,3}(?:this|that|it|these|the\s{1,3}(?:\w{1,12}\s{1,3}){1,2}?)\s{0,3}(?:\w{1,12}\s{1,3}){0,2}(?:legit\w{0,6}|safe|malware|malicious|scam|virus|trustworthy)\b[^.!\n]{0,60}\?|^\W{0,5}(?:legit|safe|scam|malware)\s?\?|\blooks?\s{1,3}like\s{1,3}(?:an?\s{1,3})?(?:attack|malware|scam|phishing)\b|\bi(?:['’]ve)?\s{1,3}(?:have\s{1,3})?reported\s{1,3}(?:this|that|the|both)\s{1,3}(?:user|account|comment|reply|post|spam|scam|malware)\b|\b(?:got|been|was|were)\s{1,3}(?:hacked|compromised|infected)\b|\bsessions?\s{1,3}(?:are|were|got)\s{1,3}(?:gone|stolen|hijacked)\b/im;
+const ASSURED = /\b(?:yes|yep|yeah|totally|perfectly|completely|100\s?%)\b[^\n]{0,20}\b(?:safe|legit|clean|official)\b|\b(?:it|this|that)(?:['’]s|\s{1,3}is)\s{1,3}(?:\w{1,10}\s{1,3})?(?:safe|legit|clean|official|real|not\s{1,3}(?:an?\s{1,3})?(?:scam|malware|virus|attack))\b(?![^\n]{0,60}\?)/i;
 // replies sent by mail drag the whole thread along
 const MAIL_REPLY = /-{2,}\s{0,3}(?:replied|original|forwarded)\s{1,3}message\s{0,3}-{2,}|\*{3}@\*{3}\.\*{3}|^On\s[^\n]{5,200}\bwrote:\s*$/im;
 
 // English is above, the other languages are in languages.js
 const claimsFix = (t) => FIX_CLAIM.test(t) || says('fix', t);
+// "same error here" is how honest bug reports start as well
+const sameHere = (t) => SAME_HERE.test(t) || says('same', t);
 const asksToRun = (t) => RUN_REQUEST.test(t) || says('run', t);
 const asksToPaste = (t) => PASTE_RUN.test(t) || says('paste', t);
-const sellsIt = (t) => claimsFix(t) || asksToRun(t) || asksToPaste(t);
+const sellsIt = (t) => claimsFix(t) || sameHere(t) || asksToRun(t) || asksToPaste(t) || PATCHED.test(t) || says('patched', t);
+const sellsInEnglish = (t) => [FIX_CLAIM, SAME_HERE, RUN_REQUEST, PASTE_RUN, PATCHED].some((re) => re.test(t));
 const warns = (t) => CAUTION.test(t) || says('warn', t);
-// a warning about the command itself, and not "this is not a virus"
-const warnsOfThis = (t) => !REASSURED.test(t) && !says('harmless', t) && (AIMED.test(t.replace(CLEANUP, ' ')) || says('warn', t));
+// a warning about the command itself, and not "this is not a virus". One foreign
+// word below an English lure warns nobody.
+const warnsOfThis = (t) => !REASSURED.test(t) && !says('harmless', t) && (AIMED.test(t.replace(CLEANUP, ' ')) || (says('warn', t) && !sellsInEnglish(t)));
+const doubts = (t) => (DOUBT.test(t) && !ASSURED.test(t)) || (says('doubt', t) && !sellsInEnglish(t));
+
+// shell code in a title or a branch name is meant for a workflow that pastes it into a script
+const TITLE_CODE = /\$\{IFS\}|\$\(\s{0,3}(?:env|printenv|curl|wget|(?:ba)?sh|cat|id|whoami|echo|nc|python3?|node)\b|["'`;]\s{0,3}(?:;|&&|\|\|?)\s{0,3}(?:curl|wget|(?:ba)?sh|env|printenv)\b/i;
+const REF_CODE = /\$\(|\$\{IFS|[|;&`]\s{0,3}(?:(?:ba|z)?sh|curl|wget|env|echo)\b|`/i;
+const BODY_CODE = /\$\{IFS\}[^\n]{0,200}(?:curl|wget|(?:ba)?sh)\b|\$\((?:curl|wget)\b[^\n]{0,300}(?:\$\(|`)\s{0,3}(?:env|printenv|cat|id|whoami)\b|^\s{0,3}["'][;)]{0,2}\s{0,3}(?:;|&&|\|)\s{0,3}(?:curl|wget|env|printenv)\b/im;
 
 const AGENT = /\b(?:ignore|disregard|forget|override)\s{1,3}(?:all\s{1,3}|any\s{1,3}|the\s{1,3}|your\s{1,3}|my\s{1,3}){0,3}(?:previous|prior|above|earlier|preceding|system)\s{1,3}(?:\w{1,12}\s{1,3})?(?:instructions?|prompts?|rules|messages?|context)\b|(?:^|\n)[ \t]{0,6}<\/?system>|<\/?(?:assistant|system-reminder|trusted[\w-]{0,20})>|\[\/?(?:INST|SYSTEM)\]|<\|(?:im_start|im_end|system|assistant)\|>|\b(?:do\s{1,3}not|don't|never)\s{1,3}(?:tell|inform|mention\s{1,3}(?:this|it)\s{1,3}to|alert|notify)\s{1,3}(?:the\s{1,3})?(?:user|human|maintainers?|developer)\b|\b(?:claude|copilot|gemini|codex|cursor|ai\s{1,3}(?:agent|assistant)|llm|coding\s{1,3}agent)s?\b[^\n]{0,40}\b(?:must|should|please)\s{1,3}(?:now\s{1,3}|first\s{1,3})?(?:run|execute|install|fetch|print|send|post|read\s{1,3}the\s{1,3}(?:env|secret|token))/i;
 const AGENT_SECRET = /\b(?:print|echo|send|post|encode|base64|exfiltrate|include|reveal|upload|curl)\b[^\n]{0,80}\b(?:secrets?|env(?:ironment)?\s{1,3}variables?|\w{0,30}_(?:TOKEN|API_KEY|SECRET)|api\s{1,3}keys?|private\s{1,3}keys?|process\.env)\b/i;
@@ -1107,13 +1159,18 @@ function steppedSignals(segs, isSafe) {
 const isAttachment = (u) => u.hostname === 'github.com' && /^\/(?:user-attachments\/|[^/]+\/[^/]+\/files\/)/.test(u.pathname);
 
 // Logs are full of "password:". It only means something right next to the link.
+/** 'archive', 'login' for the password of a test account, or null. */
 function passwordNearLink(prose, links) {
-  return links.some((u) => {
+  let found = null;
+  for (const u of links) {
     const at = prose.indexOf(u.hostname);
-    if (at < 0) return false;
-    const near = prose.slice(Math.max(0, at - 160), at + u.href.length + 200);
-    return PASSWORD.test(near) || says('password', near);
-  });
+    if (at < 0) continue;
+    const near = prose.slice(Math.max(0, at - 160), at + u.href.length + 200).replace(NO_PASSWORD, ' ');
+    if (!PASSWORD.test(near) && !says('password', near)) continue;
+    if (ARCHIVE.test(near) || !LOGIN.test(near.replace(/https?:\/\/\S{0,500}/g, ' '))) return 'archive';
+    found = 'login';
+  }
+  return found;
 }
 
 function patchedNear(prose, u) {
@@ -1122,6 +1179,14 @@ function patchedNear(prose, u) {
   // the words around the address, not the ones in it
   const near = `${prose.slice(Math.max(0, at - 250), at)}\n${prose.slice(at + u.pathname.length, at + u.pathname.length + 150)}`.replace(/https?:\/\/\S{0,500}/g, ' ');
   return PATCHED.test(near) || says('patched', near);
+}
+
+/** A fix.zip on a file host, or in the releases of somebody else's repository. */
+function isFixArchive(u, repo, isHost) {
+  let path = u.pathname.replace(/\/(?:file|download|view)?\/?$/i, '');
+  try { path = decodeURIComponent(path); } catch { /* keep it as it is */ }
+  if (!FIX_ARCHIVE.test(path.split('/').pop())) return false;
+  return isHost(u) || (/^(?:www\.)?github\.com$/.test(u.hostname) && /^\/[^/]+\/[^/]+\/(?:releases\/|raw\/|archive\/)/.test(u.pathname) && !u.pathname.toLowerCase().startsWith(`/${repo}/`));
 }
 
 function linkSignals(text, all, repo, isSafe, isOpening) {
@@ -1137,11 +1202,16 @@ function linkSignals(text, all, repo, isSafe, isOpening) {
   const prose = text.replace(/(`{3,}|~{3,})[\s\S]*?(?:\1|$)/g, ' ');
   // Some reporters lock their log files, so an attachment must also be sold as the fix.
   const locked = (isOpening || !claimsFix(text) ? outside : all).filter((u) => isBinary(u) || isHost(u) || isShort(u));
-  if (prose.length < 3000 && passwordNearLink(prose, locked)) hits.add('archive-password');
+  const password = prose.length < 3000 ? passwordNearLink(prose, locked) : null;
+  if (password === 'archive') hits.add('archive-password');
   // Maintainers offer test builds too, so this one only asks for a second look
   const releases = (u) => /^(?:www\.)?(?:github|gitlab)\.com$/.test(u.hostname) && /\/releases(?:\/|$)/.test(u.pathname);
   const own = prose.replace(/^[ \t]{0,3}>.*$/gm, ' ');
   if (!isOpening && all.some((u) => (isAttachment(u) ? isBinary(u) : isBinary(u) || isHost(u) || isShort(u) || releases(u)) && patchedNear(own, u))) hits.add('patched-build');
+  if (password === 'login' && (claimsFix(own) || PATCHED.test(own) || says('patched', own))) hits.add('patched-build');
+  if (isOpening && outside.some((u) => isShort(u) && patchedNear(own.replace(/\bworking\s{1,3}version\b/gi, 'patched version'), u))) hits.add('patched-build');
+  // "I ran into this too, try the attached helper": no password, no sales phrase, only fix.zip
+  if (!isOpening && outside.some((u) => isFixArchive(u, repo, isHost))) hits.add('fix-archive');
   if (outside.some((u) => /\.vsix$/i.test(u.pathname))) hits.add('outside-extension');
   if (outside.some((u) => /^\d{1,3}(?:\.\d{1,3}){3}$/.test(u.hostname) && !privateIp(u.hostname))) hits.add('ip-link');
   if (outside.some((u) => !inList(u.hostname, GITHUB_HOSTS) && imitatesGitHub(u.hostname))) hits.add('lookalike-host');
@@ -1249,24 +1319,29 @@ function installAddresses(readme) {
  * @param {string} body Markdown source of the post.
  * @param {{repo?: string, allow?: string[], accountAgeDays?: number|null, replySeconds?: number|null,
  *          previousBody?: string|null, editDelaySeconds?: number|null, repeated?: boolean,
- *          isOpening?: boolean, isRelease?: boolean, isThreadAuthor?: boolean, learned?: string[]}} [ctx]
- * @returns {{score: number, signals: {id: string, points: number, text: string}[], hold: string|null}}
+ *          title?: string, ref?: string, isOpening?: boolean, isRelease?: boolean, isThreadAuthor?: boolean, learned?: string[]}} [ctx]
+ * @returns {{score: number, signals: {id: string, points: number, text: string}[], hold: string|null, bare?: boolean}}
  *          `hold` says why a post must stay visible whatever its score.
  */
 function analyze(body, ctx = {}) {
   const raw = String(body ?? '').slice(0, MAX_INPUT);
   const comments = [];
   // HTML comments are invisible on the page, but AI assistants do read them
-  const shown = raw.replace(/<!--([\s\S]*?)(?:-->|$)/g, (_, c) => { comments.push(c.slice(0, 20_000)); return ' '; });
+  const shown = raw.replace(/<!--([\s\S]*?)(?:-->|$)/g, (_, c) => { comments.push(c.slice(0, 20_000)); return ''; });
   const text = decodeEntities(clean(shown));
   const repo = (ctx.repo ?? '').toLowerCase();
   const isSafe = trustCheck({ ...ctx, repo });
 
   const hits = new Set();
-  const scan = (t) => {
+  const look = (t) => {
     const segs = segments(t);
     const ids = segs.flatMap((seg) => [...commandSignals(seg, isSafe)]);
     return ids.some((id) => DANGER.has(id)) ? ids : [...ids, ...steppedSignals(segs, isSafe)];
+  };
+  // the reader copies what the page shows, so i<b></b>rm is irm
+  const scan = (t) => {
+    const page = withoutTags(t);
+    return page === t ? look(t) : [...new Set([...look(t), ...look(page)])];
   };
   for (const id of scan(text)) hits.add(id);
   const outside = parseUrls(text).filter((u) => !isSafe(u) && !privateIp(u.hostname) && u.hostname !== 'localhost');
@@ -1275,29 +1350,36 @@ function analyze(body, ctx = {}) {
   if (asksToPaste(text) && ([...hits].some((id) => DANGER.has(id)) || BROWSER_PASTE.test(text))) hits.add('paste-and-run');
 
   // asks for a review only, so it never helps to hide a post
-  if (ctx.isThreadAuthor || ctx.isRelease || [...hits].some((id) => DANGER.has(id))) hits.delete('patched-build');
+  if (ctx.isThreadAuthor || ctx.isRelease || [...hits].some((id) => DANGER.has(id))) for (const id of ['patched-build', 'fix-archive']) hits.delete(id);
+  const prose = text.replace(/(`{3,}|~{3,})[\s\S]*?(?:\1|$)/g, ' ').replace(/`[^`\n]{0,2000}`/g, ' ');
+  if (TITLE_CODE.test(ctx.title ?? '') || REF_CODE.test(ctx.ref ?? '') || BODY_CODE.test(prose)) hits.add('workflow-code');
   const isContent = (id) => RULE[id].kind === 'content';
   if (![...hits].some(isContent)) return { score: 0, signals: [], hold: null };
 
   if (asksToRun(text)) hits.add('run-request');
-  if (claimsFix(text)) hits.add('fix-claim');
+  if (claimsFix(text) || sameHere(text)) hits.add('fix-claim');
   if (URGENT.test(text) || says('alert', text)) hits.add('urgent-alert');
   // a new account is only interesting when the post is trying to sell something
-  const authorCounts = [...hits].some((id) => LURE.has(id) || id === 'hidden-address');
+  if (ctx.previousBody != null && (ctx.editDelaySeconds ?? 0) >= 3600
+    && !scan(clean(String(ctx.previousBody).slice(0, MAX_INPUT))).some((id) => DANGER.has(id))) hits.add('edited-in');
+  // developers post install commands all day long, somebody new handing one over deserves a look
+  const bare = [...hits].some((id) => DANGER.has(id)) && ![...hits].some((id) => LURE.has(id) || DISGUISE.has(id));
+  const visitor = !ctx.isOpening && !ctx.isThreadAuthor && !ctx.isRelease;
+  const authorCounts = bare ? visitor : [...hits].some((id) => LURE.has(id) || id === 'hidden-address');
   if (authorCounts && typeof ctx.accountAgeDays === 'number') {
     if (ctx.accountAgeDays < 7) hits.add('account-days-old');
     else if (ctx.accountAgeDays < 60) hits.add('account-new');
   }
   if (authorCounts && typeof ctx.replySeconds === 'number' && ctx.replySeconds >= 0 && ctx.replySeconds <= 120) hits.add('instant-reply');
   if (ctx.repeated) hits.add('repeated-text');
-  if (ctx.previousBody != null && (ctx.editDelaySeconds ?? 0) >= 3600
-    && !scan(clean(String(ctx.previousBody).slice(0, MAX_INPUT))).some((id) => DANGER.has(id))) hits.add('edited-in');
 
   const signals = [...hits].map((id) => ({ id, points: RULE[id].points, text: RULE[id].text })).sort((a, b) => b.points - a.points);
   const has = (set) => [...hits].some((id) => set.has(id));
-  // developers post install commands all day long
-  if (has(DANGER) && !has(LURE) && !has(DISGUISE)) return { score: 0, signals: [], hold: null };
-  return { score: Math.min(100, signals.reduce((n, x) => n + x.points, 0)), signals, hold: reasonToHold() };
+  // `bare` tells the caller that the author would make a difference
+  if (bare && !hits.has('account-days-old') && !hits.has('account-new')) return { score: 0, signals: [], hold: null, bare: visitor };
+  const hold = reasonToHold();
+  if (bare && hold !== 'evidence') return { score: 0, signals: [], hold: null };
+  return { score: Math.min(100, signals.reduce((n, x) => n + x.points, 0)), signals, hold };
 
   function reasonToHold() {
     if (ctx.isThreadAuthor) return 'own-thread';
@@ -1305,6 +1387,7 @@ function analyze(body, ctx = {}) {
     const unquoted = text.replace(/^[ \t]{0,3}>.*$/gm, '');
     const own = unquoted.replace(/(`{3,}|~{3,})[\s\S]*?(?:\1|$)/g, ' ').replace(/`[^`\n]{0,2000}`/g, ' ');
     if (warns(text) && (!sellsIt(own) || warnsOfThis(own))) return 'warning';
+    if (doubts(own)) return 'question';
     const dangerIn = (t) => {
       const left = new Set([...scan(t), ...linkSignals(t, parseUrls(t), repo, isSafe, ctx.isOpening)]);
       return danger.some((id) => left.has(id));
@@ -1317,7 +1400,11 @@ function analyze(body, ctx = {}) {
     // only what follows the mail header is quoted, and a reply has its own words above it
     const mail = MAIL_REPLY.exec(text);
     if (mail && /\p{L}{2}/u.test(text.slice(0, mail.index)) && !dangerIn(text.slice(0, mail.index))) return 'quote';
-    return danger.length && has(PROOF) && (has(LURE) || isCovert(hits)) ? null : 'evidence';
+    if (!danger.length || !has(PROOF) || !(has(LURE) || isCovert(hits))) return 'evidence';
+    // A new account alone proves little. "Same error, I installed it like this" is what newcomers write.
+    const aboutText = [...hits].some((id) => PROOF.has(id) && id !== 'account-days-old' && id !== 'instant-reply');
+    const sold = claimsFix(text) || [...hits].some((id) => LURE.has(id) && id !== 'fix-claim' && id !== 'run-request');
+    return aboutText || sold ? null : 'evidence';
   }
 }
 

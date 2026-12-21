@@ -5,6 +5,7 @@ Public reports behind the rules, checked on 20 December 2026.
 | Trick | Report |
 |---|---|
 | PowerShell "fix" in comments, address built from pieces | [BleepingComputer, Dec 2026](https://www.bleepingcomputer.com/news/security/fake-fixes-in-openai-codex-claude-code-github-issues-push-malware/) |
+| Shell code in branch names and titles that attacks workflows | [Datadog](https://datadoghq.com/blog/engineering/stopping-hackerbot-claw-with-bewaire) |
 | Archive link with a password | [Gen, 2024](https://www.gendigital.com/blog/news/innovation/lumma-stealer-github) |
 | Fake security issue, then "press Win+R and paste" | [BleepingComputer, Sep 2024](https://www.bleepingcomputer.com/news/security/clever-github-scanner-campaign-abusing-repos-to-push-malware/) |
 | Fake VS Code alerts in Discussions | [BleepingComputer, Mar 2026](https://www.bleepingcomputer.com/news/security/fake-vs-code-alerts-on-github-spread-malware-to-developers/amp/) |

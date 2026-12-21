@@ -1,6 +1,6 @@
 # Contributing
 
-The most useful contribution is a post that rsGuard got wrong.
+The most useful contribution is a post that rsGuard got wrong. [Report one here](https://github.com/Revengesuzuki/rsguard/issues/new/choose).
 
 **Never paste a working malicious command or link**, here or anywhere else. Put a `¦` inside each command and address, and replace the real address with one ending in `.invalid`.
 

@@ -24,6 +24,7 @@ const HOLD = {
   warning: 'it warns others',
   quote: 'it quotes another post',
   'own-thread': 'its author opened the thread',
+  question: 'it asks if this is safe or reports an attack',
   unchecked: 'GitHub did not answer every question about it',
   evidence: 'there is not enough evidence to hide it',
 };
