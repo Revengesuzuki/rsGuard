@@ -4,6 +4,12 @@ rsGuard adds up the points of every rule that matches. From 40 a post is suspici
 only with at least one rule of each kind: **danger**, **lure** and **proof**. A covert command, or a PowerShell download
 with a disguised address, needs no lure. Rules marked with a dash only add points.
 
+`patched-build` only asks for a review. It is left out when a post also contains something dangerous, so it never helps to
+hide a comment.
+
+The wording rules know English and 16 other languages, listed in [engine/languages.js](../engine/languages.js). Lures in
+other languages have hardly been reported on GitHub so far, so the lists are a precaution.
+
 Evidence says where the trick has been reported, as far as known on 20 December 2026. "Precaution" means no report was
 found. The reports are listed in [sources.md](sources.md).
 
@@ -41,6 +47,7 @@ found. The reports are listed in [sources.md](sources.md).
 | `archive-password` | 60 | danger, lure, proof | Seen on GitHub | Download link posted together with a password |
 | `file-host-link` | 15 | - | Seen on GitHub | Link to a public file-sharing site |
 | `binary-link` | 5 | - | Seen on GitHub | Link to a program or archive outside this repository |
+| `patched-build` | 40 | - | Seen on GitHub | Offers a "patched" or "fixed" build from outside the project |
 | `short-link` | 15 | - | Seen on GitHub | Shortened link that hides its target |
 | `remote-package` | 10 | - | Precaution | Installs a package from an unusual address instead of the registry |
 | `outside-extension` | 15 | - | Seen on GitHub | Editor extension offered outside the official store |

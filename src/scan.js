@@ -48,7 +48,7 @@ export async function inspect(item, opts) {
     return { item, ...result, verdict: verdict(result, { warnAt, hideAt }) };
   }
   const isOpening = ['issue', 'pull-request', 'discussion'].includes(item.kind);
-  const ctx = { repo, allow, isOpening };
+  const ctx = { repo, allow, isOpening, isRelease: item.kind === 'release' };
   let result = analyze(item.body, ctx);
   // the author lookup costs a request, so skip it for harmless text
   let unsure = null; // a lookup that decides whether hiding is allowed did not work

@@ -36,6 +36,7 @@ export const RULES = [
   r('archive-password', 60, 'content', 'download', 'github', 'Download link posted together with a password'),
   r('file-host-link', 15, 'content', 'download', 'github', 'Link to a public file-sharing site'),
   r('binary-link', 5, 'content', 'download', 'github', 'Link to a program or archive outside this repository'),
+  r('patched-build', 40, 'content', 'download', 'github', 'Offers a "patched" or "fixed" build from outside the project'),
   r('short-link', 15, 'content', 'download', 'github', 'Shortened link that hides its target'),
   r('remote-package', 10, 'content', 'download', 'precaution', 'Installs a package from an unusual address instead of the registry'),
   r('outside-extension', 15, 'content', 'download', 'github', 'Editor extension offered outside the official store'),

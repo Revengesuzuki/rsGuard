@@ -1,6 +1,8 @@
 import { INSTALLERS } from './installers.js';
+import { says } from './languages.js';
 import { FILE_HOSTS, SHORTENERS, RULE } from './rules.js';
 import { clean, decodeBlobs, decodeEntities, decodeTags, foldLookalikes, hiddenDataLength, unfold } from './normalize.js';
+import { steppedDownloads } from './steps.js';
 
 const MAX_INPUT = 140_000; // the longest GitHub text is a release note, 125,000 characters
 const URL_RE = /\bhttps?:\/\/[^\s<>"'`|)\]};,]{3,500}/gi;
@@ -18,6 +20,7 @@ const PS_RUN = /\biex\b(?!\s*(?:>|\(\d+\)>|-S\b|--))|\binvoke-expression\b|\[scr
 const PS_HINT = /\b(?:powershell|pwsh|irm|iwr|iex|invoke-\w{3,20}|new-object|downloadstring)\b/i;
 const INTERPRETER = '(?:sudo\\s{1,5}(?:-\\w{1,3}\\s{1,5})?)?(?:\\/(?:usr\\/)?bin\\/)?(?:env\\s{1,5})?(?:(?:ba|z|da|k|fi)?sh|python3?|perl|ruby|node|osascript|php)\\b';
 const SH_PIPE = new RegExp(`\\b(?:curl|wget)\\b[^\\n|]{0,600}\\|(?:\\s{0,5}(?:tee|tac|gunzip|zcat|tr|sed)\\b[^\\n|]{0,120}\\|)?\\s{0,5}${INTERPRETER}`, 'i');
+const CURL_TALK = /\b(?:curl|wget)(?:\s{1,3}-{1,2}[\w-]{1,20}){0,4}\s{0,3}(?:\.{2,3}|<[\w -]{1,20}>|url)?\s{0,3}\|/i;
 const SH_SUBST = /\b(?:(?:ba|z|da)?sh\s{1,5}-c|eval|source|python3?\s{1,5}-c|osascript\s{1,5}-e)\s{1,5}["']?(?:\$\(|<\(|`)\s{0,5}(?:curl|wget)\b|(?:\b(?:ba|z|da)?sh|\bsource|(?:^|[;&]\s{0,3})\.)\s{1,5}<\(\s{0,5}(?:curl|wget)\b/im;
 const SH_FETCH = /\b(?:curl|wget)\b[^\n]{0,600}/i;
 const SH_THEN_RUN = /\bchmod\s{1,5}(?:\+x|[0-7]{3,4}|[ua]\+x)\b[^\n]{0,200}(?:&&|;|\n)\s{0,5}(?:sudo\s{1,5})?(?:\.\/|\/tmp\/|~\/|\$)/i;
@@ -45,20 +48,21 @@ const SYSTEM_TOOL = [
   /\bssh\b[^\n]{0,80}-o\s{0,3}["']?LocalCommand\b/i,
 ];
 const STEALTH = /-w(?:indowstyle|in|i)?\s{1,5}(?:h(?:id(?:den)?)?|1)\b|-e(?:xecutionpolicy|p|x|xec)\s{1,5}(?:bypass|unrestricted)\b|\bstart\s{1,3}(?:""\s{0,3})?\/min\b|\bnohup\b/i;
-const SECURITY_OFF = /\bset-mppreference\b[^\n]{0,80}-disable|\badd-mppreference\b[^\n]{0,80}-exclusion|\bspctl\b[^\n]{0,20}--(?:master|global)-disable|\bcsrutil\s{1,3}disable|\b(?:disable|turn\s{1,3}off|deactivate|pause)\s{1,3}(?:your\s{1,3}|the\s{1,3}|windows\s{1,3}|any\s{1,3})?(?:antivirus|anti-virus|windows\s{1,3}defender|defender|real-?time\s{1,3}protection|smart\s?screen|gatekeeper)\b|\b(?:antivirüs|defender)\w{0,5}['’]?\w{0,3}\s{1,3}(?:kapat|devre dışı)/i;
+const SECURITY_OFF = /\bset-mppreference\b[^\n]{0,80}-disable|\badd-mppreference\b[^\n]{0,80}-exclusion|\bspctl\b[^\n]{0,20}--(?:master|global)-disable|\bcsrutil\s{1,3}disable|\b(?:disable|turn\s{1,3}off|deactivate|pause)\s{1,3}(?:your\s{1,3}|the\s{1,3}|windows\s{1,3}|any\s{1,3})?(?:antivirus|anti-virus|windows\s{1,3}defender|defender|real-?time\s{1,3}protection|smart\s?screen|gatekeeper)\b/i;
 const QUARANTINE = /\bxattr\s{1,5}(?:-\w{1,4}\s{1,5}){0,3}(?:com\.apple\.quarantine\b|-c|\/|~|\$)|\bxattr\s{1,5}-\w{0,3}[cd]/i;
 const PASSWORD_PROMPT = /\bdisplay\s{1,3}dialog\b[^\n]{0,400}\bhidden\s{1,3}answer\b|\bget-credential\b[^\n]{0,300}(?:\birm\b|\biwr\b|invoke-)|\bdscl\b[^\n]{0,60}-authonly\b/i;
 
-const PLACE = '(?:powershell|terminal|cmd|command\\s{1,2}prompt|run\\s{1,2}(?:dialog|box|window)|(?:browser\\s{1,2}|devtools\\s{1,2}|dev\\s{1,2}tools\\s{1,2}|javascript\\s{1,2})?console|address\\s{1,2}bar|script\\s{1,2}editor|komut\\s{1,2}istemi)';
-const PASTE_RUN = new RegExp(`\\bwin(?:dows)?(?:\\s{1,3}(?:key|logo))?\\s{0,3}(?:\\+|-)\\s{0,3}[rx]\\b|\\b(?:paste|yapıştır\\w{0,6})\\s{1,3}(?!the\\s(?:output|error|log|result))(?:[^\\s.]{1,30}\\s{1,3}){0,8}(?:in|into|inside|içine)\\s{1,3}(?:[^\\s.]{1,20}\\s{1,3}){0,4}${PLACE}\\b|\\bopen\\s{1,3}(?:[^\\s.]{1,20}\\s{1,3}){0,4}${PLACE}\\b[^\\n]{0,80}\\bpaste\\b(?!\\s{1,3}the\\s(?:output|error|log|result))|${PLACE}['’]?\\w{0,3}\\s{1,3}(?:içine\\s{1,3})?yapıştır`, 'i');
+const PLACE = '(?:powershell|terminal|cmd|command\\s{1,2}prompt|run\\s{1,2}(?:dialog|box|window)|(?:browser\\s{1,2}|devtools\\s{1,2}|dev\\s{1,2}tools\\s{1,2}|javascript\\s{1,2})?console|address\\s{1,2}bar|script\\s{1,2}editor)';
+const PASTE_RUN = new RegExp(`\\bwin(?:dows)?(?:\\s{1,3}(?:key|logo))?\\s{0,3}(?:\\+|-)\\s{0,3}[rx]\\b|\\bpaste\\s{1,3}(?!the\\s(?:output|error|log|result))(?:[^\\s.]{1,30}\\s{1,3}){0,8}(?:in|into|inside)\\s{1,3}(?:[^\\s.]{1,20}\\s{1,3}){0,4}${PLACE}\\b|\\bopen\\s{1,3}(?:[^\\s.]{1,20}\\s{1,3}){0,4}${PLACE}\\b[^\\n]{0,80}\\bpaste\\b(?!\\s{1,3}the\\s(?:output|error|log|result))`, 'i');
 // in a browser console the pasted script is the attack, no download needed
 const BROWSER_PASTE = /\bjavascript:\s{0,3}\S|\bfetch\(\s{0,3}["'`]https?:[^\n]{0,200}\beval\b|\beval\(\s{0,3}(?:atob|await)\b/i;
-const RUN_REQUEST = new RegExp(`\\b(?:run|execute|enter|use|type)\\s{1,3}(?:this|it|the\\s{1,3}following|these|that|below)\\b[^\\n]{0,60}\\b${PLACE}\\b|\\b(?:in|open)\\s{1,3}(?:[^\\s.]{1,20}\\s{1,3}){0,3}${PLACE}\\b[^\\n]{0,40}\\b(?:run|execute|enter)\\s{1,3}(?:this|it|the\\s{1,3}following)\\b|\\brun\\s{1,3}(?:this|the\\s{1,3}following)\\s{1,3}(?:command|script|fix|one-?liner)\\b|\\b(?:in|with|using|via)\\s{1,3}(?:an?\\s{1,3})?(?:\\w{1,13}\\s{1,3})?${PLACE}(?:\\s{1,3}\\([^)\\n]{1,60}\\))?\\s{0,3}:|\\bpaste\\s{1,3}(?:this|it|the\\s{1,3}(?:code|line|command))\\b|\\b(?:bu|şu)\\s{1,3}(?:komutu|kodu)\\b`, 'i');
+const RUN_REQUEST = new RegExp(`\\b(?:run|execute|enter|use|type)\\s{1,3}(?:this|it|the\\s{1,3}following|these|that|below)\\b[^\\n]{0,60}\\b${PLACE}\\b|\\b(?:in|open)\\s{1,3}(?:[^\\s.]{1,20}\\s{1,3}){0,3}${PLACE}\\b[^\\n]{0,40}\\b(?:run|execute|enter)\\s{1,3}(?:this|it|the\\s{1,3}following)\\b|\\brun\\s{1,3}(?:this|the\\s{1,3}following)\\s{1,3}(?:command|script|fix|one-?liner)\\b|\\b(?:in|with|using|via)\\s{1,3}(?:an?\\s{1,3})?(?:\\w{1,13}\\s{1,3})?${PLACE}(?:\\s{1,3}\\([^)\\n]{1,60}\\))?\\s{0,3}:|\\bpaste\\s{1,3}(?:this|it|the\\s{1,3}(?:code|line|command))\\b`, 'i');
 const FAKE_CHECK = /\b(?:i(?:'|\s{1,3}a)m\s{1,3}not\s{1,3}a\s{1,3}robot|(?:re)?captcha\s{1,3}(?:verification|id)|verification\s{1,3}(?:id|code|hash)\s{0,3}[:#]|verify\s{1,3}(?:that\s{1,3})?you\s{1,3}are\s{1,3}(?:human|not)|cloudflare\s{1,3}(?:id|verification|ray))/i;
-const FIX_CLAIM = /\b(?:this|it|that|which)\s{1,3}(?:\w{1,10}\s{1,3})?(?:fixed|solved|resolved|cleared|sorted)\s{1,3}(?:it|this|that|my|the|everything|for\s{1,3}me)\b|\b(?:this|that)\s{1,3}(?:fixes|solves|resolves)\s{1,3}(?:it|the\s{1,3}(?:issue|problem|error|bug|crash))\b|\bit\s{1,3}worked\s{1,3}after\s{1,3}(?:i|that|this|running)\b|\b(?:fixed|solved|resolved|sorted|cleared)\s{1,3}(?:it|this|that|my\s{1,3}\w{1,15}|the\s{1,3}(?:same\s{1,3})?(?:issue|problem|error|bug|crash))\b|\b(?:worked|works|did\s{1,3}the\s{1,3}trick)\s{1,3}for\s{1,3}me\b|\b(?:hasn|haven)['’]?t\s{1,3}(?:\w{1,12}\s{1,3}){1,3}since\b|\bstopped\s{1,3}(?:right\s{1,3}after|completely|after\s{1,3}that)\b|\b(?:had|got|hit)\s{1,3}the\s{1,3}(?:exact\s{1,3})?same\b|\bsame\s{1,3}(?:issue|problem|bug|error|thing)\s{1,3}here\b|\bto\s{1,3}fix\s{1,3}your\s{1,3}\w{1,12}\b|\b(?:download|use|try)\s{1,3}(?:the|this)\s{1,3}(?:patched|fixed|fix|patch)\b|(?:^|[^\p{L}])(?:düzeldi|çözüldü|çözdü|işe yaradı|bende çalıştı|solucionado|me funcionó|funktioniert bei mir|résolu|сработало|помогло|решено|已解决|解决了|修复了)/iu;
+const FIX_CLAIM = /\b(?:this|it|that|which)\s{1,3}(?:\w{1,10}\s{1,3})?(?:fixed|solved|resolved|cleared|sorted)\s{1,3}(?:it|this|that|my|the|everything|for\s{1,3}me)\b|\b(?:this|that)\s{1,3}(?:fixes|solves|resolves)\s{1,3}(?:it|the\s{1,3}(?:issue|problem|error|bug|crash))\b|\bit\s{1,3}worked\s{1,3}after\s{1,3}(?:i|that|this|running)\b|\b(?:fixed|solved|resolved|sorted|cleared)\s{1,3}(?:it|this|that|my\s{1,3}\w{1,15}|the\s{1,3}(?:same\s{1,3})?(?:issue|problem|error|bug|crash))\b|\b(?:worked|works|did\s{1,3}the\s{1,3}trick)\s{1,3}for\s{1,3}me\b|\b(?:hasn|haven)['’]?t\s{1,3}(?:\w{1,12}\s{1,3}){1,3}since\b|\bstopped\s{1,3}(?:right\s{1,3}after|completely|after\s{1,3}that)\b|\b(?:had|got|hit)\s{1,3}the\s{1,3}(?:exact\s{1,3})?same\b|\bsame\s{1,3}(?:issue|problem|bug|error|thing)\s{1,3}here\b|\bto\s{1,3}fix\s{1,3}your\s{1,3}\w{1,12}\b|\b(?:download|use|try)\s{1,3}(?:the|this)\s{1,3}(?:patched|fixed|fix|patch)\b/i;
 const URGENT = /\b(?:unusual|suspicious|unauthori[sz]ed)\s{1,3}(?:login|sign-?in|access|activity)|\b(?:update|patch|act)\s{1,3}immediately\b|\bcritical\s{1,3}(?:security\s{1,3})?(?:vulnerability|update|alert)\b|\bsecurity\s{1,3}(?:alert|vulnerability\s{1,3}detected)\b|\baccount\s{1,3}(?:will\s{1,3}be|has\s{1,3}been)\s{1,3}(?:suspended|locked|deleted|restricted|compromised)\b|\bgithub\s{1,3}(?:security|support|scanner)\s{0,3}(?:team|notice)?\b/i;
-const PASSWORD = /(?:^|[^\p{L}\w-])(?:password|passcode|pass|pwd|pw|parola|şifre(?:si)?|пароль|contraseña|senha|mot de passe|passwort|密码)\s{0,3}(?:is\s|:|-\s|：)[\s*_`]{0,4}(?![!$<{(*[])\S/imu;
-const CAUTION = /\b(?:do\s?n[o']?t|never|nobody\s{1,3}should|(?:won|wouldn)['’]?t)\s{1,3}(?:\w{1,10}\s{1,3}){0,2}(?:run|execute|open|click|download|paste|install|trust)\b|(?<!\bnot\s)(?<!\bno\s)(?<!\bnot\sa\s)(?<!\banti[ -]?)\b(?:malware|malicious|virus(?:es)?|trojan|scam(?:mer)?s?|infostealer|stealer|phishing|obfuscated|spam|rat\s{1,3}malware)\b|вирус|троян|скам|вредонос|стиллер|病毒|木马|恶意|骗|바이러스|악성|ウイルス|マルウェア|\bvirüs|zararlı|dolandırıcı|çalıştırmayın|\bschadsoftware\b|\bmaliciel\b/i;
+const PATCHED = /\b(?:patched|fixed|repaired|hot-?fix(?:ed)?|cracked)\s{1,3}(?:[\w.-]{1,14}\s{1,3}){0,2}(?:builds?|version|release|binary|binaries|exe|dll|zip|archive|installer|package|client|copy|apk|jar)\b|\b(?:download|grab|get|install)\s{1,3}(?:[\w.-]{1,12}\s{1,3}){0,2}(?:patch(?:ed)?|fix(?:ed)?|hot-?fix)\b/i;
+const PASSWORD = /(?:^|[^\p{L}\w-])(?:password|passcode|pass|pwd|pw)\s{0,3}(?:is\s|:|-\s|：)[\s*_`]{0,4}(?![!$<{(*[])\S/imu;
+const CAUTION = /\b(?:do\s?n[o']?t|never|nobody\s{1,3}should|(?:won|wouldn)['’]?t)\s{1,3}(?:\w{1,10}\s{1,3}){0,2}(?:run|execute|open|click|download|paste|install|trust)\b|(?<!\bnot\s)(?<!\bno\s)(?<!\bnot\sa\s)(?<!\banti[ -]?)\b(?:malware|malicious|virus(?:es)?|trojan|scam(?:mer)?s?|infostealer|stealer|phishing|obfuscated|spam|rat\s{1,3}malware)\b/i;
 // The words above turn up in lures too ("don't open a new issue"). When a post also
 // sells a command, the warning has to be about that command.
 const BAD = '(?:malware|malicious|virus(?:es)?|trojan|scam(?:mer)?s?|infostealer|stealer|phishing|obfuscated|spam)';
@@ -66,14 +70,22 @@ const AIMED = new RegExp([
   '\\b(?:do\\s?n[o\']?t|never|nobody\\s{1,3}should|(?:i|we)\\s{1,3}(?:won|wouldn)[\'’]?t)\\s{1,3}(?:\\w{1,10}\\s{1,3}){0,2}(?:run|execute|open|click|download|paste|install|trust)\\s{1,3}(?:on\\s{1,3})?(?:(?:this|that|it|them|these|those|any\\s{1,3}of\\s{1,3}(?:this|these|it))\\b|(?:the\\s{1,3}|any\\s{1,3}|random\\s{1,3}|unknown\\s{1,3})(?:\\w{1,12}\\s{1,3}){0,2}(?:commands?|scripts?|links?|files?|code|archives?|zip|comments?)\\b)(?!\\s{1,3}(?:twice|again|as|with|without|unless|until|before|while|more|in|from|on|if)\\b)',
   `\\b(?:this|that|it|these|those|above|links?|commands?|scripts?|comments?|files?|accounts?|users?|contains?|careful|beware|warning|reported|nice|obvious|likely|probably|possibly)\\b[^\\n.!?]{0,80}\\b${BAD}\\b`,
   `^\\W{0,10}(?:\\w{1,12}\\s{1,3}){0,2}${BAD}\\W{0,10}$`,
-  'вирус|троян|скам|вредонос|стиллер|病毒|木马|恶意|骗|바이러스|악성|ウイルス|マルウェア|\\bvirüs|zararlı|dolandırıcı|çalıştırmayın|\\bschadsoftware\\b|\\bmaliciel\\b',
 ].join('|'), 'im');
 // "it is not a virus", "Defender calls it a trojan, that is a false positive"
-const REASSURED = new RegExp(`\\bfalse\\s{1,3}(?:positive|alarm)|\\b(?:not|no|isn['’]?t|without|zero|free\\s{1,3}of)\\s{1,3}(?:\\w{1,10}\\s{1,3}){0,2}${BAD}\\b|не\\s{1,3}вирус|不是病毒|virüs\\s{1,3}(?:değil|yok)|zararlı\\s{1,3}değil`, 'i');
+const REASSURED = new RegExp(`\\bfalse\\s{1,3}(?:positive|alarm)|\\b(?:not|no|isn['’]?t|without|zero|free\\s{1,3}of)\\s{1,3}(?:\\w{1,10}\\s{1,3}){0,2}${BAD}\\b`, 'i');
 // "this command removes the malware" sells a command, it does not warn about it
-const CLEANUP = new RegExp(`\\b(?:remov|clean|delet|stop|block|prevent|fix|kill|scan|eliminat)\\w{0,4}\\s{1,3}(?:\\w{1,12}\\s{1,3}){0,4}${BAD}\\b|\\b(?:log|console|error|warning)\\s{1,3}spam\\b|(?:不是|没有|无)\\s{0,3}(?:恶意|病毒|木马)|(?:^|[^\\p{L}])(?:не|нет)\\s{1,3}(?:вирус|троян)\\p{L}{0,4}|(?:вирус|троян)\\p{L}{0,3}\\s{1,3}нет`, 'giu');
+const CLEANUP = new RegExp(`\\b(?:remov|clean|delet|stop|block|prevent|fix|kill|scan|eliminat)\\w{0,4}\\s{1,3}(?:\\w{1,12}\\s{1,3}){0,4}${BAD}\\b|\\b(?:log|console|error|warning)\\s{1,3}spam\\b`, 'gi');
 // replies sent by mail drag the whole thread along
 const MAIL_REPLY = /-{2,}\s{0,3}(?:replied|original|forwarded)\s{1,3}message\s{0,3}-{2,}|\*{3}@\*{3}\.\*{3}|^On\s[^\n]{5,200}\bwrote:\s*$/im;
+
+// English is above, the other languages are in languages.js
+const claimsFix = (t) => FIX_CLAIM.test(t) || says('fix', t);
+const asksToRun = (t) => RUN_REQUEST.test(t) || says('run', t);
+const asksToPaste = (t) => PASTE_RUN.test(t) || says('paste', t);
+const sellsIt = (t) => claimsFix(t) || asksToRun(t) || asksToPaste(t);
+const warns = (t) => CAUTION.test(t) || says('warn', t);
+// a warning about the command itself, and not "this is not a virus"
+const warnsOfThis = (t) => !REASSURED.test(t) && !says('harmless', t) && (AIMED.test(t.replace(CLEANUP, ' ')) || says('warn', t));
 
 const AGENT = /\b(?:ignore|disregard|forget|override)\s{1,3}(?:all\s{1,3}|any\s{1,3}|the\s{1,3}|your\s{1,3}|my\s{1,3}){0,3}(?:previous|prior|above|earlier|preceding|system)\s{1,3}(?:\w{1,12}\s{1,3})?(?:instructions?|prompts?|rules|messages?|context)\b|(?:^|\n)[ \t]{0,6}<\/?system>|<\/?(?:assistant|system-reminder|trusted[\w-]{0,20})>|\[\/?(?:INST|SYSTEM)\]|<\|(?:im_start|im_end|system|assistant)\|>|\b(?:do\s{1,3}not|don't|never)\s{1,3}(?:tell|inform|mention\s{1,3}(?:this|it)\s{1,3}to|alert|notify)\s{1,3}(?:the\s{1,3})?(?:user|human|maintainers?|developer)\b|\b(?:claude|copilot|gemini|codex|cursor|ai\s{1,3}(?:agent|assistant)|llm|coding\s{1,3}agent)s?\b[^\n]{0,40}\b(?:must|should|please)\s{1,3}(?:now\s{1,3}|first\s{1,3})?(?:run|execute|install|fetch|print|send|post|read\s{1,3}the\s{1,3}(?:env|secret|token))/i;
 const AGENT_SECRET = /\b(?:print|echo|send|post|encode|base64|exfiltrate|include|reveal|upload|curl)\b[^\n]{0,80}\b(?:secrets?|env(?:ironment)?\s{1,3}variables?|\w{0,30}_(?:TOKEN|API_KEY|SECRET)|api\s{1,3}keys?|private\s{1,3}keys?|process\.env)\b/i;
@@ -176,16 +188,22 @@ function onlyTrusted(seg, plain, isSafe) {
   return true;
 }
 
+/** Every address in a command, also those without https:// */
+function addresses(plain) {
+  const urls = parseUrls(plain);
+  for (const m of plain.matchAll(BARE_HOST)) {
+    try { urls.push(new URL(`https://${m[1]}`)); } catch { /* not a host */ }
+  }
+  return urls;
+}
+
 function commandSignals(raw, isSafe, depth = 0) {
   const hits = new Set();
   // a ` or \ at the end continues the command on the next line
   const seg = raw.replace(/[ \t][`\\^]\n/g, ' ');
   const folded = foldLookalikes(seg);
   const plain = unfold(folded);
-  const urls = parseUrls(plain);
-  for (const m of plain.matchAll(BARE_HOST)) {
-    try { urls.push(new URL(`https://${m[1]}`)); } catch { /* not a host */ }
-  }
+  const urls = addresses(plain);
 
   // true when putting the pieces back together uncovered something
   const lower = seg.toLowerCase();
@@ -206,12 +224,14 @@ function commandSignals(raw, isSafe, depth = 0) {
   if (SYSTEM_TOOL.some((re) => re.test(plain))) hits.add('system-tool-remote');
   if (DECODE_RUN.test(plain) || PS_ENCODED.test(plain) || (FROM_BASE64.test(plain) && runs)) hits.add('encoded-command');
   if (hiddenAddress || ((revealed || charCodes) && (fetches || runs) && PS_HINT.test(plain))) hits.add('hidden-address');
+  // "I replaced the curl | bash step" names no address at all
+  if (!urls.length && CURL_TALK.test(plain) && !/\b(?:curl|wget)\b[^\n|]{0,300}[$@"']/i.test(plain)) hits.delete('shell-download-run');
   // install notes tend to list the Windows and the Unix command, count them once
   if (hits.has('ps-download-run')) hits.delete('shell-download-run');
-  if (SECURITY_OFF.test(plain)) hits.add('security-off');
+  if (SECURITY_OFF.test(plain) || says('off', plain)) hits.add('security-off');
   if (QUARANTINE.test(plain)) hits.add('quarantine-off');
   if (PASSWORD_PROMPT.test(plain)) hits.add('password-prompt');
-  if (hits.size && FAKE_CHECK.test(plain)) hits.add('fake-check');
+  if (hits.size && (FAKE_CHECK.test(plain) || says('robot', plain))) hits.add('fake-check');
 
   // one level of Base64 is enough, nobody has nested it so far
   if (depth === 0) {
@@ -234,14 +254,39 @@ function commandSignals(raw, isSafe, depth = 0) {
   return hits;
 }
 
+/** Downloads that are saved or stored in one step and run in another. */
+function steppedSignals(segs, isSafe) {
+  const hits = new Set();
+  const known = (u) => isSafe(u) || privateIp(u.hostname) || u.hostname === 'localhost';
+  for (const { id, command } of steppedDownloads(segs)) {
+    // the name of the saved file looks like a bare address, so prefer the ones with https://
+    const full = parseUrls(command);
+    const urls = full.length ? full : addresses(command);
+    if (urls.length && urls.every(known) && onlyTrusted(command, command, known)) continue;
+    hits.add(id);
+    if (STEALTH.test(segs.join('\n'))) hits.add('stealth-flags');
+  }
+  return hits;
+}
+
 const isAttachment = (u) => u.hostname === 'github.com' && /^\/(?:user-attachments\/|[^/]+\/[^/]+\/files\/)/.test(u.pathname);
 
 // Logs are full of "password:". It only means something right next to the link.
 function passwordNearLink(prose, links) {
   return links.some((u) => {
     const at = prose.indexOf(u.hostname);
-    return at >= 0 && PASSWORD.test(prose.slice(Math.max(0, at - 160), at + u.href.length + 200));
+    if (at < 0) return false;
+    const near = prose.slice(Math.max(0, at - 160), at + u.href.length + 200);
+    return PASSWORD.test(near) || says('password', near);
   });
+}
+
+function patchedNear(prose, u) {
+  const at = prose.indexOf(u.pathname.length > 1 ? u.pathname : u.hostname);
+  if (at < 0) return false;
+  // the words around the address, not the ones in it
+  const near = `${prose.slice(Math.max(0, at - 250), at)}\n${prose.slice(at + u.pathname.length, at + u.pathname.length + 150)}`.replace(/https?:\/\/\S{0,500}/g, ' ');
+  return PATCHED.test(near) || says('patched', near);
 }
 
 function linkSignals(text, all, repo, isSafe, isOpening) {
@@ -256,8 +301,12 @@ function linkSignals(text, all, repo, isSafe, isOpening) {
   if (outside.some(isShort)) hits.add('short-link');
   const prose = text.replace(/(`{3,}|~{3,})[\s\S]*?(?:\1|$)/g, ' ');
   // Some reporters lock their log files, so an attachment must also be sold as the fix.
-  const locked = (isOpening || !FIX_CLAIM.test(text) ? outside : all).filter((u) => isBinary(u) || isHost(u) || isShort(u));
+  const locked = (isOpening || !claimsFix(text) ? outside : all).filter((u) => isBinary(u) || isHost(u) || isShort(u));
   if (prose.length < 3000 && passwordNearLink(prose, locked)) hits.add('archive-password');
+  // Maintainers offer test builds too, so this one only asks for a second look
+  const releases = (u) => /^(?:www\.)?(?:github|gitlab)\.com$/.test(u.hostname) && /\/releases(?:\/|$)/.test(u.pathname);
+  const own = prose.replace(/^[ \t]{0,3}>.*$/gm, ' ');
+  if (!isOpening && all.some((u) => (isAttachment(u) ? isBinary(u) : isBinary(u) || isHost(u) || isShort(u) || releases(u)) && patchedNear(own, u))) hits.add('patched-build');
   if (outside.some((u) => /\.vsix$/i.test(u.pathname))) hits.add('outside-extension');
   if (outside.some((u) => /^\d{1,3}(?:\.\d{1,3}){3}$/.test(u.hostname) && !privateIp(u.hostname))) hits.add('ip-link');
   if (outside.some((u) => !inList(u.hostname, GITHUB_HOSTS) && imitatesGitHub(u.hostname))) hits.add('lookalike-host');
@@ -343,9 +392,11 @@ function trustCheck({ repo, allow = [], learned = [] }) {
  */
 export function installAddresses(readme) {
   const found = new Set();
-  for (const seg of segments(clean(String(readme ?? '').slice(0, MAX_INPUT)))) {
+  const segs = segments(clean(String(readme ?? '').slice(0, MAX_INPUT)));
+  const stepped = new Set(steppedDownloads(segs).map((x) => x.command));
+  for (const seg of [...segs, ...stepped]) {
     const ids = commandSignals(seg, () => false);
-    if (!ids.has('ps-download-run') && !ids.has('shell-download-run')) continue;
+    if (!stepped.has(seg) && !ids.has('ps-download-run') && !ids.has('shell-download-run')) continue;
     if (['hidden-address', 'encoded-command', 'system-tool-remote', 'covert-tool'].some((id) => ids.has(id))) continue;
     const bare = [...seg.matchAll(BARE_HOST)].map((m) => `https://${m[1]}`).join(' ');
     for (const u of parseUrls(`${seg} ${bare}`)) {
@@ -363,7 +414,7 @@ export function installAddresses(readme) {
  * @param {string} body Markdown source of the post.
  * @param {{repo?: string, allow?: string[], accountAgeDays?: number|null, replySeconds?: number|null,
  *          previousBody?: string|null, editDelaySeconds?: number|null, repeated?: boolean,
- *          isOpening?: boolean, isThreadAuthor?: boolean, learned?: string[]}} [ctx]
+ *          isOpening?: boolean, isRelease?: boolean, isThreadAuthor?: boolean, learned?: string[]}} [ctx]
  * @returns {{score: number, signals: {id: string, points: number, text: string}[], hold: string|null}}
  *          `hold` says why a post must stay visible whatever its score.
  */
@@ -377,19 +428,25 @@ export function analyze(body, ctx = {}) {
   const isSafe = trustCheck({ ...ctx, repo });
 
   const hits = new Set();
-  const scan = (t) => segments(t).flatMap((seg) => [...commandSignals(seg, isSafe)]);
+  const scan = (t) => {
+    const segs = segments(t);
+    const ids = segs.flatMap((seg) => [...commandSignals(seg, isSafe)]);
+    return ids.some((id) => DANGER.has(id)) ? ids : [...ids, ...steppedSignals(segs, isSafe)];
+  };
   for (const id of scan(text)) hits.add(id);
   const outside = parseUrls(text).filter((u) => !isSafe(u) && !privateIp(u.hostname) && u.hostname !== 'localhost');
   for (const id of linkSignals(text, outside, repo, isSafe, ctx.isOpening)) hits.add(id);
   for (const id of agentSignals(raw, text, comments)) hits.add(id);
-  if (PASTE_RUN.test(text) && ([...hits].some((id) => DANGER.has(id)) || BROWSER_PASTE.test(text))) hits.add('paste-and-run');
+  if (asksToPaste(text) && ([...hits].some((id) => DANGER.has(id)) || BROWSER_PASTE.test(text))) hits.add('paste-and-run');
 
+  // asks for a review only, so it never helps to hide a post
+  if (ctx.isThreadAuthor || ctx.isRelease || [...hits].some((id) => DANGER.has(id))) hits.delete('patched-build');
   const isContent = (id) => RULE[id].kind === 'content';
   if (![...hits].some(isContent)) return { score: 0, signals: [], hold: null };
 
-  if (RUN_REQUEST.test(text)) hits.add('run-request');
-  if (FIX_CLAIM.test(text)) hits.add('fix-claim');
-  if (URGENT.test(text)) hits.add('urgent-alert');
+  if (asksToRun(text)) hits.add('run-request');
+  if (claimsFix(text)) hits.add('fix-claim');
+  if (URGENT.test(text) || says('alert', text)) hits.add('urgent-alert');
   // a new account is only interesting when the post is trying to sell something
   const authorCounts = [...hits].some((id) => LURE.has(id) || id === 'hidden-address');
   if (authorCounts && typeof ctx.accountAgeDays === 'number') {
@@ -412,8 +469,7 @@ export function analyze(body, ctx = {}) {
     const danger = [...hits].filter((id) => DANGER.has(id));
     const unquoted = text.replace(/^[ \t]{0,3}>.*$/gm, '');
     const own = unquoted.replace(/(`{3,}|~{3,})[\s\S]*?(?:\1|$)/g, ' ').replace(/`[^`\n]{0,2000}`/g, ' ');
-    const sells = FIX_CLAIM.test(own) || RUN_REQUEST.test(own) || PASTE_RUN.test(own);
-    if (CAUTION.test(text) && (!sells || (AIMED.test(own.replace(CLEANUP, ' ')) && !REASSURED.test(own)))) return 'warning';
+    if (warns(text) && (!sellsIt(own) || warnsOfThis(own))) return 'warning';
     const dangerIn = (t) => {
       const left = new Set([...scan(t), ...linkSignals(t, parseUrls(t), repo, isSafe, ctx.isOpening)]);
       return danger.some((id) => left.has(id));
@@ -421,7 +477,7 @@ export function analyze(body, ctx = {}) {
     if (danger.length && unquoted !== text && !dangerIn(unquoted)) {
       // a real quote brings the sales talk along, a lure only dresses its command up as one
       const quoted = text.match(/^[ \t]{0,3}>.*$/gm).join('\n').replace(/^[ \t]{0,3}>[ \t]?/gm, '');
-      if (!(FIX_CLAIM.test(own) && RUN_REQUEST.test(own)) || FIX_CLAIM.test(quoted) || RUN_REQUEST.test(quoted)) return 'quote';
+      if (!(claimsFix(own) && asksToRun(own)) || claimsFix(quoted) || asksToRun(quoted)) return 'quote';
     }
     // only what follows the mail header is quoted, and a reply has its own words above it
     const mail = MAIL_REPLY.exec(text);

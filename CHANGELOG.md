@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.1.0
+
+- Lures in 16 more languages: Turkish, Spanish, Portuguese, French, German, Italian, Polish, Russian, Ukrainian,
+  Indonesian, Vietnamese, Arabic, Hindi, Chinese, Japanese and Korean. A few of them had some words before. Warnings in
+  these languages are recognized too, so a comment that warns others stays visible.
+- Commands split over several steps: one step saves a script or puts it into a variable, a later one runs it.
+- New rule `patched-build`: a "patched" or "fixed" build from another repository or a file host gets the label for
+  review. This rule never helps to hide a comment.
+- Fixed: writing about `curl | bash` without any address counted as a command.
+
 ## 1.0.2
 
 Security release. Please update.
