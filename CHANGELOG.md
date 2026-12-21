@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.0.1
+
+- Fixed: an attacker could keep a comment visible by adding a sentence such as "Don't open a new issue" or a masked mail
+  address. rsGuard took the comment for a warning or a mail reply. A warning now has to be about the command or file.
+- Fixed: a command dressed up as a quote was treated as somebody else's words.
+- README: how to get updates, and when GitHub turns the hourly check off.
+
 ## 1.0.0
 
 - Far fewer false alarms. Hiding a comment now takes three kinds of evidence, not only points. See
