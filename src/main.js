@@ -13,6 +13,7 @@ const HOLD = {
   warning: 'warns others, so it stays visible',
   quote: 'quotes another post, so it stays visible',
   'own-thread': 'written by the author of the thread, so it stays visible',
+  unchecked: 'GitHub did not answer every question about it, so it stays visible',
 };
 
 async function act(r, o) {
@@ -31,28 +32,36 @@ async function act(r, o) {
   }
 
   // anyone can copy our comment, so check who wrote it
-  const ours = thread.comments.find((c) => c.author?.login?.replace(/\[bot\]$/, '') === o.botLogin && readMarker(c.body));
+  const mine = (t) => t.comments.find((c) => c.author?.login?.replace(/\[bot\]$/, '') === o.botLogin && readMarker(c.body));
+  const ours = mine(thread);
   const prints = ours ? readMarker(ours.body) : [];
   const print = fingerprint(item);
   if (prints.includes(print)) return ['none (a maintainer made it visible again)'];
 
   const done = [];
+  const failed = [];
+  // one failed step must not cancel the next: readers still need the warning
+  const step = async (name, fn) => {
+    try { await fn(); if (name) done.push(name); } catch (e) { failed.push(e.message); }
+  };
   const hide = HIDEABLE.has(item.kind);
-  if (hide) {
-    await o.gh.minimize(item.nodeId);
-    done.push('hidden');
-  }
-  if (o.label && !thread.labels.includes(o.label)) {
-    await o.gh.addLabel(o.repo, thread.id, o.label, 'Looks like malware posted as a fix');
-    done.push('labelled');
-  }
-  // Written down after hiding. If this fails we hide it once more at worst.
-  const text = warningComment([...prints, print], hide);
-  if (ours) await o.gh.updateReply(item, ours.id, text);
+  if (hide) await step('hidden', () => o.gh.minimize(item.nodeId));
+  const hidden = done.includes('hidden');
+  if (o.label && !thread.labels.includes(o.label)) await step('labelled', () => o.gh.addLabel(o.repo, thread.id, o.label, 'Looks like malware posted as a fix'));
+  // Only a post that was really hidden goes into the marker, so the next sweep tries again.
+  const text = warningComment(hide && !hidden ? prints : [...prints, print], hidden);
+  if (ours) await step('', () => o.gh.updateReply(item, ours.id, text));
   else if (o.reply) {
-    await o.gh.reply(item, thread.id, text);
-    done.push('warning posted');
+    await step('warning posted', async () => {
+      try { await o.gh.reply(item, thread.id, text); } catch (e) {
+        // it may have been posted all the same, so look before trying again
+        if (!e.temporary || mine(await o.gh.thread(o.repo, item))) { if (!e.temporary) throw e; return; }
+        await o.gh.reply(item, thread.id, text);
+      }
+    });
   }
+  if (failed.length) done.push('failed');
+  o.errors.push(...failed);
   return done;
 }
 
@@ -82,7 +91,7 @@ async function main() {
 
   const flagged = (await inspectAll(items, o)).filter((r) => r.verdict !== 'clean').sort((a, b) => b.score - a.score);
   const rows = [];
-  const errors = [];
+  const errors = o.errors = [];
   for (const [i, r] of flagged.entries()) {
     let done = ['none (report mode)'];
     if (mode === 'protect') {
@@ -91,6 +100,8 @@ async function main() {
     }
     rows.push({ r, done: done.join(', ') || 'none' });
   }
+
+  missed.push(...gh.problems);
 
   // logs and summaries are public, so the post itself never goes in here
   const head = `Checked ${items.length} post(s), flagged ${rows.length}.`;

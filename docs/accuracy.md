@@ -51,6 +51,20 @@ same posts:
 Every verdict was the same in both versions. No post in this data used the trick that 1.0.1 closes, so six invented
 samples cover it. Account age was only estimated, and some of the 120 days may also be in the first measurement.
 
+## Check of version 1.0.2
+
+Version 1.0.2 is stricter about trusted installers and about what counts as a warning. On 21 December 2026 it ran next to
+1.0.1 on the same posts:
+
+| Posts | Count | Comments hidden by 1.0.1 | Comments hidden by 1.0.2 |
+|---|---:|---:|---:|
+| One random hour from each of 120 days, November 2025 to December 2026 | 207,781 | 0 | 0 |
+| All hours from 6 to 20 December 2026 | 145,156 | 80 | 80 |
+
+Every verdict was the same in both versions, also when every author was treated as a two-day-old account that replied
+after 30 seconds. No post in this data used the tricks that 1.0.2 closes, so invented samples cover them. The check looks at
+one post at a time, so it does not include the change to repeated posts.
+
 ## What to keep in mind
 
 - The archive does not say who is a member of a project. Only owners were left out, so many posts counted here would have
@@ -62,7 +76,7 @@ samples cover it. Account age was only estimated, and some of the 120 days may a
 
 ## Samples in this repository
 
-`npm run benchmark` runs 78 malicious and 80 harmless samples. They were written for this project, so they only show that
+`npm run benchmark` runs 89 malicious and 86 harmless samples. They were written for this project, so they only show that
 nothing broke. They carry a `¦` inside commands and addresses, and no name in them resolves to a live download.
 
 [Back to rsGuard](../README.md)

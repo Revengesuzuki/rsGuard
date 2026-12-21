@@ -60,6 +60,6 @@ export const RULES = [
   r('account-new', 10, 'context', 'author', 'github', 'Account is less than 60 days old'),
   r('instant-reply', 15, 'context', 'author', 'github', 'Posted within 2 minutes of the thread being opened'),
   r('edited-in', 15, 'context', 'author', 'precaution', 'Harmless post that was edited later to add this'),
-  r('repeated-text', 20, 'context', 'author', 'github', 'Almost the same text was posted in several threads'),
+  r('repeated-text', 20, 'context', 'author', 'github', 'The author posted almost the same text in several threads'),
 ];
 export const RULE = Object.fromEntries(RULES.map((x) => [x.id, x]));

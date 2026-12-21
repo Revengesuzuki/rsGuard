@@ -29,7 +29,7 @@ jobs:
       pull-requests: read
       discussions: read
     steps:
-      # Safer: replace v1.0.1 with the full commit SHA of the release.
-      - uses: Revengesuzuki/rsguard@v1.0.1
+      # Safer: replace v1.0.2 with the full commit SHA of the release.
+      - uses: Revengesuzuki/rsguard@v1.0.2
         with:
           mode: report

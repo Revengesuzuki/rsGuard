@@ -51,17 +51,19 @@ export async function inspect(item, opts) {
   const ctx = { repo, allow, isOpening };
   let result = analyze(item.body, ctx);
   // the author lookup costs a request, so skip it for harmless text
+  let unsure = null; // a lookup that decides whether hiding is allowed did not work
   if (result.score > 0 && item.kind !== 'release') {
     // the comment list does not say who opened the thread
     if (!item.threadCreatedAt && item.number && gh) {
-      const t = await gh.issue(repo, item.number);
+      const t = await gh.issue(repo, item.number).catch((e) => { unsure = e; });
       Object.assign(item, { threadCreatedAt: t?.created_at, threadAuthor: t?.user?.login, threadId: t?.node_id ?? item.threadId });
     }
     const isThreadAuthor = !isOpening && !!item.threadAuthor && item.threadAuthor === item.login;
     const gap = (Date.parse(item.createdAt) - Date.parse(item.threadCreatedAt)) / 1000;
+    const learned = await learnedAddresses(opts).catch((e) => { unsure = e; return []; });
     result = analyze(item.body, {
       ...ctx,
-      learned: await learnedAddresses(opts),
+      learned,
       isThreadAuthor,
       // lots of people sign up just to report a bug
       accountAgeDays: gh && !isOpening ? await gh.accountAgeDays(item.login) : null,
@@ -70,6 +72,7 @@ export async function inspect(item, opts) {
       editDelaySeconds: (Date.parse(item.updatedAt) - Date.parse(item.createdAt)) / 1000,
       repeated: item.repeated,
     });
+    if (unsure && !result.hold) result.hold = 'unchecked';
   }
   return { item, ...result, verdict: verdict(result, { warnAt, hideAt }) };
 }
@@ -115,7 +118,8 @@ export async function recentItems(gh, repo, hours) {
     // forks only get a read-only token on pull request events, so look at the files here
     const pulls = r.items.filter((i) => i.pull_request && i.user?.type !== 'Bot' && !TRUSTED.has(i.author_association));
     for (const i of pulls.slice(0, 50)) {
-      const f = await gh.list(`/repos/${repo}/pulls/${i.number}/files`, 3);
+      let f;
+      try { f = await gh.list(`/repos/${repo}/pulls/${i.number}/files`, 3); } catch (e) { missed.push(`files of pull request #${i.number} (${e.message})`); continue; }
       items.push({ ...restItem(i, 'pull-request-files'), files: f.items, number: i.number, threadId: i.node_id });
       if (!f.complete) missed.push(`files of pull request #${i.number} (too many to read them all)`);
     }
@@ -174,7 +178,7 @@ export async function recentItems(gh, repo, hours) {
 
 export async function inspectAll(items, opts) {
   const scored = items.filter((i) => !TRUSTED.has(i.association) && i.userType !== 'Bot' && analyze(i.body, opts).score > 0);
-  const posts = scored.map((i) => ({ text: i.body, thread: i.threadId ?? `${i.number ?? i.url}` }));
+  const posts = scored.map((i) => ({ text: i.body, thread: i.threadId ?? `${i.number ?? i.url}`, author: i.login }));
   for (const n of repeatedPosts(posts)) scored[n].repeated = true;
   const out = [];
   for (const item of items) out.push(await inspect(item, opts));
