@@ -15,6 +15,7 @@ export function itemFromEvent(name, p) {
   const from = (o, kind, body = o.body) => ({
     kind, body: body ?? '', nodeId: o.node_id, url: o.html_url, createdAt: o.created_at ?? o.submitted_at, updatedAt: o.updated_at ?? o.submitted_at,
     login: (o.user ?? o.author)?.login, userType: (o.user ?? o.author)?.type, association: o.author_association,
+    title: o.title, ref: o.head?.ref,
     number: thread?.number, threadId: thread?.node_id, threadCreatedAt: thread?.created_at,
     threadAuthor: thread?.user?.login,
     previousBody: p.action === 'edited' ? p.changes?.body?.from : undefined,
@@ -48,11 +49,11 @@ export async function inspect(item, opts) {
     return { item, ...result, verdict: verdict(result, { warnAt, hideAt }) };
   }
   const isOpening = ['issue', 'pull-request', 'discussion'].includes(item.kind);
-  const ctx = { repo, allow, isOpening, isRelease: item.kind === 'release' };
+  const ctx = { repo, allow, isOpening, isRelease: item.kind === 'release', title: item.title, ref: item.ref };
   let result = analyze(item.body, ctx);
   // the author lookup costs a request, so skip it for harmless text
   let unsure = null; // a lookup that decides whether hiding is allowed did not work
-  if (result.score > 0 && item.kind !== 'release') {
+  if ((result.score > 0 || result.bare) && item.kind !== 'release') {
     // the comment list does not say who opened the thread
     if (!item.threadCreatedAt && item.number && gh) {
       const t = await gh.issue(repo, item.number).catch((e) => { unsure = e; });
@@ -79,13 +80,13 @@ export async function inspect(item, opts) {
 
 const restItem = (c, kind, parent = '') => ({
   kind, body: c.body ?? '', nodeId: c.node_id, url: c.html_url, createdAt: c.created_at, updatedAt: c.updated_at,
-  login: c.user?.login, userType: c.user?.type, association: c.author_association,
+  login: c.user?.login, userType: c.user?.type, association: c.author_association, title: c.title,
   number: Number(parent.split('/').pop()) || undefined,
 });
 const gqlItem = (n, kind, thread, body = n.body) => ({
   kind, body: body ?? '', nodeId: n.id, url: n.url, createdAt: n.createdAt, updatedAt: n.updatedAt,
   login: n.author?.login, userType: n.author?.__typename, association: n.authorAssociation,
-  threadId: thread?.id, threadCreatedAt: thread?.createdAt, threadAuthor: thread?.author?.login,
+  title: n.title, threadId: thread?.id, threadCreatedAt: thread?.createdAt, threadAuthor: thread?.author?.login,
 });
 
 const POST = 'id body url createdAt updatedAt authorAssociation author{login __typename}';
@@ -95,8 +96,38 @@ const DISCUSSIONS = `query($o:String!,$r:String!,$after:String){repository(owner
     nodes{${POST} title comments(last:40){${PAGE} nodes{${POST} isMinimized replies(last:20){${PAGE} nodes{${POST} isMinimized}}}}}}}}`;
 const REVIEWS = `query($o:String!,$r:String!,$after:String){repository(owner:$o,name:$r){
   pullRequests(first:25,after:$after,orderBy:{field:UPDATED_AT,direction:DESC}){pageInfo{hasNextPage endCursor}
-    nodes{id createdAt updatedAt author{login} reviews(last:40){${PAGE} nodes{${POST} isMinimized}}}}}}`;
+    nodes{id number headRefName createdAt updatedAt author{login} reviews(last:40){${PAGE} nodes{${POST} isMinimized}}}}}}`;
 const COMMITS = `query($o:String!,$r:String!){repository(owner:$o,name:$r){commitComments(last:100){${PAGE} nodes{${POST} isMinimized}}}}`;
+
+/**
+ * The pull request below a new comment. Its own events come with a read-only
+ * token when it is from a fork, a comment is the first chance to act on it.
+ */
+export async function pullItems(gh, repo, number) {
+  const items = [];
+  const missed = [];
+  const part = async (name, fn) => { try { await fn(); } catch (e) { missed.push(`${name} of pull request #${number} (${e.message})`); } };
+  const path = `/repos/${repo}/pulls/${number}`;
+  await part('text', async () => {
+    const p = await gh.request('GET', path);
+    const post = { ...restItem(p, 'pull-request'), body: titled(p), number, threadId: p.node_id, ref: p.head?.ref };
+    items.push(post);
+    if (p.user?.type === 'Bot' || TRUSTED.has(p.author_association)) return;
+    await part('files', async () => {
+      const f = await gh.list(`${path}/files`, 3);
+      items.push({ ...post, kind: 'pull-request-files', files: f.items });
+      if (!f.complete) missed.push(`files of pull request #${number} (too many to read them all)`);
+    });
+  });
+  await part('reviews', async () => {
+    const thread = items[0];
+    for (const r of (await gh.list(`${path}/reviews`, 3)).items) {
+      if (!r.body || Date.parse(r.submitted_at) < Date.now() - 86_400_000) continue;
+      items.push({ ...restItem({ ...r, created_at: r.submitted_at, updated_at: r.submitted_at }, 'review'), number, threadId: thread?.threadId, threadCreatedAt: thread?.createdAt, threadAuthor: thread?.login });
+    }
+  });
+  return { items, missed };
+}
 
 /**
  * Collect every recent post in a repository.
@@ -108,8 +139,9 @@ export async function recentItems(gh, repo, hours) {
   const recent = (n) => Date.parse(n.updatedAt) >= start;
   const items = [];
   const missed = [];
+  let blind = true; // nothing could be read at all
   const part = async (name, fn) => {
-    try { if (await fn() === false) missed.push(`${name} (too many to read them all)`); } catch (e) { missed.push(`${name} (${e.message})`); }
+    try { if (await fn() === false) missed.push(`${name} (too many to read them all)`); blind = false; } catch (e) { missed.push(`${name} (${e.message})`); }
   };
 
   await part('issues and pull requests', async () => {
@@ -135,7 +167,7 @@ export async function recentItems(gh, repo, hours) {
 
   if (!gh.token) {
     missed.push('discussions, review summaries and commit comments (these need a token)');
-    return { items, missed };
+    return { items, missed, blind };
   }
   const [o, r] = repo.split('/');
   const pages = async (query, pick, visit) => {
@@ -165,6 +197,8 @@ export async function recentItems(gh, repo, hours) {
     return ok;
   }));
   await part('review summaries', () => pages(REVIEWS, (x) => x.pullRequests, (p) => {
+    const text = items.find((i) => i.kind === 'pull-request' && i.number === p.number);
+    if (text) text.ref = p.headRefName;
     for (const n of p.reviews.nodes) if (n.body) add(n, 'review', p);
     return whole(p.reviews);
   }));
@@ -173,7 +207,7 @@ export async function recentItems(gh, repo, hours) {
     for (const n of c.nodes) add(n, 'commit-comment');
     return whole(c);
   });
-  return { items, missed };
+  return { items, missed, blind };
 }
 
 export async function inspectAll(items, opts) {
@@ -205,6 +239,6 @@ export function warningComment(prints, hidden) {
     '>',
     '> If you already did, disconnect that computer from the internet, scan it, and change your passwords from a different device.',
     '>',
-    '> <sub>rsGuard checks the text, not the person, and it can be wrong. If this was your post, ask a maintainer to look at it. Maintainers can unhide it, and rsGuard will leave it alone unless it is edited.</sub>',
+    '> <sub>rsGuard checks the text, not the person, and it can be wrong. If this was your post, ask a maintainer to look at it. Maintainers can unhide it, remove the label and delete this comment. rsGuard will leave the post alone unless it is edited.</sub>',
   ].join('\n');
 }

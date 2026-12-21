@@ -4,8 +4,14 @@ rsGuard adds up the points of every rule that matches. From 40 a post is suspici
 only with at least one rule of each kind: **danger**, **lure** and **proof**. A covert command, or a PowerShell download
 with a disguised address, needs no lure. Rules marked with a dash only add points.
 
-`patched-build` only asks for a review. It is left out when a post also contains something dangerous, so it never helps to
-hide a comment.
+`patched-build`, `fix-archive` and `workflow-code` only ask for a review. The first two are left out when a post also
+contains something dangerous, so they never help to hide a comment.
+
+A download command without any sales talk scores nothing, because developers post those all day. The exception is a reply
+from an account younger than 60 days, or within 2 minutes: it gets the label. When the account is the only proof, "same
+error here" or "run this" is not enough to hide a comment either, because honest newcomers write that too.
+
+A post that asks "is this safe?" or reports an attack stays visible.
 
 The wording rules know English and 16 other languages, listed in [engine/languages.js](../engine/languages.js). Lures in
 other languages have hardly been reported on GitHub so far, so the lists are a precaution.
@@ -48,6 +54,7 @@ found. The reports are listed in [sources.md](sources.md).
 | `file-host-link` | 15 | - | Seen on GitHub | Link to a public file-sharing site |
 | `binary-link` | 5 | - | Seen on GitHub | Link to a program or archive outside this repository |
 | `patched-build` | 40 | - | Seen on GitHub | Offers a "patched" or "fixed" build from outside the project |
+| `fix-archive` | 40 | - | Seen on GitHub | Offers a "fix" or "patch" archive from a file-sharing site or another repository |
 | `short-link` | 15 | - | Seen on GitHub | Shortened link that hides its target |
 | `remote-package` | 10 | - | Precaution | Installs a package from an unusual address instead of the registry |
 | `outside-extension` | 15 | - | Seen on GitHub | Editor extension offered outside the official store |
@@ -66,7 +73,7 @@ found. The reports are listed in [sources.md](sources.md).
 | Rule | Points | Kind | Evidence | Meaning |
 |---|---:|---|---|---|
 | `oauth-link` | 25 | - | Seen on GitHub | Link that gives an app access to your GitHub account |
-| `device-code` | 25 | - | Precaution | Asks you to enter a sign-in code for someone else's device |
+| `device-code` | 25 | - | Seen elsewhere | Asks you to enter a sign-in code for someone else's device |
 
 ## AI assistants
 
@@ -82,6 +89,12 @@ found. The reports are listed in [sources.md](sources.md).
 |---|---:|---|---|---|
 | `auto-run-task` | 75 | - | Seen on GitHub | Adds an editor task that runs by itself when the folder is opened |
 | `agent-config` | 40 | - | Shown by researchers | Outsider changes a file that AI assistants take orders from |
+
+## Workflows
+
+| Rule | Points | Kind | Evidence | Meaning |
+|---|---:|---|---|---|
+| `workflow-code` | 40 | - | Seen on GitHub | Shell code in a title, text or branch name, aimed at this project's own workflows |
 
 ## Who posted it, and when
 

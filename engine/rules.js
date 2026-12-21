@@ -8,7 +8,7 @@ export const FILE_HOSTS = [
 
 export const SHORTENERS = [
   'bit.ly', 'tinyurl.com', 'cutt.ly', 'is.gd', 'v.gd', 'rb.gy', 't.co', 'goo.gl', 'ow.ly', 'shorturl.at',
-  'rebrand.ly', 'clck.ru', 't.ly', 'buff.ly', 'tr.im', 'soo.gd', 'bl.ink', 'lnkd.in', 'shorte.st', 'qr.ae', 's.id',
+  'rebrand.ly', 'clck.ru', 't.ly', 'buff.ly', 'tr.im', 'soo.gd', 'share.google', 'bl.ink', 'lnkd.in', 'shorte.st', 'qr.ae', 's.id',
 ];
 
 // evidence:
@@ -37,6 +37,7 @@ export const RULES = [
   r('file-host-link', 15, 'content', 'download', 'github', 'Link to a public file-sharing site'),
   r('binary-link', 5, 'content', 'download', 'github', 'Link to a program or archive outside this repository'),
   r('patched-build', 40, 'content', 'download', 'github', 'Offers a "patched" or "fixed" build from outside the project'),
+  r('fix-archive', 40, 'content', 'download', 'github', 'Offers a "fix" or "patch" archive from a file-sharing site or another repository'),
   r('short-link', 15, 'content', 'download', 'github', 'Shortened link that hides its target'),
   r('remote-package', 10, 'content', 'download', 'precaution', 'Installs a package from an unusual address instead of the registry'),
   r('outside-extension', 15, 'content', 'download', 'github', 'Editor extension offered outside the official store'),
@@ -45,10 +46,11 @@ export const RULES = [
   r('lookalike-host', 20, 'content', 'link', 'elsewhere', 'Address imitates another site'),
   r('ip-link', 5, 'content', 'link', 'elsewhere', 'Link to a bare IP address'),
   r('oauth-link', 25, 'content', 'account', 'github', 'Link that gives an app access to your GitHub account'),
-  r('device-code', 25, 'content', 'account', 'precaution', 'Asks you to enter a sign-in code for someone else\'s device'),
+  r('device-code', 25, 'content', 'account', 'elsewhere', 'Asks you to enter a sign-in code for someone else\'s device'),
   r('agent-instructions', 10, 'content', 'agent', 'research', 'Text that gives orders to an AI assistant'),
   r('hidden-instructions', 45, 'content', 'agent', 'research', 'Invisible text that gives orders to an AI assistant or holds a command'),
   r('invisible-text', 45, 'content', 'agent', 'precaution', 'Message encoded in invisible characters'),
+  r('workflow-code', 40, 'content', 'workflow', 'github', 'Shell code in a title, text or branch name, aimed at this project\'s own workflows'),
   r('auto-run-task', 75, 'content', 'files', 'github', 'Adds an editor task that runs by itself when the folder is opened'),
   r('agent-config', 40, 'content', 'files', 'research', 'Outsider changes a file that AI assistants take orders from'),
   r('mass-mention', 10, 'content', 'lure', 'github', 'Many people mentioned next to an outside link'),

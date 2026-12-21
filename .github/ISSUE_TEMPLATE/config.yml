@@ -1,0 +1,4 @@
+contact_links:
+  - name: Security hole in rsGuard
+    url: https://github.com/Revengesuzuki/rsguard/security/policy
+    about: Vulnerabilities go here, in private. Ways around the rules are fine as a normal issue.

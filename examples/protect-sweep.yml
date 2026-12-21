@@ -1,0 +1,27 @@
+# Copy to .github/workflows/rsguard-sweep.yml
+# Checks what protect.yml cannot see: pull requests, reviews and commit comments.
+# Pull request events from forks only get a read-only token, so this runs hourly.
+# It is a separate file because GitHub turns off a workflow with a schedule after
+# 60 days without activity. The check of new posts goes on when that happens.
+name: rsGuard sweep
+on:
+  schedule:
+    - cron: '17 * * * *'
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  rsguard:
+    runs-on: ubuntu-slim
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      issues: write
+      pull-requests: write
+      discussions: write
+    steps:
+      # Safer: replace v1.2.0 with the full commit SHA of the release.
+      - uses: Revengesuzuki/rsguard@v1.2.0
+        with:
+          mode: protect

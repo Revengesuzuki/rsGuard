@@ -1,0 +1,26 @@
+name: Harmless post was flagged
+description: rsGuard hid, labelled or warned about something harmless
+title: "Wrongly flagged: "
+body:
+  - type: markdown
+    attributes:
+      value: "**Never paste a working malicious command or link.** Put a `¦` inside each command and address, and replace the real address with one ending in `.invalid`."
+  - type: textarea
+    id: q1
+    attributes:
+      label: Text of the post
+      description: Change commands and addresses as described above.
+    validations:
+      required: true
+  - type: textarea
+    id: q2
+    attributes:
+      label: Reasons shown
+      description: The Why column of the job summary, or the output of the check command.
+  - type: input
+    id: q3
+    attributes:
+      label: Version
+      description: For example 1.2.0. Say whether you use the Action, the extension or the command line.
+    validations:
+      required: true
