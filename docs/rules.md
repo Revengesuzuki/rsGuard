@@ -84,6 +84,6 @@ found. The reports are listed in [sources.md](sources.md).
 | `account-new` | 10 | - | Seen on GitHub | Account is less than 60 days old |
 | `instant-reply` | 15 | proof | Seen on GitHub | Posted within 2 minutes of the thread being opened |
 | `edited-in` | 15 | lure, proof | Precaution | Harmless post that was edited later to add this |
-| `repeated-text` | 20 | proof | Seen on GitHub | Almost the same text was posted in several threads |
+| `repeated-text` | 20 | - | Seen on GitHub | The author posted almost the same text in several threads |
 
 [Back to rsGuard](../README.md)

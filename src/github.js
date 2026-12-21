@@ -1,5 +1,7 @@
 const API = process.env.GITHUB_API_URL || 'https://api.github.com';
 const GRAPHQL = process.env.GITHUB_GRAPHQL_URL || `${API}/graphql`;
+const RETRY = [500, 1500]; // milliseconds
+const sleep = (ms) => new Promise((r) => { setTimeout(r, ms); });
 const LOGIN = /^[a-z\d](?:[a-z\d-]{0,38})(?:_[a-z\d]{1,8})?$/i;
 
 export class GitHub {
@@ -8,9 +10,22 @@ export class GitHub {
     this.users = new Map();
     this.labels = new Map();
     this.issues = new Map();
+    this.problems = new Set(); // lookups that failed, for the report
   }
 
-  async request(method, url, body) {
+  /** `once` is for calls that must not run twice, such as posting a comment. */
+  async request(method, url, body, once = method !== 'GET') {
+    for (let n = 0; ; n++) {
+      try { return await this.send(method, url, body); } catch (e) {
+        e.temporary = !e.status || e.status >= 500 || e.status === 429 || e.retryAfter != null;
+        const wait = e.retryAfter != null ? e.retryAfter * 1000 : RETRY[n];
+        if (once || !e.temporary || n >= RETRY.length || wait > 30_000) throw e;
+        await sleep(wait);
+      }
+    }
+  }
+
+  async send(method, url, body) {
     const res = await fetch(url.startsWith('http') ? url : API + url, {
       method,
       headers: {
@@ -25,13 +40,15 @@ export class GitHub {
     if (!res.ok) {
       const e = new Error(`GitHub API ${method} ${new URL(res.url || url, API).pathname} returned ${res.status}`);
       e.status = res.status;
+      const after = Number(res.headers.get('retry-after') ?? NaN);
+      if (Number.isFinite(after)) e.retryAfter = after;
       throw e;
     }
     return res.status === 204 ? null : res.json();
   }
 
-  async graphql(query, variables) {
-    const r = await this.request('POST', GRAPHQL, { query, variables });
+  async graphql(query, variables, once = false) {
+    const r = await this.request('POST', GRAPHQL, { query, variables }, once);
     // GraphQL errors come back with status 200
     if (r.errors?.length) throw new Error(`GitHub GraphQL failed: ${r.errors[0].type ?? 'ERROR'} ${String(r.errors[0].message ?? '').slice(0, 200)}`);
     return r.data;
@@ -44,7 +61,10 @@ export class GitHub {
       try {
         const u = await this.request('GET', `/users/${login}`);
         age = (Date.now() - Date.parse(u.created_at)) / 86_400_000;
-      } catch { /* deleted account or rate limit: score without the age */ }
+      } catch (e) {
+        // score without the age, but only a deleted account is normal
+        if (e.status !== 404) this.problems.add(`age of an account (${e.message.replace(/\/users\/\S+/, '/users')})`);
+      }
       this.users.set(login, Number.isFinite(age) ? age : null);
     }
     return this.users.get(login);
@@ -68,7 +88,10 @@ export class GitHub {
   async issue(repo, number) {
     if (!this.issues.has(number)) {
       let issue = null;
-      try { issue = await this.request('GET', `/repos/${repo}/issues/${number}`); } catch { /* deleted or moved */ }
+      try { issue = await this.request('GET', `/repos/${repo}/issues/${number}`); } catch (e) {
+        if (e.temporary) throw e;
+        // otherwise deleted or moved
+      }
       this.issues.set(number, issue);
     }
     return this.issues.get(number);
@@ -96,7 +119,12 @@ export class GitHub {
         label = await this.request('GET', `/repos/${repo}/labels/${encodeURIComponent(name)}`);
       } catch (e) {
         if (e.status !== 404) throw e;
-        label = await this.request('POST', `/repos/${repo}/labels`, { name, color: 'b60205', description });
+        try {
+          label = await this.request('POST', `/repos/${repo}/labels`, { name, color: 'b60205', description });
+        } catch (x) {
+          if (x.status !== 422) throw x; // another run was faster
+          label = await this.request('GET', `/repos/${repo}/labels/${encodeURIComponent(name)}`);
+        }
       }
       this.labels.set(name, label.node_id);
     }
@@ -111,7 +139,7 @@ export class GitHub {
     const q = item.kind.startsWith('discussion')
       ? 'mutation($id:ID!,$body:String!){addDiscussionComment(input:{discussionId:$id,body:$body}){clientMutationId}}'
       : 'mutation($id:ID!,$body:String!){addComment(input:{subjectId:$id,body:$body}){clientMutationId}}';
-    await this.graphql(q, { id: threadId, body });
+    await this.graphql(q, { id: threadId, body }, true);
   }
 
   async updateReply(item, commentId, body) {
@@ -125,7 +153,8 @@ export class GitHub {
     try {
       const r = await this.request('GET', `/repos/${repo}/readme`);
       return Buffer.from(r.content ?? '', 'base64').toString('utf8');
-    } catch {
+    } catch (e) {
+      if (e.temporary) throw e;
       return ''; // no README, or no permission to read it
     }
   }

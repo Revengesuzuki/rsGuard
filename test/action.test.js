@@ -21,8 +21,9 @@ const node = (id, over = {}) => ({
 const page = (nodes, more = false) => ({ pageInfo: { hasNextPage: false, hasPreviousPage: more, endCursor: null }, nodes });
 
 /** Run the real entry point against a fake GitHub. */
-async function run({ event = 'issue_comment', payload = {}, inputs = {}, thread = {}, hideFails = false, rest = {}, gql = {}, labelExists = true, readme = '', threadUser = 'reporter', entry = ['src/main.js'], env = {} }) {
+async function run({ event = 'issue_comment', payload = {}, inputs = {}, thread = {}, hideFails = false, rest = {}, gql = {}, labelExists = true, readme = '', broken = () => 0, threadUser = 'reporter', entry = ['src/main.js'], env = {} }) {
   const calls = [];
+  const tries = {};
   const server = createServer((req, res) => {
     let data = '';
     req.on('data', (d) => (data += d)).on('end', () => {
@@ -30,6 +31,9 @@ async function run({ event = 'issue_comment', payload = {}, inputs = {}, thread 
       const body = data ? JSON.parse(data) : null;
       const send = (o, code = 200) => { res.writeHead(code, { 'content-type': 'application/json' }); res.end(JSON.stringify(o)); };
       const log = (name) => calls.push({ name, vars: body?.variables ?? body });
+      const name = path === '/graphql' ? /minimizeComment|addLabelsToLabelable|addComment/.exec(body.query)?.[0] ?? 'query' : path;
+      const bad = broken(name, (tries[name] = (tries[name] ?? 0) + 1));
+      if (bad) return send({}, bad);
       if (path.startsWith('/users/')) return send({ created_at: iso(48 * HOUR) });
       if (path === '/graphql') {
         const q = body.query;
@@ -145,6 +149,57 @@ test('a failed hide fails the run', async () => {
   const r = await run({ payload: comment(), inputs: protect, hideFails: true });
   assert.equal(r.code, 1);
   assert.match(r.out, /::error::.*permissions/);
+});
+test('a short outage does not lose anything', async () => {
+  const r = await run({ payload: comment(), inputs: protect, broken: (_, n) => (n === 1 ? 502 : 0) });
+  assert.equal(r.code, 0, r.out);
+  assert.deepEqual(r.names, ['hide', 'label', 'warn']);
+});
+test('the warning is posted even when labelling or hiding fails', async () => {
+  for (const [part, left] of [['addLabelsToLabelable', ['hide', 'warn']], ['minimizeComment', ['label', 'warn']]]) {
+    const r = await run({ payload: comment(), inputs: protect, broken: (name) => (name === part ? 502 : 0) });
+    assert.equal(r.code, 1, part);
+    assert.deepEqual(r.names, left);
+    // only a post that was hidden is remembered as one a maintainer may unhide
+    assert.equal(/^<!-- rsguard [0-9a-f]{16} -->/.test(r.calls[1].vars.body), part !== 'minimizeComment');
+  }
+});
+test('a warning that did get through is not posted twice', async () => {
+  // GitHub saves the comment but answers with an error
+  const thread = { comments: [] };
+  const r = await run({ payload: comment(), inputs: protect, thread, broken: (name) => {
+    if (name !== 'addComment') return 0;
+    thread.comments.push({ id: 'OWN', body: '<!-- rsguard 0123456789abcdef --> text', author: { login: 'github-actions' } });
+    return 502;
+  } });
+  assert.equal(r.code, 0, r.out);
+  assert.equal(thread.comments.length, 1);
+  const lost = await run({ payload: comment(), inputs: protect, broken: (name) => (name === 'addComment' ? 502 : 0) });
+  assert.equal(lost.code, 1);
+  assert.match(lost.summary, /hidden, labelled, failed/);
+});
+test('nothing is hidden while GitHub does not say who opened the thread or what the README trusts', async () => {
+  for (const path of ['/repos/acme/app/issues/7', '/repos/acme/app/readme']) {
+    const r = await run({ event: 'schedule', rest: { comments: [post('IC_1')] }, inputs: protect, broken: (name) => (name === path ? 502 : 0) });
+    assert.ok(!r.names.includes('hide'), path);
+    assert.match(r.summary, /did not answer every question/);
+  }
+});
+test('a failed account lookup is reported', async () => {
+  const r = await run({ payload: comment(), inputs: protect, broken: (name) => (name.startsWith('/users/') ? 403 : 0) });
+  assert.match(r.summary, /Not everything was checked[\s\S]*age of an account/);
+});
+test('another run creating the label first is not an error', async () => {
+  let made = false;
+  const r = await run({ payload: comment(), inputs: protect, broken: (name, n) => { if (name.includes('/labels/') && !made) return 404; if (name.endsWith('/labels')) { made = true; return 422; } return 0; } });
+  assert.equal(r.code, 0, r.out);
+  assert.deepEqual(r.names, ['hide', 'label', 'warn']);
+});
+test('one unreadable pull request does not stop the others', async () => {
+  const pull = (n) => post(`PR_${n}`, { number: n, title: 'y', body: 'Small cleanup', pull_request: {} });
+  const r = await run({ event: 'schedule', rest: { issues: [pull(9), pull(8)], files: [{ filename: '.vscode/tasks.json', patch: '@@\n+ "runOptions": { "runOn": "folderOpen" }' }] } });
+  assert.match(r.out, /auto-run-task/);
+  assert.match(r.summary, /files of pull request #9/);
 });
 const SPLIT = "Press Win+R and paste this, it fixed it:\n`i¦ex (i¦rm ('fi'+'x.inva'+'lid'))`".replaceAll('¦', '');
 test('a lure in the issue itself gets a label and a warning, because GitHub cannot hide it', async () => {

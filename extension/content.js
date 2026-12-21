@@ -19,7 +19,9 @@
         else if (tag === 'CODE') out += `\`${n.textContent}\``;
         else if (tag === 'A' && /^https?:/.test(n.href)) out += `[${n.textContent.replace(/[\][]/g, '')}](${n.href}) `;
         else if (tag === 'BR') out += '\n';
-        else if (/^(?:P|DIV|LI|H\d|TR|BLOCKQUOTE|UL|OL|DETAILS|SUMMARY)$/.test(tag)) out += `\n${toText(n)}\n`;
+        // the engine leaves quotes alone, so it has to know what is one
+        else if (n.matches('blockquote, .email-quoted-reply')) out += `\n${toText(n).trim().replace(/^/gm, '> ')}\n`;
+        else if (/^(?:P|DIV|LI|H\d|TR|UL|OL|DETAILS|SUMMARY)$/.test(tag)) out += `\n${toText(n)}\n`;
         else out += toText(n);
       }
     }

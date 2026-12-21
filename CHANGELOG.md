@@ -1,5 +1,19 @@
 # Changelog
 
+## 1.0.2
+
+Security release. Please update.
+
+- Fixed: a command could name a trusted installer and still download from somewhere else. rsGuard then called it clean.
+- Fixed: somebody could copy your comment into other threads and get your comment hidden. Only an author's own repeated
+  posts count now, and repetition alone no longer allows hiding.
+- Fixed: "this removes the malware" or a mail header at the top was enough to keep a lure visible.
+- Fixed: one failed request to GitHub could cost the thread its warning. rsGuard now tries again, and a failed step no
+  longer cancels the next one.
+- When GitHub does not say who opened the thread or what your README trusts, rsGuard hides nothing and says so.
+- Browser extension: a post that quotes a lure to warn about it is no longer treated as the lure.
+- Fixed: `regsvr32` with a link to its documentation looked like an attack.
+
 ## 1.0.1
 
 - Fixed: an attacker could keep a comment visible by adding a sentence such as "Don't open a new issue" or a masked mail

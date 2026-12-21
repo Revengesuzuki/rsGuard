@@ -9,6 +9,8 @@ const FETCHERS = 'irm|iwr|invoke-restmethod|invoke-webrequest|start-bitstransfer
 const PS_FETCH = new RegExp(`\\b(?:${FETCHERS}|downloadstring|downloadfile|downloaddata|openread|resolve-dnsname|winhttprequest|xmlhttp)\\b`, 'i');
 // PowerShell is fine with an address that has no https://
 const BARE_HOST = new RegExp(`\\b(?:${FETCHERS})\\s{1,5}(?:-\\w{1,20}\\s{1,5}){0,6}["']{0,2}([a-z0-9][a-z0-9-]{0,62}(?:\\.[a-z0-9][a-z0-9-]{0,62}){1,5}(?:\\/[^\\s"'\`|);]{0,200})?)(?=["'\`\\s)|;]|$)`, 'gi');
+// the word has to be the command itself, not "curl" in a sentence
+const COMMAND_FETCH = new RegExp(`(?:^|[^\\w.-])(?:${FETCHERS})(?=["']?(?:\\s|$))([\\s\\S]{0,4000})`, 'i');
 const BUILT_ADDRESS = new RegExp(`\\b(?:${FETCHERS})\\s{1,5}(?:-\\w{1,20}\\s{1,5}){0,6}["']?[($]|\\bdownload(?:string|file|data)\\s{0,3}\\(\\s{0,3}[($]`, 'i');
 const JOINED = /-join\b|\[string\]::(?:join|concat|format)|["']\s{0,3}-f\s{0,3}["'$]|-replace\b|\.(?:replace|substring|insert|remove)\(|\[array\]::reverse|\[-1\.\.|["')\w]\s{0,3}\+\s{0,3}["'($]/i;
 // iex is also the Elixir shell, so leave `iex -S mix` and `iex>` prompts alone
@@ -27,7 +29,7 @@ const CHAR_CODES = /(?:\[char\]\s{0,3}\(?(?:0x)?[\da-f]{2,4}[^\n]{0,40}){3}|(?:\
 const REMOTE = '(?:https?:|\\\\\\\\[\\w.-]{1,100}(?:@\\w{1,6})?\\\\)';
 const COVERT_TOOL = [
   new RegExp(`\\bmshta(?:\\.exe)?\\s{1,5}["']?(?:${REMOTE}|javascript:|vbscript:)`, 'i'),
-  new RegExp(`\\b(?:regsvr32|rundll32|wscript|cscript|regasm|installutil|cmstp|odbcconf)(?:\\.exe)?(?=\\s)[^\\n[]{0,200}${REMOTE}`, 'i'),
+  new RegExp(`\\b(?:regsvr32|rundll32|wscript|cscript|regasm|installutil|cmstp|odbcconf)(?:\\.exe)?(?=\\s)[^\\n[\\x60]{0,200}${REMOTE}`, 'i'),
   /\bfinger(?:\.exe)?\s{1,5}[\w.-]{0,60}@[\w.-]{3,100}[^\n]{0,60}\|/i,
   /\bnslookup(?:\.exe)?\b[^\n]{0,200}\|[^\n]{0,200}\b(?:powershell|pwsh|cmd|iex)\b/i,
   /\b(?:net\s{1,3}use|pushd)\b[^\n]{0,60}\\\\[\w.-]{1,100}@(?:ssl|\d{2,5})\b[^\n]{0,300}&/i,
@@ -68,6 +70,8 @@ const AIMED = new RegExp([
 ].join('|'), 'im');
 // "it is not a virus", "Defender calls it a trojan, that is a false positive"
 const REASSURED = new RegExp(`\\bfalse\\s{1,3}(?:positive|alarm)|\\b(?:not|no|isn['’]?t|without|zero|free\\s{1,3}of)\\s{1,3}(?:\\w{1,10}\\s{1,3}){0,2}${BAD}\\b|не\\s{1,3}вирус|不是病毒|virüs\\s{1,3}(?:değil|yok)|zararlı\\s{1,3}değil`, 'i');
+// "this command removes the malware" sells a command, it does not warn about it
+const CLEANUP = new RegExp(`\\b(?:remov|clean|delet|stop|block|prevent|fix|kill|scan|eliminat)\\w{0,4}\\s{1,3}(?:\\w{1,12}\\s{1,3}){0,4}${BAD}\\b|\\b(?:log|console|error|warning)\\s{1,3}spam\\b|(?:不是|没有|无)\\s{0,3}(?:恶意|病毒|木马)|(?:^|[^\\p{L}])(?:не|нет)\\s{1,3}(?:вирус|троян)\\p{L}{0,4}|(?:вирус|троян)\\p{L}{0,3}\\s{1,3}нет`, 'giu');
 // replies sent by mail drag the whole thread along
 const MAIL_REPLY = /-{2,}\s{0,3}(?:replied|original|forwarded)\s{1,3}message\s{0,3}-{2,}|\*{3}@\*{3}\.\*{3}|^On\s[^\n]{5,200}\bwrote:\s*$/im;
 
@@ -120,6 +124,58 @@ function segments(body) {
   return segs;
 }
 
+// curl flags that are followed by a value, so the value is not a second address
+const VALUE_FLAG = /^(?:-[a-zS]{0,8}[oHAmXdw]|--(?:output|header|user-agent|retry(?:-delay|-max-time)?|connect-timeout|max-time|proto(?:-redir|-default)?|request|data|write-out)|-(?:[Oo]ut[Ff]ile|[Hh]eaders?|[Mm]ethod|[Uu]ser[Aa]gent|[Tt]imeout[Ss]ec|[Mm]aximum[Rr]edirection))$/;
+// -x is a proxy, -K a settings file
+const CURL_REROUTED = /^-[a-jl-wyzA-JL-WYZ#0-9]{0,8}[xK]/;
+const REROUTED = /prox(?:y|ies)|--(?:resolve|connect-to|socks\w{0,12}|config|doh-url|interface|unix-socket|abstract-unix-socket)\b|\betc[\\/]hosts\b|-replace\b|\.replace\(/i;
+const NEXT_STAGE = new RegExp(`^\\s{0,5}(?:sudo\\s{1,5})?(?:(?:tee|gunzip|zcat|tar|iex|invoke-expression|out-(?:file|null|string)|powershell|pwsh|cmd)\\b|${INTERPRETER}(?!\\s{1,5}-\\w{0,6}[cep]\\b))`, 'i');
+
+/** Text between https:// and the first slash, when it points somewhere else than it seems to. */
+const splitHost = (text) => [...text.matchAll(/\bhttps?:\/\/([^\s\/"']{1,300})/gi)].map((m) => m[1]).filter((a) => /[@\\$]/.test(a));
+
+/**
+ * A trusted address only helps when it is really the thing being downloaded and run.
+ * Every download has to name a trusted address, and nothing may swap the result.
+ */
+function onlyTrusted(seg, plain, isSafe) {
+  if (REROUTED.test(plain) || REROUTED.test(seg)) return false;
+  for (const text of [seg, plain]) {
+    if (splitHost(text).length) return false;
+    // no spaces, and nothing glued on, in a quoted address
+    for (const m of text.matchAll(/(["'])https?:\/\/([^"'\n]{1,500})\1(.?)/gi)) if (/\s/.test(m[2]) || /[\w@.$/:-]/.test(m[3])) return false;
+    for (const m of text.matchAll(/\b([a-z][a-z0-9+.-]{1,12}):\/\//gi)) if (!/^https?$/i.test(m[1])) return false;
+  }
+  if (/\.\.[\\/]/.test(plain) && /https?:[^\s"']{0,300}\$/i.test(plain)) return false;
+  if (/\b(?:downloadstring|downloadfile|downloaddata|openread)\b(?!\s{0,3}\(?\s{0,3}["']https?:)|\b(?:resolve-dnsname|winhttprequest|xmlhttp)\b/i.test(plain)) return false;
+  const parts = plain.split(/([;\n|&()`])/);
+  for (let i = 0; i < parts.length; i += 2) {
+    const call = COMMAND_FETCH.exec(parts[i]);
+    if (!call) continue;
+    const words = call[1].replace(/^["']/, '').trim().split(/\s+/).filter(Boolean);
+    let named = false;
+    let flags = false;
+    for (let n = 0; n < words.length; n++) {
+      const word = words[n].replace(/^["']+|["',.:]+$/g, '');
+      if (/curl/i.test(call[0].slice(0, 12)) && CURL_REROUTED.test(word) && !/^-o/.test(word)) return false;
+      if (/^-/.test(word)) { flags = true; if (VALUE_FLAG.test(word)) n++; continue; }
+      if (/>$/.test(word)) { n++; continue; }
+      if (/>/.test(word)) continue;
+      const address = /^https?:\/\//i.test(word) ? word : /^[a-z0-9-]+(?:\.[a-z0-9-]+)+(?:[/:]|$)/i.test(word) ? `https://${word}` : null;
+      if (!address) { if (/[$@{]/.test(word)) return false; continue; }
+      let url;
+      try { url = new URL(address); } catch { return false; }
+      if (!isSafe(url)) return false;
+      named = true;
+    }
+    // "with curl in a terminal" is only talk, `$u | irm` and `xargs curl` are not
+    if (!named && (flags || parts[i - 1] === '|')) return false;
+    if (!named) continue;
+    if (parts[i + 1] === '|' && parts[i + 2]?.trim() && !NEXT_STAGE.test(parts[i + 2])) return false;
+  }
+  return true;
+}
+
 function commandSignals(raw, isSafe, depth = 0) {
   const hits = new Set();
   // a ` or \ at the end continues the command on the next line
@@ -170,7 +226,9 @@ function commandSignals(raw, isSafe, depth = 0) {
 
   // plain command, known installer: nothing to see
   const readable = ![...hits].some((id) => !['ps-download-run', 'shell-download-run', 'quarantine-off'].includes(id));
-  if (readable && urls.length && urls.every(isSafe)) return new Set();
+  if (readable && urls.length && urls.every(isSafe) && onlyTrusted(seg, plain, isSafe)) return new Set();
+  // https://known-site.example@other.example/ goes to the second one
+  if ((fetches || SH_FETCH.test(plain)) && hits.size && splitHost(plain).some((a) => /^[\w-]+(?:\.[\w-]+)+[^@]*@/.test(a))) hits.add('hidden-address');
   if (hits.size && STEALTH.test(plain)) hits.add('stealth-flags');
   if (hits.has('ps-download-run') && /\S[ \t]{60,}\S/.test(seg.replace(/^[ \t]*\|.*$/gm, ''))) hits.add('off-screen');
   return hits;
@@ -355,7 +413,7 @@ export function analyze(body, ctx = {}) {
     const unquoted = text.replace(/^[ \t]{0,3}>.*$/gm, '');
     const own = unquoted.replace(/(`{3,}|~{3,})[\s\S]*?(?:\1|$)/g, ' ').replace(/`[^`\n]{0,2000}`/g, ' ');
     const sells = FIX_CLAIM.test(own) || RUN_REQUEST.test(own) || PASTE_RUN.test(own);
-    if (CAUTION.test(text) && (!sells || (AIMED.test(own) && !REASSURED.test(own)))) return 'warning';
+    if (CAUTION.test(text) && (!sells || (AIMED.test(own.replace(CLEANUP, ' ')) && !REASSURED.test(own)))) return 'warning';
     const dangerIn = (t) => {
       const left = new Set([...scan(t), ...linkSignals(t, parseUrls(t), repo, isSafe, ctx.isOpening)]);
       return danger.some((id) => left.has(id));
@@ -365,9 +423,9 @@ export function analyze(body, ctx = {}) {
       const quoted = text.match(/^[ \t]{0,3}>.*$/gm).join('\n').replace(/^[ \t]{0,3}>[ \t]?/gm, '');
       if (!(FIX_CLAIM.test(own) && RUN_REQUEST.test(own)) || FIX_CLAIM.test(quoted) || RUN_REQUEST.test(quoted)) return 'quote';
     }
-    // only what follows the mail header is quoted
+    // only what follows the mail header is quoted, and a reply has its own words above it
     const mail = MAIL_REPLY.exec(text);
-    if (mail && !dangerIn(text.slice(0, mail.index))) return 'quote';
+    if (mail && /\p{L}{2}/u.test(text.slice(0, mail.index)) && !dangerIn(text.slice(0, mail.index))) return 'quote';
     return danger.length && has(PROOF) && (has(LURE) || isCovert(hits)) ? null : 'evidence';
   }
 }
@@ -380,7 +438,7 @@ const DANGER = new Set(['ps-download-run', 'shell-download-run', 'system-tool-re
 const LURE = new Set(['paste-and-run', 'run-request', 'fix-claim', 'fake-check', 'urgent-alert', 'archive-password', 'edited-in']);
 const DISGUISE = new Set(['hidden-address', 'encoded-command', 'covert-tool', 'password-prompt', 'hidden-instructions', 'off-screen']);
 const PROOF = new Set([...DISGUISE, 'archive-password', 'fake-check', 'stealth-flags', 'quarantine-off',
-  'account-days-old', 'instant-reply', 'repeated-text', 'edited-in']);
+  'account-days-old', 'instant-reply', 'edited-in']);
 const isCovert = (hits) => hits.has('covert-tool') || (hits.has('hidden-address') && hits.has('ps-download-run'));
 
 export function verdict({ score, hold = null }, { warnAt = 40, hideAt = 60 } = {}) {
