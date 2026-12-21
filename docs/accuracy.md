@@ -65,6 +65,23 @@ Every verdict was the same in both versions, also when every author was treated 
 after 30 seconds. No post in this data used the tricks that 1.0.2 closes, so invented samples cover them. The check looks at
 one post at a time, so it does not include the change to repeated posts.
 
+## Check of version 1.1.0
+
+Version 1.1.0 adds languages, commands split over steps and a rule for "patched" builds. The rules were finished first and
+then run once on hours nobody had looked at. On 21 December 2026 version 1.1.0 ran next to 1.0.2 on the same posts:
+
+| Posts | Count | Comments hidden by 1.0.2 | Comments hidden by 1.1.0 | Labelled by 1.0.2 | Labelled by 1.1.0 |
+|---|---:|---:|---:|---:|---:|
+| New random hour from each of 120 days, November 2025 to December 2026 | 197,893 | 1 | 1 | 3 | 5 |
+| All hours from 6 to 20 December 2026, used while writing the rules | 145,156 | 80 | 80 | 15 | 19 |
+
+The two extra labels in the first row are both harmless: a reviewer linking a fixed release of another project, and the log
+of a Chinese bot. No new comment was hidden, also when every author was treated as a two-day-old account that replied
+after 30 seconds.
+
+The data holds no lure in one of the new languages, and very few posts in Hindi, Turkish or Indonesian. How well the word
+lists catch real ones is not known. Native speakers can [correct them](../CONTRIBUTING.md).
+
 ## What to keep in mind
 
 - The archive does not say who is a member of a project. Only owners were left out, so many posts counted here would have
@@ -76,7 +93,7 @@ one post at a time, so it does not include the change to repeated posts.
 
 ## Samples in this repository
 
-`npm run benchmark` runs 89 malicious and 86 harmless samples. They were written for this project, so they only show that
+`npm run benchmark` runs 132 malicious and 112 harmless samples. They were written for this project, so they only show that
 nothing broke. They carry a `¦` inside commands and addresses, and no name in them resolves to a live download.
 
 [Back to rsGuard](../README.md)

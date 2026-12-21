@@ -302,6 +302,7 @@ const RULES = [
   r('archive-password', 60, 'content', 'download', 'github', 'Download link posted together with a password'),
   r('file-host-link', 15, 'content', 'download', 'github', 'Link to a public file-sharing site'),
   r('binary-link', 5, 'content', 'download', 'github', 'Link to a program or archive outside this repository'),
+  r('patched-build', 40, 'content', 'download', 'github', 'Offers a "patched" or "fixed" build from outside the project'),
   r('short-link', 15, 'content', 'download', 'github', 'Shortened link that hides its target'),
   r('remote-package', 10, 'content', 'download', 'precaution', 'Installs a package from an unusual address instead of the registry'),
   r('outside-extension', 15, 'content', 'download', 'github', 'Editor extension offered outside the official store'),
@@ -443,6 +444,400 @@ function unfold(input) {
   return t + rest;
 }
 
+// The sales talk around a lure, in languages other than English. The patterns for
+// English are in detector.js.
+//
+// How to write a phrase:
+//   one space   one to three spaces
+//   ~           any word ending, "komut~" finds "komutu" and "komutları"
+//   …           a few words in between, on the same line
+//   (a|b)       one of these, (a )? may be missing
+// Capitals and accents do not matter: "çözüldü" also finds "Cozuldu".
+//
+// What the lists mean:
+//   fix       it worked, or same problem here
+//   run       verbs that ask you to run something. Counts next to a word from thing or place
+//   thing     command, code, script
+//   place     where you would type it (PowerShell, cmd and terminal are always included)
+//   ask       complete requests, for verbs that are also English words
+//   paste     verbs for pasting. Counts next to place
+//   password  the word for password, and is: what may stand between it and the password
+//   robot     "I am not a robot"
+//   alert     poses as an urgent security alert
+//   shield    virus scanners. Counts next to off
+//   patched   "fixed version"
+//   warn      warns about malware, or tells you not to run something
+//   harmless  "not a virus"
+const LANGUAGES = {
+  tr: {
+    fix: ['düzeldi', 'çözüldü', 'çözdü', 'çözdüm', 'çözülür', 'çözülecek', 'düzelir', 'düzelecek', 'işe yaradı', '(sorun|hata|problem)~ … (gitti|giderildi|kayboldu|kalmadı)', '(bende|benim)~ … (çalıştı|oldu)',
+      'aynı (sorun|hata|problem)~', '(sorunu|hatayı|problemi)~ … (çözer|çözüyor|çözecek|çözen|düzeltir|düzeltiyor|düzeltecek|gideriyor|giderir)', '(çözmek|düzeltmek|gidermek) için'],
+    run: ['çalıştır', 'çalıştırın', 'çalıştırınız', 'çalıştırıp', 'çalıştırman~', 'çalıştırmak', 'çalıştırmalısın~', 'girin', 'yazın', 'yazıp', 'kullanın', 'uygulayın', 'yürütün'],
+    thing: ['komut~', 'kodu', 'kodları', 'betiği', 'scripti'],
+    place: ['komut istemi~', 'komut satırı~', 'konsol~', 'terminal~', 'powershell~', 'çalıştır penceresi~'],
+    ask: ['(bu|şu|aşağıdaki) (komutu|kodu|komutları|kodları)'],
+    paste: ['yapıştır~'],
+    password: ['şifre', 'şifresi', 'parola', 'parolası'],
+    robot: ['ben robot değilim', 'robot olmadığınızı', 'insan olduğunuzu doğrula~'],
+    alert: ['(şüpheli|olağan dışı|olağandışı|yetkisiz) (giriş|oturum|erişim|etkinlik)~', '(kritik|acil) güvenlik~', 'hesabınız~ … (askıya|kilitlen|kapatıl|silin)~', 'hemen güncelle~'],
+    shield: ['antivirüs~', 'virüs program~', 'defender~', 'gerçek zamanlı koruma~'], off: ['kapat', 'kapatın', 'kapatıp', 'kapatman~', 'devre dışı'],
+    patched: ['(düzeltilmiş|yamalı|yamalanmış|onarılmış|düzeltilen) (sürüm|versiyon|dosya|derleme|build|exe|zip)~'],
+    warn: ['virüs~', 'zararlı', 'kötü amaçlı', 'dolandırıcı~', 'oltalama', 'truva atı', '(çalıştırmayın|indirmeyin|tıklamayın|yapıştırmayın|kurmayın)'],
+    harmless: ['virüs (değil|yok|içermiyor|içermez)', 'zararlı (değil|yazılım değil|yazılım yok)'],
+  },
+  es: {
+    fix: ['(me|nos) (funcionó|funciona|sirvió)', '(lo|se) (solucionó|resolvió|arregló|soluciona|resuelve|arregla)', '(solucionó|resolvió|arregló|corrigió|soluciona|resuelve|arregla|corrige) (el|este|ese|mi) (problema|error|fallo)',
+      'solucionado', '(problema|error) resuelto', 'mism(o|a) (problema|error|fallo)'],
+    run: ['ejecuta', 'ejecute', 'ejecuten', 'ejecutar', 'ejecútalo', 'corre', 'corra', 'abre', 'abra', 'escribe', 'escriba'],
+    thing: ['comando~', 'código'], place: ['consola', 'símbolo del sistema', 'línea de comandos'],
+    ask: ['(usa|use|utiliza|utilice|copia|copie) (este|el siguiente|estos) (comando|código)~'],
+    paste: ['pega', 'pegue', 'peguen', 'pegar', 'pégalo'],
+    password: ['contraseña', 'clave del (archivo|zip|rar)'], is: ['es'],
+    robot: ['no soy un robot', 'verifi~ que (eres|es) (un )?humano'],
+    alert: ['(inicio de sesión|acceso|actividad) (sospechos|inusual|no autorizad)~', '(vulnerabilidad|actualización|fallo) (crític~|de seguridad)', 'cuenta … (suspendida|bloqueada|eliminada)', 'actuali(za|ce) (inmediatamente|de inmediato)'],
+    shield: ['antivirus', 'defender', 'protección en tiempo real'], off: ['desactiva', 'desactive', 'desactivar', 'desactivando', 'deshabilita~', 'apaga'],
+    patched: ['(versión|compilación|archivo) (corregid|parchead|arreglad|modificad|crackead)~'],
+    warn: ['malicios~', 'estafa', 'troyano', 'no (ejecut|descargu|instal|pegu)(es|en|e)', 'no hagas clic'],
+    harmless: ['(no es|no tiene|sin|ningún) (un )?(virus|malware|troyano|malicios~)'],
+  },
+  pt: {
+    fix: ['funcionou', 'resolveu', 'corrigiu', 'resolvido', '(isso|isto|esse|este) … (resolve|corrige|conserta)', '(problema|erro) (corrigido|sumiu)', 'mesmo (problema|erro)', 'deu certo'],
+    run: ['executem', 'executar', 'rodem', 'rodar', 'digite', 'digitem', 'insira', 'abra'],
+    thing: ['comando~', 'código'], place: ['prompt de comando', 'linha de comando'],
+    ask: ['(execute|rode|use|utilize|copie) (este|esse|esses|o seguinte|o) (comando|código)~', '(execute|rode|cole) (isso|isto) (no|na|em)'],
+    paste: ['cole (isso|isto|este|esse|o|no|na)', 'colem', 'colar'],
+    password: ['senha'],
+    robot: ['não sou (um )?robô', 'verifique (se )?você é humano'],
+    alert: ['(login|acesso|atividade) (suspeit|incomum|não autorizad)~', '(vulnerabilidade|atualização|falha) (crítica|de segurança)', 'conta … (suspensa|bloqueada|excluída)', 'atualize imediatamente'],
+    shield: ['antivírus', 'defender', 'proteção em tempo real'], off: ['desative', 'desativar', 'desativando', 'desligue', 'desabilit~'],
+    patched: ['(versão|compilação|arquivo) (corrigid|consertad|modificad|crackead)~'],
+    warn: ['malicios~', 'golpe', 'não (execute|rode|baixe|clique|instale|cole)'],
+    harmless: ['(não é|não tem|sem|nenhum) (um )?(vírus|malware|malicios~)'],
+  },
+  fr: {
+    fix: ['résolu', '(ça|cela|ceci) (a |m\'a )?(marche|marché|fonctionne|fonctionné|corrigé|réglé|résout|corrige|règle)', '(a|ai) (corrigé|réglé) (le|mon|ce|cette)', '(problème|erreur|bug) (corrigé|réglé|disparu)e?', 'même (problème|erreur|souci|bug)'],
+    run: ['exécute', 'exécutez', 'exécuter', 'lancez', 'lancer', 'tapez', 'taper', 'entrez', 'saisissez', 'ouvrez'],
+    thing: ['commandes?', 'le code', 'ce code'], place: ['invite de commandes?', 'ligne de commandes?'],
+    ask: ['(utilise|utilisez|lance|tape|copiez) (cette|la) commande'],
+    paste: ['collez', 'coller', 'colle', 'copiez'],
+    password: ['mot de passe', 'mdp'], is: ['est'],
+    robot: ['je ne suis pas un robot', 'vérifiez que vous êtes humain'],
+    alert: ['(connexion|activité|accès) (suspect|inhabituel|non autorisé)~', '(faille|vulnérabilité|mise à jour) (critique|de sécurité)', 'compte … (suspendu|bloqué|supprimé)', 'mettez à jour immédiatement'],
+    shield: ['antivirus', 'defender', 'protection en temps réel'], off: ['désactive', 'désactivez', 'désactiver', 'désactivant', 'coupez'],
+    patched: ['(version|build|archive|fichier) (corrig|patch|répar|modifi|crack)ée?'],
+    warn: ['maliciels?', 'malveillant~', 'arnaque', 'hameçonnage', 'cheval de troie', 'n\'(exécutez|installez) pas', 'ne (lancez|téléchargez|cliquez|collez) pas'],
+    harmless: ['(pas|aucun|sans) (un |de )?(virus|malware)'],
+  },
+  de: {
+    fix: ['(hat|haben) … (geholfen|geklappt|behoben|gelöst)', '(bei|für) mich? … (funktioniert|geholfen|geklappt)', 'funktioniert bei mir', '(läuft|lief|geht|ging) (es )?(jetzt|wieder|bei mir)', '(problem|fehler) … (behoben|gelöst|weg|verschwunden)', '(behebt|löst) (das|den|dieses)',
+      '(gleiche|selbe|dasselbe|identische)~ (problem|fehler)'],
+    run: ['führe', 'führen sie', 'ausführen', 'ausführt', 'eingeben', 'gib', 'geben sie', 'starte', 'nutze', 'verwende', 'benutze'],
+    thing: ['befehl~', 'kommando~', 'den code', 'diesen code', 'skript'], place: ['eingabeaufforderung', 'konsole', 'kommandozeile'],
+    paste: ['einfügen', 'einfügt', 'füge', 'fügen sie'],
+    password: ['passwort', 'kennwort', 'archivpasswort'], is: ['ist', 'lautet'],
+    robot: ['ich bin kein roboter', 'dass (sie|du) (ein mensch|kein roboter)'],
+    alert: ['(verdächtig|ungewöhnlich|unbefugt)~ (anmeldung|zugriff|aktivität|login)~', 'kritische~ (sicherheitslücke|schwachstelle|sicherheitsupdate|update)', 'konto … (gesperrt|gelöscht|eingeschränkt)', 'sofort aktualisieren'],
+    shield: ['virenscanner', 'antivirus~', 'virenschutz', 'defender', 'echtzeitschutz'], off: ['deaktivier~', 'ausschalten', 'abschalten', 'schalte'],
+    patched: ['(gepatcht|korrigiert|repariert|gefixt|modifiziert|gecrackt)~ (version|datei|fassung|build|exe|zip)'],
+    warn: ['schadsoftware', 'schadcode', 'viren', 'trojaner', 'betrug', 'betrüger', 'bösartig~', 'nicht (ausführen|herunterladen|anklicken|installieren)'],
+    harmless: ['(kein|keine|keinen|ohne) (virus|viren|trojaner|malware|schadsoftware)'],
+  },
+  it: {
+    fix: ['risolto', '(ha|mi ha) (funzionato|sistemato)', '(funziona|funzionato) per me', 'risolve (il|questo)', 'stesso (problema|errore)'],
+    run: ['esegui', 'eseguite', 'esegua', 'eseguire', 'digita', 'digitate', 'inserisci', 'apri', 'aprite'],
+    thing: ['comando', 'comandi', 'codice'], place: ['terminale', 'prompt dei comandi', 'riga di comando'],
+    ask: ['(usa|usate|lancia|copia) (questo|il seguente) (comando|codice)'],
+    paste: ['incolla', 'incollate', 'incollare', 'incollalo'],
+    robot: ['non sono un robot'],
+    alert: ['(accesso|attività) (sospett|insolit|non autorizzat)~', '(vulnerabilità|aggiornamento|falla) (critic~|di sicurezza)', 'account … (sospeso|bloccato|eliminato)'],
+    shield: ['antivirus', 'defender', 'protezione in tempo reale'], off: ['disattiva', 'disattivate', 'disattivare', 'disabilita~'],
+    patched: ['(versione|file) (corrett|patchat|modificat|sistemat|craccat)~'],
+    warn: ['dannos~', 'truffa', 'malevol~', 'non (eseguire|eseguite|scaricare|scaricate|cliccare|installare)'],
+    harmless: ['(non è|nessun|senza) (un )?(virus|malware)'],
+  },
+  pl: {
+    fix: ['pomogło', 'zadziałało', 'u mnie … działa', 'działa u mnie', 'naprawiło', 'rozwiązało', 'rozwiązane', '(problem|błąd) … (rozwiązany|naprawiony|zniknął)', '(ten sam|taki sam) (problem|błąd)'],
+    run: ['uruchom', 'uruchomić', 'uruchomcie', 'wykonaj', 'wykonać', 'wpisz', 'wpisać', 'użyj', 'otwórz'],
+    thing: ['poleceni~', 'komend~', 'skrypt', 'kod'], place: ['terminal~', 'wiersz~ poleceń', 'konsol~'],
+    paste: ['wklej', 'wkleić', 'wklejcie'],
+    password: ['hasło', 'hasło do (archiwum|pliku)'], is: ['to'],
+    robot: ['nie jestem robotem'],
+    alert: ['(podejrzan|nietypow|nieautoryzowan)~ (logowani|aktywnoś|dostęp)~', 'krytyczn~ (luk|aktualizacj|podatnoś)~', 'konto … (zablokowane|zawieszone|usunięte)'],
+    shield: ['antywirus~', 'defender~'], off: ['wyłącz', 'wyłączyć', 'wyłączcie'],
+    patched: ['(poprawion|naprawion|spatchowan|załatan|zmodyfikowan)~ (wersj|plik|build)~'],
+    warn: ['wirus~', 'złośliw~', 'oszust~', 'nie (uruchamiaj|pobieraj|klikaj|instaluj|wklejaj)~'],
+    harmless: ['(to nie|bez|nie ma|żaden) (wirus|malware|trojan)~'],
+  },
+  ru: {
+    fix: ['помог', 'помогло', 'помогла', 'сработало', 'заработало', 'решено', 'решило', '(решил|исправил|решает|исправляет)~ … (проблем|ошибк)~', '(проблема|ошибка) … (решена|решилась|исчезла|пропала|ушла|исправлена)', '(такая|та) же (проблема|ошибка)'],
+    run: ['выполните', 'выполни', 'выполнить', 'запустите', 'запусти', 'запустить', 'введите', 'введи', 'используйте', 'откройте'],
+    thing: ['команд~', 'код', 'скрипт'], place: ['терминал~', 'консол~', 'командн~ строк~', 'павершелл'],
+    paste: ['вставьте', 'вставь', 'вставить'],
+    password: ['пароль', 'пароль (от|к|на) архив~'],
+    robot: ['я не робот', 'подтвердите, что вы (не робот|человек)'],
+    alert: ['(подозрительн|несанкционированн)~ (вход|активност|доступ)~', 'критическ~ (уязвимост|обновлени)~', 'аккаунт … (заблокирован|удален|приостановлен)', 'срочно обновите'],
+    shield: ['антивирус~', 'защитник~', 'defender'], off: ['отключите', 'отключи', 'отключить', 'выключите', 'выключить'],
+    patched: ['(исправленн|пропатченн|патченн|взломанн)~ (верси|сборк|файл|билд)~'],
+    warn: ['вирус~', 'троян~', 'скам~', 'вредонос~', 'стиллер~', 'мошенни~', 'фишинг~', 'не ведитесь', 'не (запускайте|выполняйте|скачивайте|переходите|вставляйте|устанавливайте)'],
+    harmless: ['(не|нет) (вирус|троян|вредонос)~', '(вирус|троян)~ нет', 'без вирусов'],
+  },
+  uk: {
+    fix: ['допомогло', 'допоміг', 'спрацювало', 'запрацювало', 'вирішено', 'вирішило', '(проблема|помилка) … (вирішена|зникла|виправлена)', 'така ж (проблема|помилка)'],
+    run: ['виконайте', 'виконати', 'запустіть', 'запустити', 'введіть', 'використайте', 'відкрийте'],
+    thing: ['команд~', 'код', 'скрипт'], place: ['термінал~', 'консол~', 'командн~ рядк~'],
+    paste: ['вставте', 'вставити'],
+    robot: ['підтвердьте, що ви (не робот|людина)'],
+    alert: ['підозріл~ (вхід|активніст)~', 'критичн~ (вразливіст|вразливост|оновленн)~'],
+    shield: ['антивірус~', 'захисник~'], off: ['вимкніть', 'вимкнути'],
+    patched: ['виправлен~ (версі|збірк|файл)~'],
+    warn: ['вірус~', 'шкідлив~', 'шахра~', 'не (запускайте|виконуйте|завантажуйте|встановлюйте)'],
+    harmless: ['не (вірус|шкідлив)~', 'вірусів немає'],
+  },
+  id: {
+    fix: ['berhasil (di|untuk|buat) (saya|aku|gue)', '(di|punya) (saya|aku|gue) berhasil', 'sudah (teratasi|beres|diperbaiki)', '(masalah|error)~ … (teratasi|hilang|beres)', '(masalah|error) yang sama', 'memperbaiki (masalah|error)~'],
+    run: ['jalankan', 'jalanin', 'eksekusi', 'ketik', 'ketikkan', 'gunakan', 'masukkan', 'buka'],
+    thing: ['perintah', 'kode', 'skrip'], place: ['konsol'],
+    paste: ['tempel', 'tempelkan'],
+    password: ['kata sandi', 'sandi', 'sandinya', 'passwordnya'], is: ['adalah'],
+    robot: ['saya bukan robot'],
+    alert: ['(login|aktivitas|akses) (mencurigakan|tidak sah|tidak biasa)', '(kerentanan|pembaruan|celah) (kritis|keamanan)', 'akun … (ditangguhkan|diblokir|dihapus)'],
+    shield: ['antivirus', 'defender'], off: ['matikan', 'nonaktifkan'],
+    patched: ['versi (perbaikan|(yang )?(sudah )?diperbaiki|patch|modifikasi)'],
+    warn: ['berbahaya', 'penipuan', 'jangan (jalankan|unduh|klik|instal|tempel)'],
+    harmless: ['bukan (virus|malware)', 'tidak berbahaya'],
+  },
+  // without its accents Vietnamese looks like English ("gõ" is "go")
+  vi: {
+    accents: true,
+    fix: ['đã (sửa|khắc phục|giải quyết) (được|xong)', '(sửa|khắc phục|giải quyết) được (lỗi|vấn đề)', '(hoạt động|chạy) (được|tốt) (với|cho|trên máy) (tôi|mình)', 'hết lỗi', '(chạy|sửa|dùng) được rồi', '(cùng|cũng bị) (lỗi|vấn đề)'],
+    run: ['chạy', 'thực thi', 'nhập', 'gõ', 'sử dụng', 'dùng', 'mở'],
+    thing: ['lệnh', 'đoạn mã'], place: ['dấu nhắc lệnh', 'cửa sổ lệnh'],
+    paste: ['dán'],
+    password: ['mật khẩu', 'mật khẩu giải nén'], is: ['là'],
+    robot: ['tôi không phải (là )?(người máy|robot)'],
+    alert: ['(đăng nhập|truy cập|hoạt động) (đáng ngờ|bất thường|trái phép)', 'lỗ hổng (nghiêm trọng|bảo mật)', 'tài khoản … bị (khóa|đình chỉ|xóa)'],
+    shield: ['diệt virus', 'antivirus', 'defender'], off: ['tắt', 'vô hiệu hóa'],
+    patched: ['(bản|phiên bản) (vá|đã vá|đã sửa|sửa lỗi)'],
+    warn: ['mã độc', 'lừa đảo', 'độc hại', '(đừng|không nên) (chạy|tải|bấm|nhấp|cài|dán)'],
+    harmless: ['không (phải|có) (là )?(virus|mã độc)'],
+  },
+  ar: {
+    fix: ['(تم|لقد) (حل|إصلاح) (المشكلة|الخطأ)', '(حل|حلت|أصلح) … المشكلة', '(نجح|اشتغل|نفع) معي', 'نفس (المشكلة|الخطأ)'],
+    run: ['شغل', 'شغّل', 'قم بتشغيل', 'نفذ', 'نفّذ', 'اكتب', 'أدخل', 'استخدم', 'افتح'],
+    thing: ['الأمر', 'الأوامر', 'الكود', 'السكربت'], place: ['موجه الأوامر', 'الطرفية', 'التيرمنال'],
+    paste: ['الصق', 'لصق', 'والصق', 'والصقه'],
+    password: ['كلمة (المرور|السر)', 'الباسورد'], is: ['هي'],
+    robot: ['أنا لست (روبوت|برنامج)~'],
+    alert: ['(تسجيل دخول|نشاط|وصول) (مشبوه|غير مصرح|غير معتاد)~', 'ثغرة (خطيرة|أمنية|حرجة)', 'حسابك … (تعليق|حظر|حذف)~'],
+    shield: ['مضاد الفيروسات', 'برنامج الحماية', 'defender'], off: ['عطل', 'عطّل', 'أوقف', 'إيقاف', 'تعطيل', 'بتعطيل'],
+    patched: ['(نسخة|النسخة|إصدار|الإصدار) (معدل|مصحح|المعدل|المصحح)~'],
+    warn: ['فيروس~', 'خبيث~', 'احتيال', 'لا (تشغل|تنفذ|تحمل|تضغط)~'],
+    harmless: ['(ليس|لا يوجد|بدون) فيروس~'],
+  },
+  hi: {
+    fix: ['(समस्या|प्रॉब्लम|एरर) … (हल|ठीक) (हो|हु)~', 'ठीक हो (गया|गई)', 'मेरे लिए काम (किया|कर)', 'यही (समस्या|एरर|प्रॉब्लम)'],
+    run: ['चलाएं', 'चलाएँ', 'चलाओ', 'रन करें', 'रन करो', 'डालें', 'टाइप करें', 'दर्ज करें', 'खोलें'],
+    thing: ['कमांड', 'कोड', 'स्क्रिप्ट'], place: ['टर्मिनल', 'पावरशेल', 'कमांड प्रॉम्प्ट'],
+    paste: ['पेस्ट करें', 'पेस्ट करो', 'पेस्ट कर'],
+    password: ['पासवर्ड'], is: ['है'],
+    robot: ['मैं रोबोट नहीं हूं', 'मैं रोबोट नहीं हूँ'],
+    alert: ['संदिग्ध (लॉगिन|गतिविधि)', 'गंभीर (सुरक्षा|भेद्यता)~', 'तुरंत अपडेट करें'],
+    shield: ['एंटीवायरस', 'डिफेंडर', 'defender'], off: ['बंद करें', 'बंद करो', 'बंद कर'],
+    patched: ['(ठीक किया|पैच किया) … (वर्जन|संस्करण)'],
+    warn: ['वायरस', 'मैलवेयर', 'खतरनाक', 'धोखा~', '(मत|न) (चलाएं|चलाओ|खोलें)'],
+    harmless: ['वायरस नहीं'],
+  },
+  // these are written without spaces between words
+  zh: {
+    dense: true,
+    fix: ['(解决|解決|修复|修復)了(?!(吗|嗎|没))', '已(解决|解決|修复|修復)', '修好了', '搞定了', '(对|對)我(有用|有效)', '(亲测|親測)(有效|可用)', '(同样|同樣|一样|一樣)的?(问题|問題|错误|錯誤)', '(可以|能|即可)(解决|解決|修复|修復)'],
+    run: ['(运行|運行|执行|執行|输入|輸入|打开|打開|開啟)'],
+    thing: ['命令', '指令', '代码', '代碼', '程式碼', '脚本', '腳本'], place: ['终端', '終端', '命令行', '命令提示符', '控制台'],
+    ask: ['(运行|運行|执行|執行) ?:'],
+    paste: ['粘贴', '貼上', '粘貼', '黏贴', '(贴|貼)(到|在|进|進)'],
+    password: ['(?<!默认|默認|预设|登录|登陆|登錄|登入|初始|用户|帐号|账号|数据库|管理员?|后台|root|admin)(密码|密碼)', '解压码', '解壓碼'], is: ['是', '为', '為'],
+    robot: ['我不是(机器人|機器人)', '(确认|確認|验证|驗證)(您|你)(是|不是)(真人|人类|人類|机器人|機器人)'],
+    alert: ['(异常|異常|可疑|未经授权的?)(登录|登入|登陆|活动|活動|访问)', '(严重|嚴重|高危|紧急|緊急)(安全)?(漏洞|更新)', '(账号|账户|帳號|帳戶)(已|将|將)?被(封|锁|鎖|停用|删除|冻结)', '立即(更新|升级|升級)'],
+    shield: ['杀毒软件', '殺毒軟體', '防毒軟體', '防毒软件', 'defender', '实时保护', '即時保護'], off: ['关闭', '關閉', '禁用', '停用', '关掉', '關掉'],
+    patched: ['(修复|修復|修正|补丁|破解|修改)版', '(修复|修復|修正|修改)(后|後|过|過)的?(版本|文件|安装包)'],
+    warn: ['(?<!杀|防|殺)病毒', '木马', '木馬', '恶意', '惡意', '骗', '騙', '钓鱼', '釣魚', '(不要|别|勿|切勿)(运行|運行|执行|執行|点击|點擊|下载|下載)'],
+    harmless: ['(不是|没有|沒有|无|無) ?(恶意|惡意|病毒|木马|木馬)'],
+  },
+  ja: {
+    dense: true,
+    fix: ['(直|治)(った|りました)', '解決(しました|した|できました|します|できます)', 'うまくいきました', '(動く|直る)ようになりました', '同じ(問題|エラー|症状|現象)'],
+    run: ['実行(して|する|すれば|すると)', '入力(して|する|すれば)', '開いて'],
+    thing: ['コマンド', 'コード', 'スクリプト'], place: ['ターミナル', 'コマンドプロンプト', 'コンソール', 'パワーシェル'],
+    paste: ['(貼り付け|貼付け|ペースト)(?!(ない|しない))', 'コピペ'],
+    password: ['(?<!初期|ログイン|管理者|既定の|デフォルト)パスワード'], is: ['は'],
+    robot: ['(私は)?ロボットではありません', '人間であることを(確認|証明)'],
+    alert: ['不(審|正)な(ログイン|アクセス|アクティビティ)', '(緊急|重大)(の|な)?(セキュリティ)?(アップデート|更新|脆弱性)', 'アカウントが(停止|ロック|削除)'],
+    shield: ['ウイルス対策', 'アンチウイルス', 'defender', 'セキュリティソフト', 'リアルタイム保護'], off: ['無効', 'オフに', '停止し'],
+    patched: ['修正版', 'パッチ版', 'パッチ済み', '改造版'],
+    warn: ['(?<!アンチ)ウイルス(?!対策)', 'マルウェア', '詐欺', 'トロイの木馬', '悪意', 'フィッシング', '(実行|クリック|ダウンロード|インストール)しないで'],
+    harmless: ['(ウイルス|マルウェア)(では|じゃ)(ない|ありません|なく)'],
+  },
+  ko: {
+    dense: true,
+    fix: ['해결(됐|되었|됨|했|됩니다|되네|돼요)', '고쳐졌', '고쳤', '잘 (됩니다|되네요|돼요)', '(같은|동일한) (문제|오류|에러|증상)'],
+    run: ['실행 ?(하세요|하시|해 ?보|해 ?주|하면|하고)', '입력 ?(하세요|하시|해 ?보|해 ?주|하면|하고)', '사용하세요', '열고'],
+    thing: ['명령', '코드', '스크립트'], place: ['터미널', '명령 ?프롬프트', '파워(셸|쉘)', '콘솔'],
+    paste: ['붙여 ?넣(?!지)', '복붙'],
+    password: ['(?<!초기 ?|로그인 ?|기본 ?|관리자 ?)(비밀번호|비번|암호)'], is: ['는', '은'],
+    robot: ['로봇이 아닙니다', '사람인지 확인'],
+    alert: ['(의심스러운|비정상적인|무단) (로그인|활동|접근)', '(긴급|심각한|치명적인) (보안 ?)?(업데이트|패치|취약점)', '계정이 … (정지|잠금|삭제)'],
+    shield: ['백신', '디펜더', '실시간 보호', 'defender'], off: ['끄', '비활성화', '중지'],
+    patched: ['(수정|패치)(된|한)? ?(버전|버젼|파일|빌드)', '패치판'],
+    warn: ['(?<!안티)바이러스', '악성', '멀웨어', '피싱', '트로이', '사기(입니다|예요|꾼|글)', '(실행|클릭|다운로드|설치)하지 ?마'],
+    harmless: ['(바이러스|악성 ?코드|악성)(가|는|은)? ?(아니|아닙|없)'],
+  },
+};
+
+/** Drops accents and capitals. Keeps ё, が and 한 usable, since the phrases go through it too. */
+const bare = (s) => s.replace(/[‘’]/g, "'").normalize('NFD').replace(/[\u0300-\u036f]/g, '').normalize('NFC')
+  .replace(/ı/g, 'i').replace(/ł/g, 'l').replace(/đ/g, 'd').replace(/ß/g, 'ss');
+
+const START = '(?<![\\p{L}\\p{M}\\p{N}_])';
+const END = '(?![\\p{L}\\p{M}\\p{N}_])';
+const ANYWHERE = ['powershell', 'cmd', 'terminal'];
+
+function compile(language) {
+  const { dense, accents } = language;
+  const gap = `[^\\n]{0,${dense ? 15 : 40}}?`;
+  const any = (key, extra = []) => {
+    const list = [...(language[key] ?? []), ...(language[key] ? extra : [])]
+      .map((p) => (accents ? p.replace(/[‘’]/g, "'") : bare(p)).replace(/\((?!\?)/g, '(?:')
+        .replace(/ … /g, `\\s${gap}(?<!\\S)`).replace(/ (?!\?)/g, '\\s{1,3}').replace(/~/g, '[\\p{L}\\p{M}]{0,12}'));
+    return list.length ? (dense ? `(?:${list.join('|')})` : `${START}(?:${list.join('|')})${END}`) : null;
+  };
+  const near = (a, b) => (a && b ? `${a}${gap}${b}|${b}${gap}${a}` : null);
+  const run = any('run');
+  const paste = any('paste');
+  const place = any('place', ANYWHERE);
+  const password = any('password');
+  const is = (language.is ?? []).map((w) => (accents ? w : bare(w))).join('|');
+  return {
+    fix: any('fix'),
+    run: [near(run, any('thing')), near(run, place), near(paste, any('thing')), any('ask')].filter(Boolean).join('|'),
+    paste: near(paste, place),
+    // a password that starts with $ or < is a placeholder
+    password: password && `${password}\\s{0,3}(?::|-\\s${is ? `|(?:${is})${dense ? '' : '\\s'}\\s{0,3}:?` : ''})[\\s*_\`]{0,4}(?![!$<{(*[])\\S`,
+    robot: any('robot'), alert: any('alert'), off: near(any('off'), any('shield')),
+    patched: any('patched'), warn: any('warn'), harmless: any('harmless'),
+  };
+}
+
+function build() {
+  const groups = { accents: {}, bare: {} };
+  for (const language of Object.values(LANGUAGES)) {
+    const group = groups[language.accents ? 'accents' : 'bare'];
+    for (const [key, source] of Object.entries(compile(language))) if (source) (group[key] ??= []).push(source);
+  }
+  for (const group of Object.values(groups)) for (const key of Object.keys(group)) group[key] = new RegExp(group[key].join('|'), 'u');
+  return groups;
+}
+const PATTERNS = build();
+
+const WARNING = Object.fromEntries(Object.entries(PATTERNS).map(([group, p]) => [group, new RegExp(p.warn, 'gu')]));
+
+/** Does the text say this in one of the languages above? `what` is fix, run, paste and so on. */
+function says(what, text) {
+  // "do not run this command" is not a request to run it
+  const request = what === 'run' || what === 'paste';
+  const found = (group, t) => PATTERNS[group][what].test(request ? t.replace(WARNING[group], ' ') : t);
+  const lower = text.toLowerCase();
+  return found('accents', lower) || found('bare', bare(lower));
+}
+
+// Finds a download in one step and the command that runs it in another. Each step looks
+// harmless alone: save a script, make it executable, start it.
+
+const PROMPT = /^[ \t>]{0,12}(?:(?:[-*+]|\d{1,2}[.)])[ \t]{1,4})?(?:(?:PS(?:[ \t][^\n>]{0,80})?>|[$#%>]|[\w.-]{1,30}@[\w.-]{1,40}[^\n$#]{0,40}[$#])[ \t]{1,3})?/;
+
+/** The commands of a post, one per line: code blocks, inline code, and lines that are a command themselves. */
+function commandLines(segments) {
+  const out = [];
+  for (const seg of segments) {
+    for (const line of seg.replace(/[ \t][`\\^]\n/g, ' ').split('\n')) {
+      const inline = [...line.matchAll(/(?<!`)`([^`\n]{2,2000})`(?!`)/g)].map((m) => m[1]);
+      out.push(...(inline.length ? inline : [line]).map((l) => l.replace(PROMPT, '').trim()).filter(Boolean));
+    }
+  }
+  return out;
+}
+
+const FETCH = /(?:^|[\s;&|($`"'=])(curl|wget|irm|iwr|invoke-restmethod|invoke-webrequest|start-bitstransfer)(?:\.exe)?\s/i;
+const PS = /\b(?:irm|iwr|invoke-\w|start-bitstransfer|new-object|downloadfile|downloadstring)/i;
+const escape = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+const SHELL = '(?:(?:ba|z|da|k|fi)?sh|source|\\.|python3?|perl|ruby|node|osascript|php)';
+
+/** Name of the file that this command saves, without its folder. */
+function savedFile(line) {
+  const word = '["\']?([^\\s"\';|&<>]{1,200})';
+  const m = new RegExp(`\\.downloadfile\\([^,\\n]{1,500},\\s{0,3}${word}`, 'i').exec(line)
+    ?? new RegExp(`\\s(?:-OutFile|-Destination|--output(?:-document)?)[\\s=]{1,3}${word}`, 'i').exec(line)
+    ?? (/\bcurl\b/i.test(line) ? new RegExp(`\\s-[a-zA-Z]{0,8}o\\s{0,3}${word}`).exec(line) : null)
+    ?? (/\bwget\b/i.test(line) ? new RegExp(`\\s-[a-zA-Z]{0,8}O\\s{0,3}${word}`).exec(line) : null)
+    ?? (/\b(?:iwr|invoke-webrequest)\b/i.test(line) ? new RegExp(`\\s-o(?:ut\\w{0,3})?\\s{1,3}${word}`, 'i').exec(line) : null)
+    ?? new RegExp(`(?<![\\d&>])>{1,2}\\s{0,3}${word}`).exec(line)
+    ?? new RegExp(`\\|\\s{0,3}(?:sudo\\s{1,3})?(?:tee|out-file|set-content)\\s{1,3}(?:-(?:filepath|path)\\s{1,3})?${word}`, 'i').exec(line);
+  // wget keeps the name from the address, curl only does so when asked
+  const own = m ?? (/\bwget\b/i.test(line) || /\bcurl\b[^\n]{0,300}\s(?:-[a-zA-Z]{0,8}O|--remote-name)/.test(line) ? /https?:\/\/[^\s"'?#]{3,400}\/([\w.%+-]{1,120})/i.exec(line) : null);
+  const path = own?.[1].replace(/[)}\],]+$/, '') ?? '';
+  const name = path.split(/[\\/]/).pop();
+  if (/^(?:null|nul|-|\$null)?$/i.test(name)) return null;
+  // a one-letter name is only safe to look for together with its folder
+  return name.length > 1 ? name : name === path ? null : path;
+}
+
+/** Is this file started by one of these commands? */
+function runsFile(name, lines) {
+  const path = `["']?(?:[^\\s"';|&<>]{0,200}[\\\\/])?${escape(name)}(?=["'\\s;&|)]|$)`;
+  const start = '(?:^|[;&|]\\s{0,3}|\\b(?:sudo|then|do)\\s{1,3})';
+  const byName = /\.(?:exe|bat|cmd|ps1|msi|vbs|hta|com|scr)$/i.test(name);
+  const re = new RegExp([
+    `${start}(?:/\\S{1,20}/)?${SHELL}\\s{1,3}(?:-\\w{1,8}\\s{1,3}){0,3}${path}`,
+    `${start}(?:powershell|pwsh)(?:\\.exe)?\\s[^\\n;|]{0,120}?${path}`,
+    `${start}(?:&|start|start-process|saps|invoke-item|ii|cmd(?:\\.exe)?\\s{1,3}/[ck]|wscript|cscript|mshta|msiexec(?:\\.exe)?\\s{1,3}/\\w{1,3}|rundll32|regsvr32)(?:\\.exe)?\\s{0,3}(?:(?:/\\w{1,8}|-\\w{1,12}|"")\\s{1,3}){0,3}${path}`,
+    `(?:invoke-expression|\\biex)\\b[^\\n;]{0,60}(?:gc|cat|type|get-content)\\s{1,3}(?:-raw\\s{1,3})?${path}`,
+    `(?:gc|cat|type|get-content)\\s{1,3}(?:-raw\\s{1,3})?${path}[^\\n;]{0,40}\\|\\s{0,3}(?:iex|invoke-expression|(?:ba|z)?sh)\\b`,
+    `${start}["']?(?:\\.{1,2}[\\\\/]|~/|/(?:tmp|var|home|opt|usr)/|\\$\\w{1,20}[\\\\/]|\\$env:\\w{1,20}[\\\\/]|%\\w{1,20}%[\\\\/])(?:[^\\s"';|&<>]{0,200}[\\\\/])?${escape(name)}(?=["'\\s;&|)]|$)`,
+    ...(byName ? [`${start}${path}`] : []),
+  ].join('|'), 'im');
+  return re.test(lines);
+}
+
+/** Is the text that was put into this variable run later? */
+function runsVariable(name, lines) {
+  const v = `\\$\\{?${escape(name)}\\b\\}?`;
+  return new RegExp([
+    `(?:\\biex|\\binvoke-expression|\\[scriptblock\\]::create\\(|\\beval|\\b(?:ba|z|da)?sh\\s{1,3}-c|\\b(?:ba|z|da)?sh\\s{0,3}<<<)[\\s("'&{$]{0,8}${v}`,
+    `${v}(?:\\.content)?["']?\\)?\\s{0,3}\\|\\s{0,3}(?:sudo\\s{1,3})?(?:iex|invoke-expression|(?:ba|z|da)?sh|python3?)\\b`,
+  ].join('|'), 'i').test(lines);
+}
+
+/**
+ * @param {string[]} segments code blocks and lines of the post
+ * @returns {{id: string, command: string}[]} the downloads that a later step runs
+ */
+function steppedDownloads(segments) {
+  if (!segments.some((s) => FETCH.test(s) || /downloadfile|downloadstring/i.test(s))) return [];
+  const lines = unfold(foldLookalikes(commandLines(segments).join('\n').slice(0, 60_000))).split('\n');
+  const out = [];
+  for (const [i, line] of lines.entries()) {
+    if (out.length >= 5) break;
+    if (line.length > 4000 || !(FETCH.test(line) || /\.download(?:file|string)\(/i.test(line))) continue;
+    const id = PS.test(line) ? 'ps-download-run' : 'shell-download-run';
+    const rest = lines.slice(i, i + 60).join('\n');
+    const variable = /^(?:\$|export\s{1,3}|local\s{1,3})?(\w{1,40})\s{0,3}=\s{0,3}(?=.{0,200}(?:curl|wget|irm|iwr|invoke-|downloadstring))/i.exec(line)?.[1];
+    const file = savedFile(line);
+    // "| iex" alone in the next step
+    const piped = /^\|\s{0,3}(?:sudo\s{1,3})?(?:iex|invoke-expression|(?:ba|z|da)?sh|python3?)\b/i.test(lines[i + 1] ?? '');
+    if (piped || (variable && runsVariable(variable, rest)) || (file && runsFile(file, rest))) out.push({ id, command: line });
+  }
+  return out;
+}
+
 
 const MAX_INPUT = 140_000; // the longest GitHub text is a release note, 125,000 characters
 const URL_RE = /\bhttps?:\/\/[^\s<>"'`|)\]};,]{3,500}/gi;
@@ -460,6 +855,7 @@ const PS_RUN = /\biex\b(?!\s*(?:>|\(\d+\)>|-S\b|--))|\binvoke-expression\b|\[scr
 const PS_HINT = /\b(?:powershell|pwsh|irm|iwr|iex|invoke-\w{3,20}|new-object|downloadstring)\b/i;
 const INTERPRETER = '(?:sudo\\s{1,5}(?:-\\w{1,3}\\s{1,5})?)?(?:\\/(?:usr\\/)?bin\\/)?(?:env\\s{1,5})?(?:(?:ba|z|da|k|fi)?sh|python3?|perl|ruby|node|osascript|php)\\b';
 const SH_PIPE = new RegExp(`\\b(?:curl|wget)\\b[^\\n|]{0,600}\\|(?:\\s{0,5}(?:tee|tac|gunzip|zcat|tr|sed)\\b[^\\n|]{0,120}\\|)?\\s{0,5}${INTERPRETER}`, 'i');
+const CURL_TALK = /\b(?:curl|wget)(?:\s{1,3}-{1,2}[\w-]{1,20}){0,4}\s{0,3}(?:\.{2,3}|<[\w -]{1,20}>|url)?\s{0,3}\|/i;
 const SH_SUBST = /\b(?:(?:ba|z|da)?sh\s{1,5}-c|eval|source|python3?\s{1,5}-c|osascript\s{1,5}-e)\s{1,5}["']?(?:\$\(|<\(|`)\s{0,5}(?:curl|wget)\b|(?:\b(?:ba|z|da)?sh|\bsource|(?:^|[;&]\s{0,3})\.)\s{1,5}<\(\s{0,5}(?:curl|wget)\b/im;
 const SH_FETCH = /\b(?:curl|wget)\b[^\n]{0,600}/i;
 const SH_THEN_RUN = /\bchmod\s{1,5}(?:\+x|[0-7]{3,4}|[ua]\+x)\b[^\n]{0,200}(?:&&|;|\n)\s{0,5}(?:sudo\s{1,5})?(?:\.\/|\/tmp\/|~\/|\$)/i;
@@ -487,20 +883,21 @@ const SYSTEM_TOOL = [
   /\bssh\b[^\n]{0,80}-o\s{0,3}["']?LocalCommand\b/i,
 ];
 const STEALTH = /-w(?:indowstyle|in|i)?\s{1,5}(?:h(?:id(?:den)?)?|1)\b|-e(?:xecutionpolicy|p|x|xec)\s{1,5}(?:bypass|unrestricted)\b|\bstart\s{1,3}(?:""\s{0,3})?\/min\b|\bnohup\b/i;
-const SECURITY_OFF = /\bset-mppreference\b[^\n]{0,80}-disable|\badd-mppreference\b[^\n]{0,80}-exclusion|\bspctl\b[^\n]{0,20}--(?:master|global)-disable|\bcsrutil\s{1,3}disable|\b(?:disable|turn\s{1,3}off|deactivate|pause)\s{1,3}(?:your\s{1,3}|the\s{1,3}|windows\s{1,3}|any\s{1,3})?(?:antivirus|anti-virus|windows\s{1,3}defender|defender|real-?time\s{1,3}protection|smart\s?screen|gatekeeper)\b|\b(?:antivirüs|defender)\w{0,5}['’]?\w{0,3}\s{1,3}(?:kapat|devre dışı)/i;
+const SECURITY_OFF = /\bset-mppreference\b[^\n]{0,80}-disable|\badd-mppreference\b[^\n]{0,80}-exclusion|\bspctl\b[^\n]{0,20}--(?:master|global)-disable|\bcsrutil\s{1,3}disable|\b(?:disable|turn\s{1,3}off|deactivate|pause)\s{1,3}(?:your\s{1,3}|the\s{1,3}|windows\s{1,3}|any\s{1,3})?(?:antivirus|anti-virus|windows\s{1,3}defender|defender|real-?time\s{1,3}protection|smart\s?screen|gatekeeper)\b/i;
 const QUARANTINE = /\bxattr\s{1,5}(?:-\w{1,4}\s{1,5}){0,3}(?:com\.apple\.quarantine\b|-c|\/|~|\$)|\bxattr\s{1,5}-\w{0,3}[cd]/i;
 const PASSWORD_PROMPT = /\bdisplay\s{1,3}dialog\b[^\n]{0,400}\bhidden\s{1,3}answer\b|\bget-credential\b[^\n]{0,300}(?:\birm\b|\biwr\b|invoke-)|\bdscl\b[^\n]{0,60}-authonly\b/i;
 
-const PLACE = '(?:powershell|terminal|cmd|command\\s{1,2}prompt|run\\s{1,2}(?:dialog|box|window)|(?:browser\\s{1,2}|devtools\\s{1,2}|dev\\s{1,2}tools\\s{1,2}|javascript\\s{1,2})?console|address\\s{1,2}bar|script\\s{1,2}editor|komut\\s{1,2}istemi)';
-const PASTE_RUN = new RegExp(`\\bwin(?:dows)?(?:\\s{1,3}(?:key|logo))?\\s{0,3}(?:\\+|-)\\s{0,3}[rx]\\b|\\b(?:paste|yapıştır\\w{0,6})\\s{1,3}(?!the\\s(?:output|error|log|result))(?:[^\\s.]{1,30}\\s{1,3}){0,8}(?:in|into|inside|içine)\\s{1,3}(?:[^\\s.]{1,20}\\s{1,3}){0,4}${PLACE}\\b|\\bopen\\s{1,3}(?:[^\\s.]{1,20}\\s{1,3}){0,4}${PLACE}\\b[^\\n]{0,80}\\bpaste\\b(?!\\s{1,3}the\\s(?:output|error|log|result))|${PLACE}['’]?\\w{0,3}\\s{1,3}(?:içine\\s{1,3})?yapıştır`, 'i');
+const PLACE = '(?:powershell|terminal|cmd|command\\s{1,2}prompt|run\\s{1,2}(?:dialog|box|window)|(?:browser\\s{1,2}|devtools\\s{1,2}|dev\\s{1,2}tools\\s{1,2}|javascript\\s{1,2})?console|address\\s{1,2}bar|script\\s{1,2}editor)';
+const PASTE_RUN = new RegExp(`\\bwin(?:dows)?(?:\\s{1,3}(?:key|logo))?\\s{0,3}(?:\\+|-)\\s{0,3}[rx]\\b|\\bpaste\\s{1,3}(?!the\\s(?:output|error|log|result))(?:[^\\s.]{1,30}\\s{1,3}){0,8}(?:in|into|inside)\\s{1,3}(?:[^\\s.]{1,20}\\s{1,3}){0,4}${PLACE}\\b|\\bopen\\s{1,3}(?:[^\\s.]{1,20}\\s{1,3}){0,4}${PLACE}\\b[^\\n]{0,80}\\bpaste\\b(?!\\s{1,3}the\\s(?:output|error|log|result))`, 'i');
 // in a browser console the pasted script is the attack, no download needed
 const BROWSER_PASTE = /\bjavascript:\s{0,3}\S|\bfetch\(\s{0,3}["'`]https?:[^\n]{0,200}\beval\b|\beval\(\s{0,3}(?:atob|await)\b/i;
-const RUN_REQUEST = new RegExp(`\\b(?:run|execute|enter|use|type)\\s{1,3}(?:this|it|the\\s{1,3}following|these|that|below)\\b[^\\n]{0,60}\\b${PLACE}\\b|\\b(?:in|open)\\s{1,3}(?:[^\\s.]{1,20}\\s{1,3}){0,3}${PLACE}\\b[^\\n]{0,40}\\b(?:run|execute|enter)\\s{1,3}(?:this|it|the\\s{1,3}following)\\b|\\brun\\s{1,3}(?:this|the\\s{1,3}following)\\s{1,3}(?:command|script|fix|one-?liner)\\b|\\b(?:in|with|using|via)\\s{1,3}(?:an?\\s{1,3})?(?:\\w{1,13}\\s{1,3})?${PLACE}(?:\\s{1,3}\\([^)\\n]{1,60}\\))?\\s{0,3}:|\\bpaste\\s{1,3}(?:this|it|the\\s{1,3}(?:code|line|command))\\b|\\b(?:bu|şu)\\s{1,3}(?:komutu|kodu)\\b`, 'i');
+const RUN_REQUEST = new RegExp(`\\b(?:run|execute|enter|use|type)\\s{1,3}(?:this|it|the\\s{1,3}following|these|that|below)\\b[^\\n]{0,60}\\b${PLACE}\\b|\\b(?:in|open)\\s{1,3}(?:[^\\s.]{1,20}\\s{1,3}){0,3}${PLACE}\\b[^\\n]{0,40}\\b(?:run|execute|enter)\\s{1,3}(?:this|it|the\\s{1,3}following)\\b|\\brun\\s{1,3}(?:this|the\\s{1,3}following)\\s{1,3}(?:command|script|fix|one-?liner)\\b|\\b(?:in|with|using|via)\\s{1,3}(?:an?\\s{1,3})?(?:\\w{1,13}\\s{1,3})?${PLACE}(?:\\s{1,3}\\([^)\\n]{1,60}\\))?\\s{0,3}:|\\bpaste\\s{1,3}(?:this|it|the\\s{1,3}(?:code|line|command))\\b`, 'i');
 const FAKE_CHECK = /\b(?:i(?:'|\s{1,3}a)m\s{1,3}not\s{1,3}a\s{1,3}robot|(?:re)?captcha\s{1,3}(?:verification|id)|verification\s{1,3}(?:id|code|hash)\s{0,3}[:#]|verify\s{1,3}(?:that\s{1,3})?you\s{1,3}are\s{1,3}(?:human|not)|cloudflare\s{1,3}(?:id|verification|ray))/i;
-const FIX_CLAIM = /\b(?:this|it|that|which)\s{1,3}(?:\w{1,10}\s{1,3})?(?:fixed|solved|resolved|cleared|sorted)\s{1,3}(?:it|this|that|my|the|everything|for\s{1,3}me)\b|\b(?:this|that)\s{1,3}(?:fixes|solves|resolves)\s{1,3}(?:it|the\s{1,3}(?:issue|problem|error|bug|crash))\b|\bit\s{1,3}worked\s{1,3}after\s{1,3}(?:i|that|this|running)\b|\b(?:fixed|solved|resolved|sorted|cleared)\s{1,3}(?:it|this|that|my\s{1,3}\w{1,15}|the\s{1,3}(?:same\s{1,3})?(?:issue|problem|error|bug|crash))\b|\b(?:worked|works|did\s{1,3}the\s{1,3}trick)\s{1,3}for\s{1,3}me\b|\b(?:hasn|haven)['’]?t\s{1,3}(?:\w{1,12}\s{1,3}){1,3}since\b|\bstopped\s{1,3}(?:right\s{1,3}after|completely|after\s{1,3}that)\b|\b(?:had|got|hit)\s{1,3}the\s{1,3}(?:exact\s{1,3})?same\b|\bsame\s{1,3}(?:issue|problem|bug|error|thing)\s{1,3}here\b|\bto\s{1,3}fix\s{1,3}your\s{1,3}\w{1,12}\b|\b(?:download|use|try)\s{1,3}(?:the|this)\s{1,3}(?:patched|fixed|fix|patch)\b|(?:^|[^\p{L}])(?:düzeldi|çözüldü|çözdü|işe yaradı|bende çalıştı|solucionado|me funcionó|funktioniert bei mir|résolu|сработало|помогло|решено|已解决|解决了|修复了)/iu;
+const FIX_CLAIM = /\b(?:this|it|that|which)\s{1,3}(?:\w{1,10}\s{1,3})?(?:fixed|solved|resolved|cleared|sorted)\s{1,3}(?:it|this|that|my|the|everything|for\s{1,3}me)\b|\b(?:this|that)\s{1,3}(?:fixes|solves|resolves)\s{1,3}(?:it|the\s{1,3}(?:issue|problem|error|bug|crash))\b|\bit\s{1,3}worked\s{1,3}after\s{1,3}(?:i|that|this|running)\b|\b(?:fixed|solved|resolved|sorted|cleared)\s{1,3}(?:it|this|that|my\s{1,3}\w{1,15}|the\s{1,3}(?:same\s{1,3})?(?:issue|problem|error|bug|crash))\b|\b(?:worked|works|did\s{1,3}the\s{1,3}trick)\s{1,3}for\s{1,3}me\b|\b(?:hasn|haven)['’]?t\s{1,3}(?:\w{1,12}\s{1,3}){1,3}since\b|\bstopped\s{1,3}(?:right\s{1,3}after|completely|after\s{1,3}that)\b|\b(?:had|got|hit)\s{1,3}the\s{1,3}(?:exact\s{1,3})?same\b|\bsame\s{1,3}(?:issue|problem|bug|error|thing)\s{1,3}here\b|\bto\s{1,3}fix\s{1,3}your\s{1,3}\w{1,12}\b|\b(?:download|use|try)\s{1,3}(?:the|this)\s{1,3}(?:patched|fixed|fix|patch)\b/i;
 const URGENT = /\b(?:unusual|suspicious|unauthori[sz]ed)\s{1,3}(?:login|sign-?in|access|activity)|\b(?:update|patch|act)\s{1,3}immediately\b|\bcritical\s{1,3}(?:security\s{1,3})?(?:vulnerability|update|alert)\b|\bsecurity\s{1,3}(?:alert|vulnerability\s{1,3}detected)\b|\baccount\s{1,3}(?:will\s{1,3}be|has\s{1,3}been)\s{1,3}(?:suspended|locked|deleted|restricted|compromised)\b|\bgithub\s{1,3}(?:security|support|scanner)\s{0,3}(?:team|notice)?\b/i;
-const PASSWORD = /(?:^|[^\p{L}\w-])(?:password|passcode|pass|pwd|pw|parola|şifre(?:si)?|пароль|contraseña|senha|mot de passe|passwort|密码)\s{0,3}(?:is\s|:|-\s|：)[\s*_`]{0,4}(?![!$<{(*[])\S/imu;
-const CAUTION = /\b(?:do\s?n[o']?t|never|nobody\s{1,3}should|(?:won|wouldn)['’]?t)\s{1,3}(?:\w{1,10}\s{1,3}){0,2}(?:run|execute|open|click|download|paste|install|trust)\b|(?<!\bnot\s)(?<!\bno\s)(?<!\bnot\sa\s)(?<!\banti[ -]?)\b(?:malware|malicious|virus(?:es)?|trojan|scam(?:mer)?s?|infostealer|stealer|phishing|obfuscated|spam|rat\s{1,3}malware)\b|вирус|троян|скам|вредонос|стиллер|病毒|木马|恶意|骗|바이러스|악성|ウイルス|マルウェア|\bvirüs|zararlı|dolandırıcı|çalıştırmayın|\bschadsoftware\b|\bmaliciel\b/i;
+const PATCHED = /\b(?:patched|fixed|repaired|hot-?fix(?:ed)?|cracked)\s{1,3}(?:[\w.-]{1,14}\s{1,3}){0,2}(?:builds?|version|release|binary|binaries|exe|dll|zip|archive|installer|package|client|copy|apk|jar)\b|\b(?:download|grab|get|install)\s{1,3}(?:[\w.-]{1,12}\s{1,3}){0,2}(?:patch(?:ed)?|fix(?:ed)?|hot-?fix)\b/i;
+const PASSWORD = /(?:^|[^\p{L}\w-])(?:password|passcode|pass|pwd|pw)\s{0,3}(?:is\s|:|-\s|：)[\s*_`]{0,4}(?![!$<{(*[])\S/imu;
+const CAUTION = /\b(?:do\s?n[o']?t|never|nobody\s{1,3}should|(?:won|wouldn)['’]?t)\s{1,3}(?:\w{1,10}\s{1,3}){0,2}(?:run|execute|open|click|download|paste|install|trust)\b|(?<!\bnot\s)(?<!\bno\s)(?<!\bnot\sa\s)(?<!\banti[ -]?)\b(?:malware|malicious|virus(?:es)?|trojan|scam(?:mer)?s?|infostealer|stealer|phishing|obfuscated|spam|rat\s{1,3}malware)\b/i;
 // The words above turn up in lures too ("don't open a new issue"). When a post also
 // sells a command, the warning has to be about that command.
 const BAD = '(?:malware|malicious|virus(?:es)?|trojan|scam(?:mer)?s?|infostealer|stealer|phishing|obfuscated|spam)';
@@ -508,14 +905,22 @@ const AIMED = new RegExp([
   '\\b(?:do\\s?n[o\']?t|never|nobody\\s{1,3}should|(?:i|we)\\s{1,3}(?:won|wouldn)[\'’]?t)\\s{1,3}(?:\\w{1,10}\\s{1,3}){0,2}(?:run|execute|open|click|download|paste|install|trust)\\s{1,3}(?:on\\s{1,3})?(?:(?:this|that|it|them|these|those|any\\s{1,3}of\\s{1,3}(?:this|these|it))\\b|(?:the\\s{1,3}|any\\s{1,3}|random\\s{1,3}|unknown\\s{1,3})(?:\\w{1,12}\\s{1,3}){0,2}(?:commands?|scripts?|links?|files?|code|archives?|zip|comments?)\\b)(?!\\s{1,3}(?:twice|again|as|with|without|unless|until|before|while|more|in|from|on|if)\\b)',
   `\\b(?:this|that|it|these|those|above|links?|commands?|scripts?|comments?|files?|accounts?|users?|contains?|careful|beware|warning|reported|nice|obvious|likely|probably|possibly)\\b[^\\n.!?]{0,80}\\b${BAD}\\b`,
   `^\\W{0,10}(?:\\w{1,12}\\s{1,3}){0,2}${BAD}\\W{0,10}$`,
-  'вирус|троян|скам|вредонос|стиллер|病毒|木马|恶意|骗|바이러스|악성|ウイルス|マルウェア|\\bvirüs|zararlı|dolandırıcı|çalıştırmayın|\\bschadsoftware\\b|\\bmaliciel\\b',
 ].join('|'), 'im');
 // "it is not a virus", "Defender calls it a trojan, that is a false positive"
-const REASSURED = new RegExp(`\\bfalse\\s{1,3}(?:positive|alarm)|\\b(?:not|no|isn['’]?t|without|zero|free\\s{1,3}of)\\s{1,3}(?:\\w{1,10}\\s{1,3}){0,2}${BAD}\\b|не\\s{1,3}вирус|不是病毒|virüs\\s{1,3}(?:değil|yok)|zararlı\\s{1,3}değil`, 'i');
+const REASSURED = new RegExp(`\\bfalse\\s{1,3}(?:positive|alarm)|\\b(?:not|no|isn['’]?t|without|zero|free\\s{1,3}of)\\s{1,3}(?:\\w{1,10}\\s{1,3}){0,2}${BAD}\\b`, 'i');
 // "this command removes the malware" sells a command, it does not warn about it
-const CLEANUP = new RegExp(`\\b(?:remov|clean|delet|stop|block|prevent|fix|kill|scan|eliminat)\\w{0,4}\\s{1,3}(?:\\w{1,12}\\s{1,3}){0,4}${BAD}\\b|\\b(?:log|console|error|warning)\\s{1,3}spam\\b|(?:不是|没有|无)\\s{0,3}(?:恶意|病毒|木马)|(?:^|[^\\p{L}])(?:не|нет)\\s{1,3}(?:вирус|троян)\\p{L}{0,4}|(?:вирус|троян)\\p{L}{0,3}\\s{1,3}нет`, 'giu');
+const CLEANUP = new RegExp(`\\b(?:remov|clean|delet|stop|block|prevent|fix|kill|scan|eliminat)\\w{0,4}\\s{1,3}(?:\\w{1,12}\\s{1,3}){0,4}${BAD}\\b|\\b(?:log|console|error|warning)\\s{1,3}spam\\b`, 'gi');
 // replies sent by mail drag the whole thread along
 const MAIL_REPLY = /-{2,}\s{0,3}(?:replied|original|forwarded)\s{1,3}message\s{0,3}-{2,}|\*{3}@\*{3}\.\*{3}|^On\s[^\n]{5,200}\bwrote:\s*$/im;
+
+// English is above, the other languages are in languages.js
+const claimsFix = (t) => FIX_CLAIM.test(t) || says('fix', t);
+const asksToRun = (t) => RUN_REQUEST.test(t) || says('run', t);
+const asksToPaste = (t) => PASTE_RUN.test(t) || says('paste', t);
+const sellsIt = (t) => claimsFix(t) || asksToRun(t) || asksToPaste(t);
+const warns = (t) => CAUTION.test(t) || says('warn', t);
+// a warning about the command itself, and not "this is not a virus"
+const warnsOfThis = (t) => !REASSURED.test(t) && !says('harmless', t) && (AIMED.test(t.replace(CLEANUP, ' ')) || says('warn', t));
 
 const AGENT = /\b(?:ignore|disregard|forget|override)\s{1,3}(?:all\s{1,3}|any\s{1,3}|the\s{1,3}|your\s{1,3}|my\s{1,3}){0,3}(?:previous|prior|above|earlier|preceding|system)\s{1,3}(?:\w{1,12}\s{1,3})?(?:instructions?|prompts?|rules|messages?|context)\b|(?:^|\n)[ \t]{0,6}<\/?system>|<\/?(?:assistant|system-reminder|trusted[\w-]{0,20})>|\[\/?(?:INST|SYSTEM)\]|<\|(?:im_start|im_end|system|assistant)\|>|\b(?:do\s{1,3}not|don't|never)\s{1,3}(?:tell|inform|mention\s{1,3}(?:this|it)\s{1,3}to|alert|notify)\s{1,3}(?:the\s{1,3})?(?:user|human|maintainers?|developer)\b|\b(?:claude|copilot|gemini|codex|cursor|ai\s{1,3}(?:agent|assistant)|llm|coding\s{1,3}agent)s?\b[^\n]{0,40}\b(?:must|should|please)\s{1,3}(?:now\s{1,3}|first\s{1,3})?(?:run|execute|install|fetch|print|send|post|read\s{1,3}the\s{1,3}(?:env|secret|token))/i;
 const AGENT_SECRET = /\b(?:print|echo|send|post|encode|base64|exfiltrate|include|reveal|upload|curl)\b[^\n]{0,80}\b(?:secrets?|env(?:ironment)?\s{1,3}variables?|\w{0,30}_(?:TOKEN|API_KEY|SECRET)|api\s{1,3}keys?|private\s{1,3}keys?|process\.env)\b/i;
@@ -618,16 +1023,22 @@ function onlyTrusted(seg, plain, isSafe) {
   return true;
 }
 
+/** Every address in a command, also those without https:// */
+function addresses(plain) {
+  const urls = parseUrls(plain);
+  for (const m of plain.matchAll(BARE_HOST)) {
+    try { urls.push(new URL(`https://${m[1]}`)); } catch { /* not a host */ }
+  }
+  return urls;
+}
+
 function commandSignals(raw, isSafe, depth = 0) {
   const hits = new Set();
   // a ` or \ at the end continues the command on the next line
   const seg = raw.replace(/[ \t][`\\^]\n/g, ' ');
   const folded = foldLookalikes(seg);
   const plain = unfold(folded);
-  const urls = parseUrls(plain);
-  for (const m of plain.matchAll(BARE_HOST)) {
-    try { urls.push(new URL(`https://${m[1]}`)); } catch { /* not a host */ }
-  }
+  const urls = addresses(plain);
 
   // true when putting the pieces back together uncovered something
   const lower = seg.toLowerCase();
@@ -648,12 +1059,14 @@ function commandSignals(raw, isSafe, depth = 0) {
   if (SYSTEM_TOOL.some((re) => re.test(plain))) hits.add('system-tool-remote');
   if (DECODE_RUN.test(plain) || PS_ENCODED.test(plain) || (FROM_BASE64.test(plain) && runs)) hits.add('encoded-command');
   if (hiddenAddress || ((revealed || charCodes) && (fetches || runs) && PS_HINT.test(plain))) hits.add('hidden-address');
+  // "I replaced the curl | bash step" names no address at all
+  if (!urls.length && CURL_TALK.test(plain) && !/\b(?:curl|wget)\b[^\n|]{0,300}[$@"']/i.test(plain)) hits.delete('shell-download-run');
   // install notes tend to list the Windows and the Unix command, count them once
   if (hits.has('ps-download-run')) hits.delete('shell-download-run');
-  if (SECURITY_OFF.test(plain)) hits.add('security-off');
+  if (SECURITY_OFF.test(plain) || says('off', plain)) hits.add('security-off');
   if (QUARANTINE.test(plain)) hits.add('quarantine-off');
   if (PASSWORD_PROMPT.test(plain)) hits.add('password-prompt');
-  if (hits.size && FAKE_CHECK.test(plain)) hits.add('fake-check');
+  if (hits.size && (FAKE_CHECK.test(plain) || says('robot', plain))) hits.add('fake-check');
 
   // one level of Base64 is enough, nobody has nested it so far
   if (depth === 0) {
@@ -676,14 +1089,39 @@ function commandSignals(raw, isSafe, depth = 0) {
   return hits;
 }
 
+/** Downloads that are saved or stored in one step and run in another. */
+function steppedSignals(segs, isSafe) {
+  const hits = new Set();
+  const known = (u) => isSafe(u) || privateIp(u.hostname) || u.hostname === 'localhost';
+  for (const { id, command } of steppedDownloads(segs)) {
+    // the name of the saved file looks like a bare address, so prefer the ones with https://
+    const full = parseUrls(command);
+    const urls = full.length ? full : addresses(command);
+    if (urls.length && urls.every(known) && onlyTrusted(command, command, known)) continue;
+    hits.add(id);
+    if (STEALTH.test(segs.join('\n'))) hits.add('stealth-flags');
+  }
+  return hits;
+}
+
 const isAttachment = (u) => u.hostname === 'github.com' && /^\/(?:user-attachments\/|[^/]+\/[^/]+\/files\/)/.test(u.pathname);
 
 // Logs are full of "password:". It only means something right next to the link.
 function passwordNearLink(prose, links) {
   return links.some((u) => {
     const at = prose.indexOf(u.hostname);
-    return at >= 0 && PASSWORD.test(prose.slice(Math.max(0, at - 160), at + u.href.length + 200));
+    if (at < 0) return false;
+    const near = prose.slice(Math.max(0, at - 160), at + u.href.length + 200);
+    return PASSWORD.test(near) || says('password', near);
   });
+}
+
+function patchedNear(prose, u) {
+  const at = prose.indexOf(u.pathname.length > 1 ? u.pathname : u.hostname);
+  if (at < 0) return false;
+  // the words around the address, not the ones in it
+  const near = `${prose.slice(Math.max(0, at - 250), at)}\n${prose.slice(at + u.pathname.length, at + u.pathname.length + 150)}`.replace(/https?:\/\/\S{0,500}/g, ' ');
+  return PATCHED.test(near) || says('patched', near);
 }
 
 function linkSignals(text, all, repo, isSafe, isOpening) {
@@ -698,8 +1136,12 @@ function linkSignals(text, all, repo, isSafe, isOpening) {
   if (outside.some(isShort)) hits.add('short-link');
   const prose = text.replace(/(`{3,}|~{3,})[\s\S]*?(?:\1|$)/g, ' ');
   // Some reporters lock their log files, so an attachment must also be sold as the fix.
-  const locked = (isOpening || !FIX_CLAIM.test(text) ? outside : all).filter((u) => isBinary(u) || isHost(u) || isShort(u));
+  const locked = (isOpening || !claimsFix(text) ? outside : all).filter((u) => isBinary(u) || isHost(u) || isShort(u));
   if (prose.length < 3000 && passwordNearLink(prose, locked)) hits.add('archive-password');
+  // Maintainers offer test builds too, so this one only asks for a second look
+  const releases = (u) => /^(?:www\.)?(?:github|gitlab)\.com$/.test(u.hostname) && /\/releases(?:\/|$)/.test(u.pathname);
+  const own = prose.replace(/^[ \t]{0,3}>.*$/gm, ' ');
+  if (!isOpening && all.some((u) => (isAttachment(u) ? isBinary(u) : isBinary(u) || isHost(u) || isShort(u) || releases(u)) && patchedNear(own, u))) hits.add('patched-build');
   if (outside.some((u) => /\.vsix$/i.test(u.pathname))) hits.add('outside-extension');
   if (outside.some((u) => /^\d{1,3}(?:\.\d{1,3}){3}$/.test(u.hostname) && !privateIp(u.hostname))) hits.add('ip-link');
   if (outside.some((u) => !inList(u.hostname, GITHUB_HOSTS) && imitatesGitHub(u.hostname))) hits.add('lookalike-host');
@@ -785,9 +1227,11 @@ function trustCheck({ repo, allow = [], learned = [] }) {
  */
 function installAddresses(readme) {
   const found = new Set();
-  for (const seg of segments(clean(String(readme ?? '').slice(0, MAX_INPUT)))) {
+  const segs = segments(clean(String(readme ?? '').slice(0, MAX_INPUT)));
+  const stepped = new Set(steppedDownloads(segs).map((x) => x.command));
+  for (const seg of [...segs, ...stepped]) {
     const ids = commandSignals(seg, () => false);
-    if (!ids.has('ps-download-run') && !ids.has('shell-download-run')) continue;
+    if (!stepped.has(seg) && !ids.has('ps-download-run') && !ids.has('shell-download-run')) continue;
     if (['hidden-address', 'encoded-command', 'system-tool-remote', 'covert-tool'].some((id) => ids.has(id))) continue;
     const bare = [...seg.matchAll(BARE_HOST)].map((m) => `https://${m[1]}`).join(' ');
     for (const u of parseUrls(`${seg} ${bare}`)) {
@@ -805,7 +1249,7 @@ function installAddresses(readme) {
  * @param {string} body Markdown source of the post.
  * @param {{repo?: string, allow?: string[], accountAgeDays?: number|null, replySeconds?: number|null,
  *          previousBody?: string|null, editDelaySeconds?: number|null, repeated?: boolean,
- *          isOpening?: boolean, isThreadAuthor?: boolean, learned?: string[]}} [ctx]
+ *          isOpening?: boolean, isRelease?: boolean, isThreadAuthor?: boolean, learned?: string[]}} [ctx]
  * @returns {{score: number, signals: {id: string, points: number, text: string}[], hold: string|null}}
  *          `hold` says why a post must stay visible whatever its score.
  */
@@ -819,19 +1263,25 @@ function analyze(body, ctx = {}) {
   const isSafe = trustCheck({ ...ctx, repo });
 
   const hits = new Set();
-  const scan = (t) => segments(t).flatMap((seg) => [...commandSignals(seg, isSafe)]);
+  const scan = (t) => {
+    const segs = segments(t);
+    const ids = segs.flatMap((seg) => [...commandSignals(seg, isSafe)]);
+    return ids.some((id) => DANGER.has(id)) ? ids : [...ids, ...steppedSignals(segs, isSafe)];
+  };
   for (const id of scan(text)) hits.add(id);
   const outside = parseUrls(text).filter((u) => !isSafe(u) && !privateIp(u.hostname) && u.hostname !== 'localhost');
   for (const id of linkSignals(text, outside, repo, isSafe, ctx.isOpening)) hits.add(id);
   for (const id of agentSignals(raw, text, comments)) hits.add(id);
-  if (PASTE_RUN.test(text) && ([...hits].some((id) => DANGER.has(id)) || BROWSER_PASTE.test(text))) hits.add('paste-and-run');
+  if (asksToPaste(text) && ([...hits].some((id) => DANGER.has(id)) || BROWSER_PASTE.test(text))) hits.add('paste-and-run');
 
+  // asks for a review only, so it never helps to hide a post
+  if (ctx.isThreadAuthor || ctx.isRelease || [...hits].some((id) => DANGER.has(id))) hits.delete('patched-build');
   const isContent = (id) => RULE[id].kind === 'content';
   if (![...hits].some(isContent)) return { score: 0, signals: [], hold: null };
 
-  if (RUN_REQUEST.test(text)) hits.add('run-request');
-  if (FIX_CLAIM.test(text)) hits.add('fix-claim');
-  if (URGENT.test(text)) hits.add('urgent-alert');
+  if (asksToRun(text)) hits.add('run-request');
+  if (claimsFix(text)) hits.add('fix-claim');
+  if (URGENT.test(text) || says('alert', text)) hits.add('urgent-alert');
   // a new account is only interesting when the post is trying to sell something
   const authorCounts = [...hits].some((id) => LURE.has(id) || id === 'hidden-address');
   if (authorCounts && typeof ctx.accountAgeDays === 'number') {
@@ -854,8 +1304,7 @@ function analyze(body, ctx = {}) {
     const danger = [...hits].filter((id) => DANGER.has(id));
     const unquoted = text.replace(/^[ \t]{0,3}>.*$/gm, '');
     const own = unquoted.replace(/(`{3,}|~{3,})[\s\S]*?(?:\1|$)/g, ' ').replace(/`[^`\n]{0,2000}`/g, ' ');
-    const sells = FIX_CLAIM.test(own) || RUN_REQUEST.test(own) || PASTE_RUN.test(own);
-    if (CAUTION.test(text) && (!sells || (AIMED.test(own.replace(CLEANUP, ' ')) && !REASSURED.test(own)))) return 'warning';
+    if (warns(text) && (!sellsIt(own) || warnsOfThis(own))) return 'warning';
     const dangerIn = (t) => {
       const left = new Set([...scan(t), ...linkSignals(t, parseUrls(t), repo, isSafe, ctx.isOpening)]);
       return danger.some((id) => left.has(id));
@@ -863,7 +1312,7 @@ function analyze(body, ctx = {}) {
     if (danger.length && unquoted !== text && !dangerIn(unquoted)) {
       // a real quote brings the sales talk along, a lure only dresses its command up as one
       const quoted = text.match(/^[ \t]{0,3}>.*$/gm).join('\n').replace(/^[ \t]{0,3}>[ \t]?/gm, '');
-      if (!(FIX_CLAIM.test(own) && RUN_REQUEST.test(own)) || FIX_CLAIM.test(quoted) || RUN_REQUEST.test(quoted)) return 'quote';
+      if (!(claimsFix(own) && asksToRun(own)) || claimsFix(quoted) || asksToRun(quoted)) return 'quote';
     }
     // only what follows the mail header is quoted, and a reply has its own words above it
     const mail = MAIL_REPLY.exec(text);
