@@ -1,0 +1,38 @@
+# For a repository with an AI assistant that reads issues or comments. Copy the job "rsguard" into the
+# workflow of your assistant and let its job wait for the result, as shown here.
+#
+# rsGuard knows commands, disguised links and hidden text. It does not understand orders written in plain
+# words, so give the assistant no secrets and no write access that a stranger must not have.
+name: AI assistant
+on:
+  issue_comment:
+    types: [created]
+
+permissions: {}
+
+jobs:
+  rsguard:
+    runs-on: ubuntu-slim
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      issues: read
+      pull-requests: read
+    outputs:
+      result: ${{ steps.rsguard.outputs.result }}
+    steps:
+      # Safer: replace v2.0.0-beta.2 with the full commit SHA of the release.
+      - uses: Revengesuzuki/rsguard@v2.0.0-beta.2
+        id: rsguard
+        with:
+          mode: report
+          # the assistant reads the whole thread, so check all of it
+          whole-thread: true
+
+  assistant:
+    needs: rsguard
+    # Ask for "not-flagged". The result is "unchecked" when GitHub did not answer, and empty when rsGuard did not run.
+    if: needs.rsguard.outputs.result == 'not-flagged'
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "Start your assistant here"
