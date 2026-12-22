@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.3.2
+
+Security release. Please update.
+
+- Fixed: the hourly check read only the first 300 files of a pull request, so a bad file could hide behind them. It now reads
+  up to 3,000, which is all that GitHub lists. When there are too many for one run, the report says so.
+
 ## 1.3.1
 
 Security release. Please update.
