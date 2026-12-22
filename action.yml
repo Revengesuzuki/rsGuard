@@ -32,8 +32,8 @@ inputs:
     description: Extra trusted install addresses, separated by commas or spaces. A hostname, or a hostname with a path prefix. Commands in your README are trusted already.
     default: ''
   sweep-hours:
-    description: How far back scheduled and manual runs look
-    default: '3'
+    description: How far back scheduled and manual runs look. GitHub can start a scheduled run hours late.
+    default: '24'
   max-actions:
     description: Most posts acted on in one run
     default: '50'
