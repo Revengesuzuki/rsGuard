@@ -7,6 +7,9 @@ const TRUSTED = new Set(['OWNER', 'MEMBER', 'COLLABORATOR']);
 // GitHub has no way to hide the opening post of a thread
 export const HIDEABLE = new Set(['issue-comment', 'review-comment', 'review', 'discussion-comment']);
 
+const FILE_PAGES = 30; // of 100 files, GitHub lists no more than that
+const EXTRA_REQUESTS = 150; // per run, because a repository gets 1,000 requests an hour
+
 const titled = (o) => `${o.title ?? o.name ?? ''}\n\n${o.body ?? ''}`;
 
 export function itemFromEvent(name, p) {
@@ -153,11 +156,25 @@ export async function recentItems(gh, repo, hours) {
     for (const i of r.items) items.push({ ...restItem(i, i.pull_request ? 'pull-request' : 'issue'), body: titled(i), number: i.number, threadId: i.node_id });
     // forks only get a read-only token on pull request events, so look at the files here
     const pulls = r.items.filter((i) => i.pull_request && i.user?.type !== 'Bot' && !TRUSTED.has(i.author_association));
+    const large = [];
     for (const i of pulls.slice(0, 50)) {
       let f;
       try { f = await gh.list(`/repos/${repo}/pulls/${i.number}/files`, 3); } catch (e) { missed.push(`files of pull request #${i.number} (${e.message})`); continue; }
       items.push({ ...restItem(i, 'pull-request-files'), files: f.items, number: i.number, threadId: i.node_id });
-      if (!f.complete) missed.push(`files of pull request #${i.number} (too many to read them all)`);
+      if (!f.complete) large.push(items.at(-1));
+    }
+    // the rest of the large ones comes last, so they cannot keep the others from being read
+    let left = EXTRA_REQUESTS;
+    for (const item of large) {
+      let complete = false;
+      try {
+        for (let page = 4; page <= FILE_PAGES && left > 0 && !complete; page++, left--) {
+          const f = await gh.list(`/repos/${repo}/pulls/${item.number}/files`, page, page);
+          item.files.push(...f.items);
+          complete = f.complete;
+        }
+      } catch { /* reported below */ }
+      if (!complete) missed.push(`files of pull request #${item.number} (too many to read them all)`);
     }
     return r.complete && pulls.length <= 50;
   });

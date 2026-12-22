@@ -100,9 +100,9 @@ export class GitHub {
     return this.insiders.get(login);
   }
 
-  async list(path, maxPages = 10) {
+  async list(path, maxPages = 10, from = 1) {
     const items = [];
-    for (let page = 1; page <= maxPages; page++) {
+    for (let page = from; page <= maxPages; page++) {
       const batch = await this.request('GET', `${path}${path.includes('?') ? '&' : '?'}per_page=100&page=${page}`);
       items.push(...batch);
       if (batch.length < 100) return { items, complete: true };
