@@ -1,5 +1,12 @@
 # Changelog
 
+## 2.0.0-beta.2 (not released yet)
+
+- Fixed: the next sweep also finishes the work of a run that was stopped halfway. The label now comes before hiding.
+- Fixed: a sweep that had to stop early no longer counts as complete.
+- Late and interrupted sweeps and runs at the same time were tried in the live test repository. Pull requests from forks were
+  not: that needs a second person, so they are only tested against a simulated GitHub.
+
 ## 2.0.0-beta.1
 
 Test version. Stay on 1.3.4 unless you want to try it. It ran in a live test repository with one account: hiding,

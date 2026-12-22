@@ -213,7 +213,7 @@ Then please [report it](https://github.com/Revengesuzuki/rsguard/issues/new/choo
   the next one is unknown.
 - **The email may already be out.** GitHub can notify people before the comment is hidden.
 - **It is young.** Hiding, unhiding, labelling and warning work in a live test repository with one account. Pull requests
-  from forks were not tried there yet, and some new parts of version 2 neither. The changelog lists them. Start with report mode.
+  from forks were only tested against a simulated GitHub. Start with report mode.
 - **Hidden team membership:** members of an organization can keep their membership private and then look like strangers. rsGuard
   asks GitHub for their rights before it acts, but whether the answer is right for them was not tested live.
 - **Only comments and reviews can be hidden.** Issue, pull request and discussion text gets the label and the warning.
