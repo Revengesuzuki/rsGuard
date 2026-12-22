@@ -89,7 +89,10 @@ found. The reports are listed in [sources.md](sources.md).
 ## Pull request files
 
 Only `auto-run-task` and `hidden-code` lead to the public warning. The others ask for a review, also when several match,
-because honest pull requests do these things as well.
+because honest pull requests do these things as well. The two rules without points add a line to the report and no label.
+
+A Markdown file that belongs to an AI assistant counts as `agent-config` when it sets `allowed-tools`, `hooks`, `mcpServers`
+or `permissionMode`, or runs a command with an exclamation mark in front of the backticks.
 
 | Rule | Points | Kind | Evidence | Meaning |
 |---|---:|---|---|---|
@@ -98,7 +101,9 @@ because honest pull requests do these things as well.
 | `scrambled-code` | 40 | - | Seen on GitHub | Adds code that was scrambled so nobody can read it |
 | `weaker-workflow` | 40 | - | Seen on GitHub | Outsider takes a protection out of a workflow |
 | `check-by-hand` | 40 | - | Precaution | Changes a workflow or an editor task file in a way that rsGuard cannot judge |
-| `agent-config` | 40 | - | Shown by researchers | Outsider changes a file that AI assistants take orders from |
+| `agent-config` | 40 | - | Shown by researchers | Outsider changes settings, hooks or scripts of an AI assistant |
+| `agent-text` | 0 | - | Shown by researchers | Outsider changes written instructions for AI assistants |
+| `target-trigger` | 0 | - | Seen on GitHub | Outsider starts a workflow with pull_request_target, which can reach secrets |
 
 ## Workflows
 

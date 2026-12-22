@@ -164,6 +164,27 @@ got worse. All 181,327 posts (152 hours) got the same result. So did all 1,493 p
 Those files were read with git, which leaves nothing out. How often GitHub leaves out a file was not measured. None of the
 pull requests changes more than 500 lines of a workflow or an editor task file.
 
+## Check of version 2.0.0-beta.1
+
+The rules for posts are the same as in 1.3.4, so posts get the same scores. New are the rules for files. On 22 December 2026
+both versions ran on the changed files of 1,361 pull requests from forks, one per repository, read with git. The sample is
+not new.
+
+| | 1.3.4 | Beta |
+|---|---:|---:|
+| Pull requests that would get a label | 9 (0.7%) | 1 (0.1%) |
+| because of `agent-config` | 8 | 0 |
+| because of `weaker-workflow` | 1 | 1 |
+
+In the other eight, the only finding was a change to written instructions for AI assistants. They are now listed in the
+report. No attack was found among these files, so this says nothing about how many attacks the beta finds.
+
+The beta ran in a live test repository with one account, changed only so that it does not skip the owner. It hid two imitated
+lures posted 9 seconds apart and wrote one warning for both. A third one that asked "Is this safe?" stayed visible, and the
+warning then said that only some were hidden. After one comment was unhidden and the label removed, a sweep left both alone.
+In a pull request it found an editor task that starts by itself in a file of 45,013 lines, whose changes GitHub leaves out.
+Late and interrupted sweeps, two runs at once and pull requests from forks were tested against a simulated GitHub only.
+
 ## What to keep in mind
 
 - The archive does not say who is a member of a project. Only owners were left out, so many posts counted here would have
