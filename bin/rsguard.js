@@ -4,7 +4,7 @@ import { parseArgs } from 'node:util';
 import { analyze, verdict } from '../engine/detector.js';
 import { RULES } from '../engine/rules.js';
 import { GitHub } from '../src/github.js';
-import { inspectAll, recentItems } from '../src/scan.js';
+import { inspectAll, recentItems, unreadFiles } from '../src/scan.js';
 
 const HELP = `Usage:
   rsguard check <file>            check one text file ("-" reads standard input)
@@ -52,7 +52,9 @@ else if (command === 'rules') {
 } else if (command === 'scan' && /^[\w.-]+\/[\w.-]+$/.test(target ?? '') && Number(v.hours) > 0) {
   const gh = new GitHub(process.env.GITHUB_TOKEN);
   const { items, missed } = await recentItems(gh, target, Number(v.hours));
-  const flagged = (await inspectAll(items, { gh, repo: target, allow: v.allow })).filter((r) => r.verdict !== 'clean').sort((a, b) => b.score - a.score);
+  const results = await inspectAll(items, { gh, repo: target, allow: v.allow });
+  missed.push(...unreadFiles(results));
+  const flagged = results.filter((r) => r.verdict !== 'clean').sort((a, b) => b.score - a.score);
   if (v.json) {
     console.log(JSON.stringify({ checked: items.length, missed, flagged: flagged.map((r) => ({ verdict: r.verdict, score: r.score, kind: r.item.kind, url: r.item.url, author: r.item.login, signals: r.signals })) }, null, 2));
   } else {
