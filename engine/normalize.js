@@ -50,7 +50,7 @@ export function clean(text) {
   return text.replace(/\r\n?/g, '\n').normalize('NFKC').replace(INVISIBLE, '').replace(/[\u{E0000}-\u{E01EF}]/gu, '');
 }
 
-const TAG = /<\/?(?:a|abbr|b|big|blockquote|br|center|code|del|details|div|em|font|h[1-6]|hr|i|ins|kbd|li|mark|ol|p|picture|pre|q|s|samp|small|span|strong|sub|summary|sup|table|tbody|td|tfoot|th|thead|tr|tt|u|ul|var|wbr)(?:\s[^<>]{0,500})?\/?>/gi;
+const TAG = /<\/?[a-z][a-z0-9]{0,15}(?:\s(?:[^<>"']|"[^"<]{0,300}"|'[^'<]{0,300}'){0,500})?\/?>/gi;
 const LINE_TAG = /^<\/?(?:blockquote|br|center|details|div|h|hr|li|ol|p|pre|summary|table|tr|ul)\b/i;
 
 /** What the page shows once its HTML tags are gone. Code blocks and `code` show tags as they are. */

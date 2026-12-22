@@ -51,6 +51,10 @@ export async function inspect(item, opts) {
   const isOpening = ['issue', 'pull-request', 'discussion'].includes(item.kind);
   const ctx = { repo, allow, isOpening, isRelease: item.kind === 'release', title: item.title, ref: item.ref };
   let result = analyze(item.body, ctx);
+  if (item.kind === 'release' && result.score > 0) {
+    const learned = await learnedAddresses(opts).catch(() => []);
+    result = analyze(item.body, { ...ctx, learned });
+  }
   // the author lookup costs a request, so skip it for harmless text
   let unsure = null; // a lookup that decides whether hiding is allowed did not work
   if ((result.score > 0 || result.bare) && item.kind !== 'release') {
@@ -220,7 +224,7 @@ export async function inspectAll(items, opts) {
 }
 
 // changes when the post is edited, so an approved post cannot be swapped later
-export const fingerprint = (item) => createHash('sha256').update(`${item.nodeId}\n${item.body}`).digest('hex').slice(0, 16);
+export const fingerprint = (item) => createHash('sha256').update(`${item.nodeId}\n${item.files ? JSON.stringify(item.files.map((f) => [f.filename, f.patch])) : item.body}`).digest('hex').slice(0, 16);
 
 const MARKER = /^<!-- rsguard((?: [0-9a-f]{16})*) -->/;
 

@@ -122,3 +122,7 @@
 {"id": "logs-zip", "expect": "clean", "text": "Logs attached: https://www.dropbox.com/scl/fi/a1b2c3/logs.zip?dl=1"}
 {"id": "template-branch", "expect": "clean", "ctx": {"ref": "release--${project_name}", "title": "chore: release ${version}"}, "text": "Our title template is `${project_name}: ${version}`"}
 {"id": "dollar-title", "expect": "clean", "ctx": {"title": "`$(MSBuildProjectName)` is not expanded; build fails"}, "text": "The build prints the variable name instead of the value."}
+{"id": "password-visible", "expect": "clean", "text": "Video: https://drive.google.com/file/d/abc/view\nThe password is visible while typing."}
+{"id": "password-plain", "expect": "clean", "text": "Screenshots: https://drive.google.com/file/d/abc/view\nThe password is saved in plain text."}
+{"id": "backtick-branch", "expect": "clean", "ctx": {"ref": "refactor-from-`ngOnChanges`-to-`afterRenderEffect`"}, "text": "Small refactoring"}
+{"id": "jquery-title", "expect": "clean", "ctx": {"title": "jQuery $(id) selector fails"}, "text": "It returns an empty list."}

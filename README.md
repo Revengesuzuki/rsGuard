@@ -13,7 +13,8 @@ in December 2026.
 rsGuard catches the reply, hides it in your repository and tells readers not to run it. It works from fixed rules, so it
 needs no AI service, no API key and no server.
 
-On 725,352 real posts from 120 randomly chosen days, it hid two. Both were attacks.
+On 725,352 real posts from 120 randomly chosen days, version 1.0.0 hid two. Both were attacks. Later versions were
+compared with it on fresh samples.
 [How that was measured](docs/accuracy.md)
 
 ## One fake fix, taken apart
@@ -32,7 +33,8 @@ A comment is hidden from 60 points, and only with all three kinds of evidence: s
 that it is not normal advice. From 40 points it is *suspicious* and gets a label for you to check. That is why an install
 command, a password in a log or a new account is not a problem by itself.
 
-These always stay visible: comments that quote or warn about an attack, and comments by the person who opened the thread.
+These always stay visible: comments that quote or warn about an attack or ask "is this safe?", and comments by the person
+who opened the thread. Below a dangerous comment that asks, rsGuard posts its warning.
 
 <sub>The screenshots show real rsGuard output on invented posts, on a test page.</sub>
 
@@ -65,7 +67,7 @@ These always stay visible: comments that quote or warn about an attack, and comm
 2. Read the job summaries for a few days.
 3. When you agree with them, switch to [`protect.yml`](examples/protect.yml) and
    [`protect-sweep.yml`](examples/protect-sweep.yml). Now rsGuard hides malicious comments, adds a label and posts one
-   warning per thread. Suspicious posts only get the label `needs-security-review`.
+   warning per thread. Suspicious posts get the label `needs-security-review`.
 
    <picture><source media="(prefers-color-scheme: light)" srcset="docs/images/summary-light.webp"><img src="docs/images/summary-dark.webp" width="620" alt="Job summary with three flagged posts, their scores, reasons and the action taken"></picture>
 
@@ -183,8 +185,8 @@ All 42 rules, with their points and where each trick has been seen, are in [docs
 
 ## When it gets one wrong
 
-Unhide the comment, remove the label and delete the warning. rsGuard remembers the comment by its own :eyes: reaction and
-leaves it alone unless someone edits it. To keep rsGuard out of a whole thread, add the label `rsguard-ignore`. It never deletes a post or blocks a user, and it skips owners, members and
+Unhide the comment, remove the label and delete the warning. rsGuard remembers the comment by its own :eyes: and
+:confused: reactions and leaves it alone unless someone edits it. To keep rsGuard out of a whole thread, add the label `rsguard-ignore`. It never deletes a post or blocks a user, and it skips owners, members and
 collaborators.
 
 Then please [report it](https://github.com/Revengesuzuki/rsguard/issues/new/choose), but never paste a working malicious command.
@@ -194,6 +196,10 @@ Then please [report it](https://github.com/Revengesuzuki/rsguard/issues/new/choo
 - **New tricks can get through.** The two big campaigns it was built on are caught almost completely. How it does against
   the next one is unknown.
 - **The email may already be out.** GitHub can notify people before the comment is hidden.
+- **It was not tested in a live repository yet.** The rules ran on real posts, but hiding, labelling and warning were only
+  tested against an imitation of GitHub. Start with report mode.
+- **Hidden team membership:** if members of your organization keep their membership private, the hourly check can take them
+  for strangers. Post a wrong result as an issue, and use `rsguard-ignore` for the thread.
 - **Only comments and reviews can be hidden.** Issue, pull request and discussion text gets the label and the warning.
   Release notes and commit comments are only reported.
 - **Some checks run hourly:** pull request text and files, reviews and commit comments. A pull request is also checked when

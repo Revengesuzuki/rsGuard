@@ -17,6 +17,8 @@
         const tag = n.tagName;
         if (tag === 'PRE') out += `\n\`\`\`\n${n.textContent}\n\`\`\`\n`;
         else if (tag === 'CODE') out += `\`${n.textContent}\``;
+        // GitHub turns a plain address into a link, also in the middle of a command
+        else if (tag === 'A' && /^https?:/.test(n.href) && [n.href, n.href.replace(/\/$/, '')].includes(n.textContent)) out += n.textContent;
         else if (tag === 'A' && /^https?:/.test(n.href)) out += `[${n.textContent.replace(/[\][]/g, '')}](${n.href}) `;
         else if (tag === 'BR') out += '\n';
         // the engine leaves quotes alone, so it has to know what is one
@@ -33,7 +35,7 @@
     return location.pathname.split('/').slice(1, 3).join('/');
   }
 
-  function banner(result, kind, body) {
+  function banner(result, kind, body, block) {
     const box = document.createElement('div');
     box.className = 'rsguard-banner';
     box.dataset.level = kind;
@@ -51,7 +53,7 @@
       list.append(li);
     }
     box.append(title, list);
-    if (kind === 'malicious') {
+    if (block) {
       const foot = document.createElement('div');
       foot.className = 'rsguard-foot';
       const note = document.createElement('span');
@@ -86,13 +88,15 @@
     old?.remove();
     const result = rsGuard.analyze(text, { repo: repoName() });
     const kind = rsGuard.verdict(result);
-    level.set(body, kind);
-    body.classList.toggle('rsguard-blocked', kind === 'malicious' && !allowed.has(body));
+    // "is this safe?" keeps a comment visible, but nobody has to copy the command
+    const block = kind === 'malicious' || (result.hold === 'question' && result.score >= 60);
+    level.set(body, block);
+    body.classList.toggle('rsguard-blocked', block && !allowed.has(body));
     // half of all READMEs contain an install command, so only show clear cases there
     const isFile = body.matches('article') || body.closest('article.markdown-body, #readme');
     if (kind === 'malicious' || (kind === 'suspicious' && !isFile)) {
       shown.add(body);
-      body.prepend(banner(result, kind, body));
+      body.prepend(banner(result, kind, body, block));
     } else shown.delete(body);
   }
 
@@ -100,7 +104,7 @@
     const el = node?.nodeType === Node.TEXT_NODE ? node.parentElement : node;
     let body = el?.closest?.(BODY);
     while (body?.parentElement?.closest(BODY)) body = body.parentElement.closest(BODY);
-    return body && level.get(body) === 'malicious' && !allowed.has(body) ? body : null;
+    return body && level.get(body) && !allowed.has(body) ? body : null;
   };
   function stop(e, body) {
     e.preventDefault();

@@ -1,5 +1,5 @@
 # Copy to .github/workflows/rsguard.yml
-# Checks new posts within seconds. Use it together with protect-sweep.yml.
+# Checks new posts right after they appear. Use it together with protect-sweep.yml.
 name: rsGuard
 on:
   issues:
@@ -29,7 +29,7 @@ jobs:
       pull-requests: write
       discussions: write
     steps:
-      # Safer: replace v1.2.0 with the full commit SHA of the release.
-      - uses: Revengesuzuki/rsguard@v1.2.0
+      # Safer: replace v1.2.1 with the full commit SHA of the release.
+      - uses: Revengesuzuki/rsguard@v1.2.1
         with:
           mode: protect
