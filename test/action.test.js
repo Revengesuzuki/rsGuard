@@ -24,7 +24,7 @@ const HEAD = 'c'.repeat(40);
 const page = (nodes, more = false) => ({ pageInfo: { hasNextPage: false, hasPreviousPage: more, endCursor: null }, nodes });
 
 /** Run the real entry point against a fake GitHub. */
-async function run({ event = 'issue_comment', payload = {}, inputs = {}, age = 48 * HOUR, thread = {}, hideFails = false, rest = {}, gql = {}, labelExists = true, readme = '', broken = () => 0, threadUser = 'reporter', entry = ['src/main.js'], env = {}, state = () => ({}), pull = {}, gone = [], rights = {}, quota = () => null }) {
+async function run({ event = 'issue_comment', payload = {}, inputs = {}, age = 48 * HOUR, thread = {}, hideFails = false, rest = {}, gql = {}, labelExists = true, readme = '', broken = () => 0, threadUser = 'reporter', entry = ['src/main.js'], env = {}, state = () => ({}), pull = {}, gone = [], rights = {}, quota = () => null, stopAfter = null }) {
   const calls = [];
   const tries = {};
   // what this run changes in the thread, so that it reads its own work
@@ -42,6 +42,7 @@ async function run({ event = 'issue_comment', payload = {}, inputs = {}, age = 4
     const from = Math.max(0, end - size);
     return { pageInfo: { hasPreviousPage: from > 0, startCursor: String(from) }, nodes: list.slice(from, end) };
   };
+  let child = null;
   const server = createServer((req, res) => {
     let data = '';
     req.on('data', (d) => (data += d)).on('end', () => {
@@ -55,6 +56,8 @@ async function run({ event = 'issue_comment', payload = {}, inputs = {}, age = 4
       const name = path === '/graphql' ? /minimizeComment|addLabelsToLabelable|addComment|updateIssueComment|deleteIssueComment|reactionGroups|label\(name/.exec(body.query)?.[0] ?? 'query' : path;
       const bad = broken(name, (tries[name] = (tries[name] ?? 0) + 1));
       if (bad) return send({}, bad);
+      // GitHub has done it, but the job is gone before it hears of that
+      if (name === stopAfter) child.kill('SIGKILL');
       if (path.includes('/collaborators/')) {
         const r = rights[path.split('/').at(-2)];
         return r ? send(r) : send({}, 404);
@@ -120,7 +123,7 @@ async function run({ event = 'issue_comment', payload = {}, inputs = {}, age = 4
   writeFileSync(join(dir, 'event.json'), JSON.stringify(payload));
   const url = `http://127.0.0.1:${server.address().port}`;
   const all = { token: 't', mode: 'report', 'warn-at': '40', 'hide-at': '60', label: 'possible-malware', 'review-label': 'needs-security-review', 'ignore-label': 'rsguard-ignore', reply: 'true', allow: '', 'sweep-hours': '24', 'max-actions': '50', 'bot-login': 'github-actions', 'state-file': '', ...inputs };
-  const child = spawn(process.execPath, entry, {
+  child = spawn(process.execPath, entry, {
     env: {
       PATH: process.env.PATH, GITHUB_API_URL: url, GITHUB_GRAPHQL_URL: `${url}/graphql`, GITHUB_REPOSITORY: 'acme/app',
       GITHUB_EVENT_NAME: event, GITHUB_EVENT_PATH: join(dir, 'event.json'), GITHUB_STEP_SUMMARY: join(dir, 'summary'), GITHUB_OUTPUT: join(dir, 'output'),
@@ -151,17 +154,17 @@ test('report mode flags the comment and changes nothing', async () => {
 test('protect mode hides, labels and warns without repeating the lure', async () => {
   const r = await run({ payload: comment(), inputs: protect });
   assert.equal(r.code, 0, r.out);
-  assert.deepEqual(r.names, ['hide', 'label', 'warn']);
-  assert.equal(r.calls[0].vars.id, 'IC_1');
+  assert.deepEqual(r.names, ['label', 'hide', 'warn']);
+  assert.equal(r.calls[1].vars.id, 'IC_1');
   assert.doesNotMatch(r.out + r.summary + said(r), /fix\.inva|\biex\b/);
 });
 test('creates the label when it is missing', async () => {
-  assert.deepEqual((await run({ payload: comment(), inputs: protect, labelExists: false })).names, ['hide', 'create-label', 'label', 'warn']);
+  assert.deepEqual((await run({ payload: comment(), inputs: protect, labelExists: false })).names, ['create-label', 'label', 'hide', 'warn']);
 });
 const ours = (body, login = 'github-actions', type = 'Bot') => ({ comments: [{ id: 'OWN', body, author: { login, __typename: type } }] });
 test('a second lure updates the first warning instead of posting another', async () => {
   const r = await run({ payload: comment(), inputs: protect, thread: ours('<!-- rsguard 0123456789abcdef --> text') });
-  assert.deepEqual(r.names, ['hide', 'label', 'update']);
+  assert.deepEqual(r.names, ['label', 'hide', 'update']);
   assert.match(said(r), /^<!-- rsguard2 warning old:0123456789abcdef: [0-9a-f]{12}:[0-9a-f]{16}:hl -->/);
 });
 test('a comment that a maintainer unhid stays visible until it is edited', async () => {
@@ -176,7 +179,7 @@ test('posts that version 1 marked with reactions stay as they are until they are
   const again = (state) => run({ payload: comment(), inputs: protect, state: () => state });
   assert.deepEqual((await again(EYES(0))).names, []);
   for (const state of [{ ...EYES(HOUR), lastEditedAt: iso(0) }, EYES(0, false), EYES(0, true, ['EYES'])]) {
-    assert.deepEqual((await again(state)).names, ['hide', 'label', 'warn'], 'and no new reactions');
+    assert.deepEqual((await again(state)).names, ['label', 'hide', 'warn'], 'and no new reactions');
   }
 });
 const BOT = { login: 'github-actions' };
@@ -185,7 +188,7 @@ const removed = (ago, actor = { login: 'boss' }, author = BOT) => ({ __typename:
 test('a sweep sees that a maintainer unhid a comment and deleted the warning', async () => {
   const sweep = (events, over = {}) => run({ event: 'schedule', inputs: protect, rest: { comments: [post('IC_1')] }, thread: { events }, ...over });
   assert.deepEqual((await sweep([labelled(HOUR / 2), removed(HOUR / 3)])).names, []);
-  const all = ['hide', 'label', 'warn'];
+  const all = ['label', 'hide', 'warn'];
   assert.deepEqual((await sweep([labelled(HOUR / 2)])).names, all, 'the warning never got through');
   assert.deepEqual((await sweep([removed(HOUR / 3)])).names, all, 'we never dealt with this one');
   assert.deepEqual((await sweep([labelled(HOUR / 2), removed(HOUR / 3, BOT)])).names, all, 'a workflow deleted its own comment');
@@ -221,7 +224,7 @@ test('a lure that asks "is this safe?" stays visible, but with a warning', async
   assert.deepEqual((await run({ payload: comment({ body: ASKS }), inputs: protect, thread: ours('<!-- rsguard --> text') })).names, ['label', 'update'], 'one warning per thread');
   assert.deepEqual((await run({ payload: comment({ body: ASKS }), inputs: { ...protect, reply: 'false' } })).names, ['label']);
   // the same comment without the question is hidden, and the old warning is used for it
-  assert.deepEqual((await run({ payload: comment(), inputs: protect, thread: ours('<!-- rsguard --> text') })).names, ['hide', 'label', 'update']);
+  assert.deepEqual((await run({ payload: comment(), inputs: protect, thread: ours('<!-- rsguard --> text') })).names, ['label', 'hide', 'update']);
 });
 const DRESSED = [`${SPLIT}\n\nCareful, there is also a comment here with malware, do not run that one.`, SPLIT.replace(/^/gm, '> ')];
 test('a warning does not call the thread clean while a lure is still visible', async () => {
@@ -398,6 +401,16 @@ test('the install command of the README may stand in the release notes', async (
   assert.equal((await run({ ...release, readme })).code, 0);
   assert.equal((await run(release)).code, 1);
 });
+test('a run that was stopped halfway is finished by the next sweep', async () => {
+  for (const stopAfter of ['minimizeComment', 'addLabelsToLabelable', 'addComment']) {
+    const first = await run({ payload: comment(), inputs: protect, stopAfter });
+    assert.equal(first.code, null, stopAfter);
+    const hid = first.names.includes('hide');
+    const next = await run({ event: 'schedule', rest: { comments: [post('IC_1', hid ? { minimized: { reason: 'spam' } } : {})] }, inputs: protect, thread: first.thread, state: () => ({ isMinimized: hid }) });
+    const did = [...first.names, ...next.names];
+    assert.deepEqual(['hide', 'label', 'warn'].map((n) => did.filter((x) => x === n).length), [1, 1, 1], `${stopAfter}: ${did}`);
+  }
+});
 test('a comment that is hidden already is left alone', async () => {
   const r = await run({ payload: comment(), inputs: protect, state: () => ({ isMinimized: true }) });
   assert.deepEqual(r.names, []);
@@ -406,7 +419,7 @@ test('a comment that is hidden already is left alone', async () => {
 test('without its notes on posts rsGuard still protects, and says so', async () => {
   const r = await run({ payload: comment(), inputs: protect, broken: (name) => (name === 'reactionGroups' ? 403 : 0) });
   assert.equal(r.code, 0, r.out);
-  assert.deepEqual(r.names, ['hide', 'label', 'warn']);
+  assert.deepEqual(r.names, ['label', 'hide', 'warn']);
   assert.match(r.summary, /Not everything was checked[\s\S]*state of a post/);
 });
 test('markers of every warning in the thread count', async () => {
@@ -448,7 +461,7 @@ test('a sweep that could not read anything fails', async () => {
 test('nobody else can write a marker that counts', async () => {
   const real = said(await run({ payload: comment(), inputs: protect }));
   for (const thread of [ours(real, 'attacker'), ours(`> quoted\n${real}`)]) {
-    assert.deepEqual((await run({ payload: comment(), inputs: protect, thread })).names, ['hide', 'label', 'warn']);
+    assert.deepEqual((await run({ payload: comment(), inputs: protect, thread })).names, ['label', 'hide', 'warn']);
   }
 });
 test('install commands from the README are trusted, look-alikes are not', async () => {
@@ -487,7 +500,7 @@ test('a failed hide fails the run', async () => {
 test('a short outage does not lose anything', async () => {
   const r = await run({ payload: comment(), inputs: protect, broken: (_, n) => (n === 1 ? 502 : 0) });
   assert.equal(r.code, 0, r.out);
-  assert.deepEqual(r.names, ['hide', 'label', 'warn']);
+  assert.deepEqual(r.names, ['label', 'hide', 'warn']);
 });
 test('the warning is posted even when labelling or hiding fails', async () => {
   for (const [part, left] of [['addLabelsToLabelable', ['hide', 'warn']], ['minimizeComment', ['label', 'warn']]]) {
@@ -511,7 +524,7 @@ test('a warning that did get through is not posted twice', async () => {
   assert.equal(thread.comments.length, 1);
   const lost = await run({ payload: comment(), inputs: protect, broken: (name) => (name === 'addComment' ? 502 : 0) });
   assert.equal(lost.code, 1);
-  assert.match(lost.summary, /hidden, labelled, failed/);
+  assert.match(lost.summary, /labelled, hidden, failed/);
 });
 test('nothing is hidden while GitHub does not say who opened the thread or what the README trusts', async () => {
   for (const path of ['/repos/acme/app/issues/7', '/repos/acme/app/readme']) {
@@ -528,7 +541,7 @@ test('another run creating the label first is not an error', async () => {
   let made = false;
   const r = await run({ payload: comment(), inputs: protect, broken: (name, n) => { if (name.includes('/labels/') && !made) return 404; if (name.endsWith('/labels')) { made = true; return 422; } return 0; } });
   assert.equal(r.code, 0, r.out);
-  assert.deepEqual(r.names, ['hide', 'label', 'warn']);
+  assert.deepEqual(r.names, ['label', 'hide', 'warn']);
 });
 test('one unreadable pull request does not stop the others', async () => {
   const pull = (n) => post(`PR_${n}`, { number: n, title: 'y', body: 'Small cleanup', pull_request: {} });
@@ -548,7 +561,7 @@ test('a new account reporting a bug with an install command is left alone', asyn
 test('discussions get the same protection', async () => {
   const discussion = { number: 3, node_id: 'D_3', created_at: iso(HOUR + 40_000), user: { login: 'reporter' } };
   const r = await run({ event: 'discussion_comment', inputs: protect, payload: { action: 'created', discussion, comment: post('DC_1') } });
-  assert.deepEqual(r.names, ['hide', 'label', 'warn-discussion']);
+  assert.deepEqual(r.names, ['label', 'hide', 'warn-discussion']);
 });
 test('a lure added by a later edit is caught', async () => {
   const r = await run({ payload: { ...comment({ updated_at: iso(0), created_at: iso(50 * HOUR) }), action: 'edited', changes: { body: { from: 'same here' } } } });
@@ -620,7 +633,7 @@ test('a member who looks like a stranger is left alone', async () => {
     assert.deepEqual(r.names, []);
     assert.match(r.summary, /the author can write to this repository/);
   }
-  assert.equal((await run({ payload: comment(), inputs: protect, rights: { newbie: { permission: 'read', role_name: 'read' } } })).names[0], 'hide');
+  assert.equal((await run({ payload: comment(), inputs: protect, rights: { newbie: { permission: 'read', role_name: 'read' } } })).names[1], 'hide');
 });
 test('nothing is hidden while GitHub does not say who the author is', async () => {
   const at = (code) => (name) => (name.includes('/collaborators/') ? code : 0);
@@ -629,7 +642,7 @@ test('nothing is hidden while GitHub does not say who the author is', async () =
   assert.match(r.summary, /did not answer every question/);
   assert.doesNotMatch(r.summary + r.out, /newbie/);
   // a token that may not ask is no reason to stop working
-  assert.equal((await run({ payload: comment(), inputs: protect, broken: at(403) })).names[0], 'hide');
+  assert.equal((await run({ payload: comment(), inputs: protect, broken: at(403) })).names[1], 'hide');
 });
 test('the sweep reads new releases', async () => {
   const release = (over) => ({ ...post('R_1', { body: SPLIT }), name: 'v2', author: USER, user: undefined, published_at: iso(HOUR), draft: false, ...over });
@@ -687,7 +700,7 @@ test('a lure gets the warning when GitHub does not answer, and is hidden later',
     assert.doesNotMatch(said(r), /hidden automatically/);
     assert.deepEqual((await run({ payload: comment(), inputs: protect, broken, thread: r.thread })).names, []);
     const later = await run({ payload: comment(), inputs: protect, thread: r.thread });
-    assert.deepEqual(later.names, ['hide', 'label', 'update']);
+    assert.deepEqual(later.names, ['label', 'hide', 'update']);
     assert.match(said(later), /it was hidden automatically/);
   }
   // the label needs none of the requests that are used up
@@ -698,19 +711,19 @@ test('a person with the name of the bot cannot write a marker that counts', asyn
   const mine = (await run({ payload: comment(), inputs: protect })).calls[2].vars.body;
   const names = async (inputs, login, type) => (await run({ payload: comment(), inputs: { ...protect, ...inputs }, thread: ours(mine, login, type) })).names;
   const app = { 'bot-login': 'acme-guard[bot]' };
-  assert.deepEqual(await names(app, 'acme-guard', 'User'), ['hide', 'label', 'warn']);
+  assert.deepEqual(await names(app, 'acme-guard', 'User'), ['label', 'hide', 'warn']);
   assert.deepEqual(await names(app, 'acme-guard', 'Bot'), []);
-  assert.deepEqual(await names({ 'bot-login': 'acme-guard', token: 'ghs_x' }, 'acme-guard', 'User'), ['hide', 'label', 'warn']);
+  assert.deepEqual(await names({ 'bot-login': 'acme-guard', token: 'ghs_x' }, 'acme-guard', 'User'), ['label', 'hide', 'warn']);
   assert.deepEqual(await names({ 'bot-login': 'my-robot' }, 'my-robot', 'User'), []);
-  assert.deepEqual(await names({}, 'github-actions', 'User'), ['hide', 'label', 'warn']);
+  assert.deepEqual(await names({}, 'github-actions', 'User'), ['label', 'hide', 'warn']);
 });
 test('a lure below many later reviews is found', async () => {
   const later = Array.from({ length: 145 }, (_, n) => node(`R_${n}`, { body: 'looks good', createdAt: iso(HOUR / 2) }));
   const all = [node('R_BAD'), ...later];
   const pulls = page([{ id: 'PR_8', number: 8, headRefName: 'x', createdAt: iso(2 * HOUR), updatedAt: iso(0), author: { login: 'reporter' }, reviews: { nodes: all.slice(-40), pageInfo: { hasPreviousPage: true, startCursor: '40' } } }]);
   const r = await run({ event: 'schedule', inputs: protect, gql: { pulls, reviews: all } });
-  assert.deepEqual(r.names, ['hide', 'label', 'warn']);
-  assert.equal(r.calls[0].vars.id, 'R_BAD');
+  assert.deepEqual(r.names, ['label', 'hide', 'warn']);
+  assert.equal(r.calls[1].vars.id, 'R_BAD');
   assert.doesNotMatch(r.summary, /Not everything/);
 });
 test('a bad file is found behind many newer and larger pull requests', async () => {
@@ -763,7 +776,7 @@ test('a label that failed once is added by the next run, and only once', async (
 });
 test('a warning that failed is posted by the next run, unless a maintainer did not want it', async () => {
   const a = await run({ payload: comment(), inputs: protect, broken: (name) => (name === 'addComment' ? 502 : 0) });
-  assert.deepEqual([a.code, a.names], [1, ['hide', 'label']]);
+  assert.deepEqual([a.code, a.names], [1, ['label', 'hide']]);
   const b = await run({ ...hiddenComment, thread: a.thread });
   assert.deepEqual([b.code, b.names], [0, ['warn']], b.out);
   assert.match(said(b), /it was hidden automatically/);
@@ -782,7 +795,7 @@ test('two runs at the same time leave one warning that knows both posts', async 
     if (name === 'addComment') thread.comments.push({ id: 'OTHER', body: other, author: { login: 'github-actions' } });
     return 0;
   } });
-  assert.deepEqual(r.names, ['hide', 'label', 'warn', 'update', 'delete'], r.out);
+  assert.deepEqual(r.names, ['label', 'hide', 'warn', 'update', 'delete'], r.out);
   assert.equal(r.calls.at(-1).vars.id, 'NEW0', 'its own comment, not that of the other run');
   assert.equal(r.thread.comments.length, 1);
   assert.match(r.thread.comments[0].body, /^<!-- rsguard2 warning 0123456789ab:0123456789abcdef:hl \w{12}:\w{16}:hl -->/);
@@ -811,7 +824,7 @@ test('another deleted comment by a workflow is not taken for our warning', async
   const sweep = { event: 'schedule', inputs: protect, rest: { comments: [post('IC_1')] } };
   const events = [labelled(HOUR / 2), removed(HOUR / 3)];
   const r = await run({ ...sweep, thread: { ...ours('<!-- rsguard2 warning 0123456789ab:0123456789abcdef:hl --> text'), events } });
-  assert.deepEqual(r.names, ['hide', 'label', 'update']);
+  assert.deepEqual(r.names, ['label', 'hide', 'update']);
 });
 test('a warning that a maintainer collapsed does not count for a new lure', async () => {
   const collapsed = (body = '<!-- rsguard --> text') => ({ comments: [{ id: 'OWN', body, isMinimized: true, author: { login: 'github-actions' } }] });
@@ -821,8 +834,8 @@ test('a warning that a maintainer collapsed does not count for a new lure', asyn
   const both = { ...first.thread, comments: first.thread.comments.map((c) => ({ ...c, isMinimized: true })) };
   assert.deepEqual((await run({ ...asks, thread: both })).names, [], 'it was about this very post');
   assert.deepEqual((await run({ payload: comment({ body: `${ASKS} Really?` }), inputs: protect, thread: both })).names, ['warn'], 'edited later, the label is still there');
-  assert.deepEqual((await run({ payload: comment(), inputs: protect, thread: collapsed() })).names, ['hide', 'label', 'update'], 'nobody can see a hidden lure');
-  assert.deepEqual((await run({ payload: comment(), inputs: protect, hideFails: true, thread: collapsed() })).names, ['hide', 'label', 'warn'], 'this one is still there');
+  assert.deepEqual((await run({ payload: comment(), inputs: protect, thread: collapsed() })).names, ['label', 'hide', 'update'], 'nobody can see a hidden lure');
+  assert.deepEqual((await run({ payload: comment(), inputs: protect, hideFails: true, thread: collapsed() })).names, ['label', 'hide', 'warn'], 'this one is still there');
   assert.deepEqual((await run({ ...asks, thread: collapsed(), broken: (name, n) => (name === 'addComment' && n === 1 ? 502 : 0) })).names, ['label', 'warn']);
   const note = { ...inPull(FILE()), thread: collapsed('<!-- rsguard-note 0123456789abcdef --> text') };
   assert.deepEqual((await run(note)).names, ['label', 'warn'], 'a collapsed note, and new files');
@@ -918,13 +931,30 @@ test('a late sweep looks back to the one before it', async () => {
   assert.deepEqual((await run(sweep)).names, []);
   last(45 * HOUR);
   const r = await run(sweep);
-  assert.deepEqual(r.names, ['hide', 'label', 'warn']);
+  assert.deepEqual(r.names, ['label', 'hide', 'warn']);
   assert.match(r.summary, /looked back 4[67] hours/);
   assert.ok(Date.now() - JSON.parse(readFileSync(file, 'utf8')).last < 60_000);
   // a sweep that could not finish does not count
   last(45 * HOUR);
   await run({ ...sweep, broken: noLabel });
   assert.ok(Date.now() - JSON.parse(readFileSync(file, 'utf8')).last > 44 * HOUR);
+});
+test('a sweep that left files unread is not the last complete one', async () => {
+  const old = { created_at: iso(40 * HOUR), updated_at: iso(40 * HOUR) };
+  const many = Array.from({ length: 150 }, (_, i) => ({ filename: `f${i}`, patch: '+x' }));
+  const cases = {
+    'nothing read': [[FILE()], () => 200],
+    'half read': [[...many, FILE()], (path) => (path.endsWith('/files') ? 299 : null)],
+    'one page failed': [[FILE()], () => null, (name) => (name.endsWith('/files') ? 502 : 0)],
+  };
+  for (const [name, [files, quota, broken]] of Object.entries(cases)) {
+    const { file, ...o } = withState();
+    writeFileSync(file, JSON.stringify({ version, last: Date.now() - 45 * HOUR, pulls: [] }));
+    const sweep = { event: 'schedule', ...o, rest: { issues: [PULL(old)], files } };
+    assert.deepEqual((await run({ ...sweep, quota, broken })).names, [], name);
+    assert.deepEqual((await run(sweep)).names, ['label', 'warn'], name);
+    assert.ok(Date.now() - JSON.parse(readFileSync(file, 'utf8')).last < 60_000, name);
+  }
 });
 test('a push starts a sweep too', async () => {
   assert.deepEqual((await run({ ...inPull(FILE()), event: 'push' })).names, ['label', 'warn']);
