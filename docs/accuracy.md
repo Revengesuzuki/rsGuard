@@ -189,6 +189,23 @@ lure in the same thread left one warning that knew all three, twice in a row. So
 sweep that had last finished 95 minutes earlier found a lure that was too old for its usual hour. Pull
 requests from forks were tested against a simulated GitHub only.
 
+## Check of version 2.0.0-beta.2
+
+On 22 December 2026 the rules of beta 2 ran next to those of beta 1 on 301,815 posts and on the files of 1,492 pull requests from
+forks. All of this data had been used before, also while writing these rules, so it cannot show how the rules do on new posts.
+
+| | Beta 1 | Beta 2 |
+|---|---:|---:|
+| Comments hidden | 83 | 83 |
+| Honest comments among them | 0 | 0 |
+| Issues with a wrong malware label | 1 | 0 |
+| Issues with shell code for workflows in the title, of 3 | 0 | 3 |
+| Pull requests with a label | 2 | 3 |
+
+No honest post got a new label. The new label on a pull request is right: it adds an install script that reads the token of the
+workflow. Three real issues of the wallet campaign, from another hour, get a label too. A check on hours that nobody has looked
+at comes before version 2.0.0.
+
 ## What to keep in mind
 
 - The archive does not say who is a member of a project. Only owners were left out, so many posts counted here would have
