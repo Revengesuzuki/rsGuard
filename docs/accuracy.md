@@ -155,6 +155,15 @@ Of the 64 that touch a workflow, that is 4.7%. The sample leaves out pull reques
 Hiding, unhiding, editing, labelling and warning were tried on the real GitHub with version 1.3.0, in a test repository
 with one account. The comment was hidden within 25 seconds. Pull requests from forks were not tried there.
 
+## Check of version 1.3.3
+
+On 22 December 2026 version 1.3.3 ran next to 1.3.2 on data that had been used before, so this only shows that nothing
+got worse. All 181,327 posts (152 hours) got the same result. So did all 1,493 pull requests from forks: 11 get a label for
+`agent-config` and 1 for `weaker-workflow`.
+
+Those files were read with git, which leaves nothing out. How often GitHub leaves out a file was not measured. None of the
+pull requests changes more than 500 lines of a workflow or an editor task file.
+
 ## What to keep in mind
 
 - The archive does not say who is a member of a project. Only owners were left out, so many posts counted here would have

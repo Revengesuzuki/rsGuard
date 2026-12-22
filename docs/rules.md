@@ -97,6 +97,7 @@ because honest pull requests do these things as well.
 | `hidden-code` | 60 | - | Seen on GitHub | Adds code far outside the visible part of a line, or inside a font or image file |
 | `scrambled-code` | 40 | - | Seen on GitHub | Adds code that was scrambled so nobody can read it |
 | `weaker-workflow` | 40 | - | Seen on GitHub | Outsider takes a protection out of a workflow |
+| `check-by-hand` | 40 | - | Precaution | Changes a workflow or an editor task file in a way that rsGuard cannot judge |
 | `agent-config` | 40 | - | Shown by researchers | Outsider changes a file that AI assistants take orders from |
 
 ## Workflows

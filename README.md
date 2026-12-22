@@ -210,7 +210,9 @@ Then please [report it](https://github.com/Revengesuzuki/rsguard/issues/new/choo
 - **Some checks run hourly:** pull request text and files, reviews and commit comments. Bad code that is
   pushed and removed again in between is missed. A pull request is also checked when
   somebody comments on it. In a public repository GitHub turns scheduled workflows off after 60 days without activity.
-  These checks then stop until you turn the sweep on again in the **Actions** tab.
+  These checks then stop until you turn the sweep on again in the **Actions** tab. GitHub can also start a scheduled run
+  hours late.
+- **It cannot read every file.** GitHub leaves out the changes of large files. The report says how many were not read.
 - **Languages:** it knows the usual wording in English and 16 other languages, but it was only tested on real attacks in
   English.
 - **It does not read** images, wikis or the pages behind links.
