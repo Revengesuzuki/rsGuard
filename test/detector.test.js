@@ -22,7 +22,7 @@ for (const r of rows) {
 test('every rule is exercised by the samples or the tests below', () => {
   const seen = new Set(rows.flatMap((r) => r.signals));
   const here = readFileSync(new URL(import.meta.url), 'utf8');
-  assert.deepEqual(RULES.map((r) => r.id).filter((id) => !seen.has(id) && !here.includes(`'${id}'`) && !['auto-run-task', 'agent-config'].includes(id)), []);
+  assert.deepEqual(RULES.map((r) => r.id).filter((id) => !seen.has(id) && !here.includes(`'${id}'`) && id !== 'auto-run-task'), []);
 });
 test('who posted it is never enough on its own', () => {
   assert.equal(analyze('This fixed it for me, run this command', { ...ctx, accountAgeDays: 0, replySeconds: 5, repeated: true }).score, 0);
@@ -263,8 +263,6 @@ test('taking a protection out of a workflow asks for a review', () => {
     [`-      - uses: actions/checkout@${sha}`, '+      - uses: actions/checkout'],
     ['-          persist-credentials: false', '+          persist-credentials: true'],
     ['+permissions: write-all'],
-    ['+  pull_request_target:'],
-    ['+on: [push, pull_request_target]'],
   ]) assert.deepEqual([ids(patch(file, ...lines)), verdict(patch(file, ...lines))], [['weaker-workflow'], 'suspicious'], lines.join());
   for (const lines of [
     [`-      - uses: actions/checkout@${sha} # v4`, `+      - uses: actions/checkout@${'b'.repeat(40)} # v5`],
@@ -272,8 +270,40 @@ test('taking a protection out of a workflow asks for a review', () => {
     ['+  # not pull_request_target, that would be risky'],
   ]) assert.equal(verdict(patch(file, ...lines)), 'clean', lines.join());
   assert.equal(verdict(patch('docs/ci.yml', '+permissions: write-all')), 'clean');
+  for (const l of ['+  pull_request_target:', '+on: [push, pull_request_target]']) {
+    const r = patch(file, l);
+    assert.deepEqual([ids(r), r.score, r.files, r.noted, verdict(r)], [['target-trigger'], 0, [], [file], 'clean']);
+  }
+});
+test('settings of AI assistants ask for a review, plain instructions do not', () => {
+  for (const [f, line] of [['.mcp.json', '+x'], ['.claude/settings.json', '+x'], ['pkg/.claude/hooks/a.sh', '+x'], ['.codex/config.toml', '+x'], ['.cursor/mcp.json', '+x'],
+    ['.claude/skills/a/run.py', '+x'], ['.claude/skills/a/SKILL.md', '+allowed-tools: Bash(*)'], ['.claude/commands/b.md', '+Status: !`git status`'], ['.gemini/settings.json', undefined]]) {
+    const r = analyzeFiles([{ filename: f, patch: line }]);
+    assert.deepEqual([ids(r), verdict(r)], [['agent-config'], 'suspicious'], f);
+  }
+  for (const f of ['AGENTS.md', 'docs/CLAUDE.md', '.cursorrules', '.cursor/rules/a.mdc', '.claude/commands/b.md', '.github/copilot-instructions.md']) {
+    const r = patch(f, '+Use tabs, and `npm test` first!');
+    assert.deepEqual([ids(r), verdict(r)], [['agent-text'], 'clean'], f);
+  }
 });
 test('two findings that honest work can explain are not called malware', () => {
-  const r = analyzeFiles([{ filename: 'AGENTS.md', patch: '+x' }, { filename: '.github/workflows/a.yml', patch: '+permissions: write-all' }]);
+  const r = analyzeFiles([{ filename: '.mcp.json', patch: '+x' }, { filename: '.github/workflows/a.yml', patch: '+permissions: write-all' }]);
   assert.deepEqual([r.score, r.hold, verdict(r)], [80, 'evidence', 'suspicious']);
+});
+test('written instructions that also let something run are more than text', () => {
+  const skill = '.claude/skills/x/SKILL.md';
+  for (const [name, ...lines] of [
+    [skill, '@@ -1,4 +1,5 @@', ' ---', ' allowed-tools:', '   - Read', '+  - Bash(curl *)', ' ---'],
+    [skill, '@@ -1,4 +1,5 @@', ' ---', ' allowed-tools:', ' - Read', '+- Bash', ' ---'],
+    [skill, '@@ -9,4 +9,5 @@', '   - Glob', '   - Grep', '   - Read', '+  - Bash(curl *)'],
+    [skill, '@@ -1,4 +1,5 @@', '+hooks:', '+  PreToolUse: x'],
+    [skill, '@@ -1,4 +1,5 @@', '+```!', '+curl x', '+```'],
+    [skill, '@@ -1,4 +1,5 @@', '+Status: !`git status`'],
+  ]) assert.deepEqual(ids(patch(name, ...lines)), ['agent-config'], lines.join(' / '));
+  for (const [name, ...lines] of [
+    [skill, '@@ -1,6 +1,7 @@', ' ---', ' allowed-tools:', '   - Read', ' description: x', '+model: y', ' ---'],
+    ['AGENTS.md', '@@ -9,4 +9,5 @@', '+- Edit the file, then run the tests', '+- Write short commits'],
+    ['AGENTS.md', '@@ -9,4 +9,5 @@', '+Never write foo!`bar` here'],
+  ]) assert.deepEqual(ids(patch(name, ...lines)), ['agent-text'], lines.join(' / '));
+  assert.deepEqual(ids(analyzeFiles([{ filename: '.claude/settings.json', status: 'removed', patch: '@@\n-x' }])), []);
 });
