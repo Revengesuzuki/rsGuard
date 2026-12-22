@@ -169,6 +169,15 @@ export async function recentItems(gh, repo, hours) {
     });
   }
 
+  // a release that a workflow publishes starts no other workflow
+  await part('releases', async () => {
+    const r = await gh.list(`/repos/${repo}/releases`, 1);
+    for (const x of r.items) {
+      const at = x.published_at ?? x.created_at;
+      if (!x.draft && Math.max(Date.parse(at), Date.parse(x.updated_at) || 0) >= start) items.push({ ...restItem({ ...x, user: x.author, created_at: at, updated_at: at }, 'release'), body: titled(x) });
+    }
+  });
+
   if (!gh.token) {
     missed.push('discussions, review summaries and commit comments (these need a token)');
     return { items, missed, blind };

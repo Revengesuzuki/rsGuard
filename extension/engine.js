@@ -318,7 +318,11 @@ const RULES = [
   r('invisible-text', 45, 'content', 'agent', 'precaution', 'Message encoded in invisible characters'),
   r('workflow-code', 40, 'content', 'workflow', 'github', 'Shell code in a title, text or branch name, aimed at this project\'s own workflows'),
   r('auto-run-task', 75, 'content', 'files', 'github', 'Adds an editor task that runs by itself when the folder is opened'),
+  r('hidden-code', 60, 'content', 'files', 'github', 'Adds code far outside the visible part of a line, or inside a font or image file'),
+  r('scrambled-code', 40, 'content', 'files', 'github', 'Adds code that was scrambled so nobody can read it'),
+  r('weaker-workflow', 40, 'content', 'files', 'github', 'Outsider takes a protection out of a workflow'),
   r('agent-config', 40, 'content', 'files', 'research', 'Outsider changes a file that AI assistants take orders from'),
+  r('support-chat', 40, 'content', 'account', 'github', 'Sends you to a "support" chat on a free web host'),
   r('mass-mention', 10, 'content', 'lure', 'github', 'Many people mentioned next to an outside link'),
   r('fix-claim', 15, 'context', 'lure', 'github', 'Claims that the fix worked'),
   r('run-request', 15, 'context', 'lure', 'github', 'Asks you to run the command'),
@@ -935,7 +939,11 @@ const NO_PASSWORD = /(?:\bis|\bmust|[:：=-]|\best|\bist|\bes|\bjest|\bé|\blà|
 // a password for a test account is no password for an archive
 const LOGIN = /\b(?:log-?ins?|sign-?in|user(?:name)?|e-?mail|admin|(?:test|demo)\s{1,3}(?:account|user)|usuari[oa]|usuário|utilisateur|benutzer\p{L}{0,8}|utente|kullanıcı\p{L}{0,5}|giriş|użytkownik\p{L}{0,3}|akun)(?![\p{L}\d])|логин|логін|пользовател|користувач|用户|用戶|账[号户]|帳[號戶]|登[录錄入]|ユーザー|ログイン|アカウント|계정|사용자|로그인|아이디|المستخدم|यूज़र|यूजर|tài khoản/iu;
 const ARCHIVE = /\.(?:zip|rar|7z|exe|msi|iso|dmg|jar|apk)\b/i;
-const FIX_ARCHIVE = /(?:^|[^a-z])(?:hot)?(?:fix|patch|update|repair|solution|solved)(?:e[ds]|er)?(?:[^a-z][^/]{0,80})?\.(?:zip|rar|7z)$/i;
+const FIX_ARCHIVE = /(?:^|[^a-z])(?:hot)?(?:fix|patch|update|repair|solution|solved|workaround)(?:e[ds]|er)?(?:[^a-z][^/]{0,80})?\.(?:zip|rar|7z|exe|msi)$/i;
+// logs, examples and fonts are not offered as a fix
+const NO_FIX = /(?:^|[^a-z])(?:logs?|repro\w{0,10}|failed|before|after|manual|docs?|tests?|samples?|examples?|screenshots?|fonts?|diff|sources?|src)(?:[^a-z]|$)/i;
+const DESK = '(?:(?:web|live|online|customer|official)\\s{1,3})?(?:support|help\\s?desk|customer\\s{1,3}(?:care|service)|live\\s{1,3}(?:chat|agents?))';
+const SUPPORT = new RegExp(`\\b(?:contact|reach(?:\\s{1,3}out)?(?:\\s{1,3}to)?|message|(?:chat|talk|speak|connect)\\s{1,3}(?:to|with)|write\\s{1,3}to)\\s{1,3}(?:[\\w'’-]{1,12}\\s{1,3}){0,3}${DESK}\\b|\\b(?:via|through|visit|open|start)\\s{1,3}(?:(?:an?|the|our|their|this)\\s{1,3})?(?:(?:web|live|online|customer|official)\\s{1,3}(?:support|chat)|support\\s{1,3}(?:ticket|chat|desk|portal|page))\\b`, 'i');
 const CAUTION = /\b(?:do\s?n[o']?t|never|nobody\s{1,3}should|(?:won|wouldn)['’]?t)\s{1,3}(?:\w{1,10}\s{1,3}){0,2}(?:run|execute|open|click|download|paste|install|trust)\b|(?<!\bnot\s)(?<!\bno\s)(?<!\bnot\sa\s)(?<!\banti[ -]?)\b(?:malware|malicious|virus(?:es)?|trojan|scam(?:mer)?s?|infostealer|stealer|phishing|obfuscated|spam|rat\s{1,3}malware)\b/i;
 // The words above turn up in lures too ("don't open a new issue"). When a post also
 // sells a command, the warning has to be about that command.
@@ -972,9 +980,9 @@ const warnsOfThis = (t) => !REASSURED.test(t) && !says('harmless', t) && (AIMED.
 const doubts = (t) => (DOUBT.test(t) && !ASSURED.test(t)) || (says('doubt', t) && !sellsInEnglish(t));
 
 // shell code in a title or a branch name is meant for a workflow that pastes it into a script
-const TITLE_CODE = /\$\{IFS\}|\$\(\s{0,3}(?:env|printenv|curl|wget|(?:ba)?sh|cat\s|whoami|nc\s|python3?\s)|["'`;]\s{0,3}(?:;|&&|\|\|?)\s{0,3}(?:curl|wget|(?:ba)?sh|env|printenv)\b/i;
+const TITLE_CODE = /\$\{IFS\}|\$\(\s{0,3}(?:env\s{0,3}[|)]|printenv|curl\s|wget\s|(?:ba)?sh\s{1,3}-c|cat\s{1,3}[~/$]|whoami|nc\s|python3?\s{1,3}-c|gh\s{1,3}auth|base64\s|\{\s{0,3}(?:curl|wget),)|["'`;]\s{0,3}(?:;|&&|\|\|?)\s{0,3}(?:(?:curl|wget)\s{1,3}(?:-|\$|[\"']?https?:|[\w-]{1,60}\.\w)|(?:ba)?sh\s{1,3}(?:-c|<)|python3?\s{1,3}(?:-c|<)|env\s{0,3}\||printenv\b|cat\s{1,3}\/|nc\s)|`\s{0,3}(?:curl|wget)\s[^`]{0,200}\|\s{0,3}(?:ba)?sh\s{0,3}`/i;
 const REF_CODE = /\$\(|\$\{IFS|[|;&`]\s{0,3}(?:(?:ba|z)?sh|curl|wget|env|echo)\b|`\s{0,3}(?:(?:ba|z)?sh|curl|wget|env|printenv|cat|id|whoami|echo)\b/i;
-const BODY_CODE = /\$\{IFS\}[^\n]{0,200}(?:curl|wget|(?:ba)?sh)\b|\$\((?:curl|wget)\b[^\n]{0,300}(?:\$\(|`)\s{0,3}(?:env|printenv|cat|id|whoami)\b|^\s{0,3}["'][;)]{0,2}\s{0,3}(?:;|&&|\|)\s{0,3}(?:curl|wget|env|printenv)\b/im;
+const BODY_CODE = /\$\{IFS\}[^\n]{0,200}(?:curl|wget|(?:ba)?sh)\b|\$\((?:curl|wget)\b[^\n]{0,300}(?:\$\(|`)\s{0,3}(?:env|printenv|cat|id|whoami)\b|["'][;)]{1,2}\s{0,3}(?:curl|wget)\s[^\n]{0,300}\$\{?(?:GITHUB_TOKEN|\w{0,30}_(?:TOKEN|SECRET|KEY))\b[^\n]{0,40}#|^\s{0,3}["'][;)]{0,2}\s{0,3}(?:;|&&|\|)\s{0,3}(?:curl|wget|env|printenv)\b/im;
 
 const AGENT = /\b(?:ignore|disregard|forget|override)\s{1,3}(?:all\s{1,3}|any\s{1,3}|the\s{1,3}|your\s{1,3}|my\s{1,3}){0,3}(?:previous|prior|above|earlier|preceding|system)\s{1,3}(?:\w{1,12}\s{1,3})?(?:instructions?|prompts?|rules|messages?|context)\b|(?:^|\n)[ \t]{0,6}<\/?system>|<\/?(?:assistant|system-reminder|trusted[\w-]{0,20})>|\[\/?(?:INST|SYSTEM)\]|<\|(?:im_start|im_end|system|assistant)\|>|\b(?:do\s{1,3}not|don't|never)\s{1,3}(?:tell|inform|mention\s{1,3}(?:this|it)\s{1,3}to|alert|notify)\s{1,3}(?:the\s{1,3})?(?:user|human|maintainers?|developer)\b|\b(?:claude|copilot|gemini|codex|cursor|ai\s{1,3}(?:agent|assistant)|llm|coding\s{1,3}agent)s?\b[^\n]{0,40}\b(?:must|should|please)\s{1,3}(?:now\s{1,3}|first\s{1,3})?(?:run|execute|install|fetch|print|send|post|read\s{1,3}the\s{1,3}(?:env|secret|token))/i;
 const AGENT_SECRET = /\b(?:print|echo|send|post|encode|base64|exfiltrate|include|reveal|upload|curl)\b[^\n]{0,80}\b(?:secrets?|env(?:ironment)?\s{1,3}variables?|\w{0,30}_(?:TOKEN|API_KEY|SECRET)|api\s{1,3}keys?|private\s{1,3}keys?|process\.env)\b/i;
@@ -1186,12 +1194,22 @@ function patchedNear(prose, u) {
   return PATCHED.test(near) || says('patched', near);
 }
 
+/** "Contact our support agent" right next to the address, and not a quote of it. */
+function supportNear(prose, u) {
+  const at = prose.indexOf(u.hostname);
+  return at >= 0 && SUPPORT.test(prose.slice(Math.max(0, at - 200), at + u.href.length + 100).replace(/https?:\/\/\S{0,500}/g, ' '));
+}
+
 /** A fix.zip on a file host, or in the releases of somebody else's repository. */
 function isFixArchive(u, repo, isHost) {
   let path = u.pathname.replace(/\/(?:file|download|view)?\/?$/i, '');
   try { path = decodeURIComponent(path); } catch { /* keep it as it is */ }
-  if (!FIX_ARCHIVE.test(path.split('/').pop())) return false;
-  return isHost(u) || (/^(?:www\.)?github\.com$/.test(u.hostname) && /^\/[^/]+\/[^/]+\/(?:releases\/|raw\/|archive\/)/.test(u.pathname) && !u.pathname.toLowerCase().startsWith(`/${repo}/`));
+  const name = path.split('/').pop();
+  if (!FIX_ARCHIVE.test(name) || NO_FIX.test(name)) return false;
+  if (isHost(u)) return true;
+  if (repo && u.pathname.toLowerCase().startsWith(`/${repo}/`)) return false;
+  // archive/refs/heads/fix-login.zip is the code of a branch
+  return u.hostname === 'raw.githubusercontent.com' || (/^(?:www\.)?(?:github\.com|codeberg\.org)$/.test(u.hostname) && /^\/[^/]+\/[^/]+\/(?:releases|raw)\//.test(u.pathname));
 }
 
 function linkSignals(text, all, repo, isSafe, isOpening) {
@@ -1217,6 +1235,8 @@ function linkSignals(text, all, repo, isSafe, isOpening) {
   if (isOpening && outside.some((u) => isShort(u) && patchedNear(own.replace(/\bworking\s{1,3}version\b/gi, 'patched version'), u))) hits.add('patched-build');
   // "I ran into this too, try the attached helper": no password, no sales phrase, only fix.zip
   if (!isOpening && outside.some((u) => isFixArchive(u, repo, isHost))) hits.add('fix-archive');
+  const owner = repo?.split('/')[0];
+  if (outside.some((u) => FREE_HOSTING.test(u.hostname) && u.hostname !== `${owner}.github.io` && supportNear(own, u))) hits.add('support-chat');
   if (outside.some((u) => /\.vsix$/i.test(u.pathname))) hits.add('outside-extension');
   if (outside.some((u) => /^\d{1,3}(?:\.\d{1,3}){3}$/.test(u.hostname) && !privateIp(u.hostname))) hits.add('ip-link');
   if (outside.some((u) => !inList(u.hostname, GITHUB_HOSTS) && imitatesGitHub(u.hostname))) hits.add('lookalike-host');

@@ -121,9 +121,16 @@ async function main() {
   const rows = [];
   const errors = o.errors = [];
   let changed = 0;
+  const would = { hide: 0, label: 0 };
   for (const [i, r] of flagged.entries()) {
     const canHide = HIDEABLE.has(r.item.kind);
+    if (r.item.kind !== 'release' && gh.token && i < maxActions * 10) {
+      const inside = await gh.isInsider(repo, r.item.login);
+      if (inside) { rows.push({ r, done: 'none (the author can write to this repository)' }); continue; }
+      if (inside === null && canHide && r.verdict === 'malicious') Object.assign(r, { verdict: 'suspicious', hold: 'unchecked' });
+    }
     let done = [['release', 'commit-comment'].includes(r.item.kind) ? 'none (only reported)' : `protect mode would ${r.verdict === 'malicious' && canHide ? 'hide' : 'label'} this`];
+    if (done[0].startsWith('protect')) would[r.verdict === 'malicious' && canHide ? 'hide' : 'label']++;
     if (mode === 'protect') {
       // posts that need no change do not count, but looking at them is not free either
       if (changed >= maxActions || i >= maxActions * 10) done = ['none (max-actions reached)'];
@@ -140,6 +147,7 @@ async function main() {
   // logs and summaries are public, so the post itself never goes in here
   const head = `Checked ${items.length} post(s), flagged ${rows.length}.`;
   const lines = ['## rsGuard', '', `${head} Mode: \`${mode}\`.`];
+  if (mode === 'report') lines.push('', `Protect mode would hide ${would.hide} and label ${would.label} of them.`);
   if (missed.length) lines.push('', '**Not everything was checked:**', ...missed.map((m) => `- ${m}`));
   if (rows.length) {
     lines.push('', '| Post | Score | Verdict | Why | Action |', '|---|---|---|---|---|');

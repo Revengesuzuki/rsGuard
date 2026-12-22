@@ -7,7 +7,7 @@ export function runBenchmark() {
   for (const set of ['malicious', 'benign']) {
     for (const s of loadCorpus(set)) {
       // worst case for harmless posts: a two-day-old account that replied after 30 seconds
-      const ctx = { repo: 'acme/app', ...(set === 'benign' ? { accountAgeDays: 2, replySeconds: 30 } : s.ctx), previousBody: s.previous };
+      const ctx = { repo: 'acme/app', ...(set === 'benign' ? { accountAgeDays: 2, replySeconds: 30 } : {}), ...s.ctx, previousBody: s.previous };
       const r = analyze(s.text, ctx);
       rows.push({ set, id: s.id, family: s.family, expect: s.expect, got: verdict(r), score: r.score, signals: r.signals.map((x) => x.id) });
     }

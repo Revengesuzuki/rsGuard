@@ -1,0 +1,29 @@
+# Copy to .github/workflows/rsguard-try.yml
+# A trial that changes nothing. Open the Actions tab, pick "rsGuard trial" and press
+# "Run workflow". The page of that run lists what rsGuard would have done to the posts
+# of the last 30 days. Posts that were deleted in the meantime cannot be checked.
+name: rsGuard trial
+on:
+  workflow_dispatch:
+    inputs:
+      hours:
+        description: How many hours to look back (1 to 720)
+        default: '720'
+
+permissions: {}
+
+jobs:
+  rsguard:
+    runs-on: ubuntu-slim
+    timeout-minutes: 14
+    permissions:
+      contents: read
+      issues: read
+      pull-requests: read
+      discussions: read
+    steps:
+      # Safer: replace v1.3.0 with the full commit SHA of the release.
+      - uses: Revengesuzuki/rsguard@v1.3.0
+        with:
+          mode: report
+          sweep-hours: ${{ inputs.hours }}

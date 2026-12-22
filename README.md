@@ -60,14 +60,17 @@ who opened the thread. Below a dangerous comment that asks, rsGuard posts its wa
 
 ### GitHub Action
 
-1. Copy two files into `.github/workflows/`. In this mode they only write a report.
-   - [`examples/report.yml`](examples/report.yml) as `rsguard.yml` checks each new post.
-   - [`examples/report-sweep.yml`](examples/report-sweep.yml) as `rsguard-sweep.yml` checks pull requests, reviews and
-     commit comments every hour.
-2. Read the job summaries for a few days.
-3. When you agree with them, switch to [`protect.yml`](examples/protect.yml) and
-   [`protect-sweep.yml`](examples/protect-sweep.yml). Now rsGuard hides malicious comments, adds a label and posts one
-   warning per thread. Suspicious posts get the label `needs-security-review`.
+1. Try it on your last 30 days. Copy [`examples/try.yml`](examples/try.yml) into `.github/workflows/`, open the **Actions**
+   tab, pick **rsGuard trial** and press **Run workflow**. The page of that run lists what rsGuard would have done. It
+   changes nothing.
+2. When you agree with the result, replace that file with two others.
+   - [`examples/protect.yml`](examples/protect.yml) as `rsguard.yml` checks each new post.
+   - [`examples/protect-sweep.yml`](examples/protect-sweep.yml) as `rsguard-sweep.yml` checks pull requests, reviews,
+     releases and commit comments every hour.
+
+   Now rsGuard hides malicious comments, adds a label and posts one warning per thread. Suspicious posts get the label
+   `needs-security-review`. To watch new posts for a while without any change, use [`report.yml`](examples/report.yml) and
+   [`report-sweep.yml`](examples/report-sweep.yml) first.
 
    <picture><source media="(prefers-color-scheme: light)" srcset="docs/images/summary-light.webp"><img src="docs/images/summary-dark.webp" width="620" alt="Job summary with three flagged posts, their scores, reasons and the action taken"></picture>
 
@@ -154,7 +157,8 @@ repository. Replies that only link a `fix.zip` get a label for review.
 <summary><b>"Your account is at risk"</b></summary>
 <br>
 
-Fake security alerts with a link that gives an app access to your GitHub account.
+Fake security alerts with a link that gives an app access to your GitHub account, and replies that send you to a
+"support" chat on a free web host.
 </details>
 
 <details>
@@ -170,7 +174,7 @@ Orders hidden in HTML comments or invisible text, and pull requests from outside
 <br>
 
 Harmless posts edited into a lure later, the same text spread over several threads, and pull requests that add an editor
-task which runs when someone opens the folder.
+task which runs when someone opens the folder, or code pushed so far to the right that no reviewer sees it.
 </details>
 
 <details>
@@ -178,10 +182,10 @@ task which runs when someone opens the folder.
 <br>
 
 Shell code in a title or branch name. It runs when one of your workflows pastes that text into a script, and can take your
-secrets.
+secrets. Pull requests from outsiders that take a protection out of a workflow get a label.
 </details>
 
-All 42 rules, with their points and where each trick has been seen, are in [docs/rules.md](docs/rules.md).
+All 46 rules, with their points and where each trick has been seen, are in [docs/rules.md](docs/rules.md).
 
 ## When it gets one wrong
 
@@ -198,11 +202,12 @@ Then please [report it](https://github.com/Revengesuzuki/rsguard/issues/new/choo
 - **The email may already be out.** GitHub can notify people before the comment is hidden.
 - **It was not tested in a live repository yet.** The rules ran on real posts, but hiding, labelling and warning were only
   tested against an imitation of GitHub. Start with report mode.
-- **Hidden team membership:** if members of your organization keep their membership private, the hourly check can take them
-  for strangers. Post a wrong result as an issue, and use `rsguard-ignore` for the thread.
+- **Hidden team membership:** members of an organization can keep their membership private and then look like strangers. rsGuard
+  asks GitHub for their rights before it acts, but whether the answer is right for them was not tested live either.
 - **Only comments and reviews can be hidden.** Issue, pull request and discussion text gets the label and the warning.
   Release notes and commit comments are only reported.
-- **Some checks run hourly:** pull request text and files, reviews and commit comments. A pull request is also checked when
+- **Some checks run hourly:** pull request text and files, reviews and commit comments. Bad code that is
+  pushed and removed again in between is missed. A pull request is also checked when
   somebody comments on it. In a public repository GitHub turns scheduled workflows off after 60 days without activity.
   These checks then stop until you turn the sweep on again in the **Actions** tab.
 - **Languages:** it knows the usual wording in English and 16 other languages, but it was only tested on real attacks in
