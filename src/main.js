@@ -14,39 +14,55 @@ const HOLD = {
   quote: 'quotes another post, so it stays visible',
   'own-thread': 'written by the author of the thread, so it stays visible',
   question: 'asks if this is safe or reports an attack, so it stays visible',
+  evidence: 'not enough evidence to hide it',
   unchecked: 'GitHub did not answer every question about it, so it stays visible',
 };
+
+// anyone can copy our comment, so check who wrote it
+const warningsIn = (thread, o) => thread.comments.filter((c) => c.author?.login?.replace(/\[bot\]$/, '') === o.botLogin && readMarker(c.body));
+
+async function postWarning(o, item, thread, text) {
+  try { await o.gh.reply(item, thread.id, text); } catch (e) {
+    if (!e.temporary) throw e;
+    // it may have been posted all the same, so look before trying again
+    if (warningsIn(await o.gh.thread(o.repo, item), o).length) return;
+    await o.gh.reply(item, thread.id, text);
+  }
+}
 
 async function act(r, o) {
   const { item } = r;
   if (item.kind === 'release' || item.kind === 'commit-comment') return ['none (only reported)'];
-  const thread = await o.gh.thread(o.repo, item);
+  const thread = await o.gh.thread(o.repo, item).catch((e) => { if (e.gone) return null; throw e; });
   if (!thread) return ['none (thread not found)'];
   if (o.ignoreLabel && thread.labels.includes(o.ignoreLabel)) return [`none (${o.ignoreLabel} label)`];
 
   const hide = HIDEABLE.has(item.kind);
-  const { hidden: gone, seen } = await o.gh.state(item.nodeId).catch((e) => { o.gh.problems.add(`state of a post (${e.message})`); return {}; });
+  const { hidden: gone, seen, deleted, mine } = await o.gh.state(item.nodeId).catch((e) => { if (e.gone) return { deleted: true }; o.gh.problems.add(`state of a post (${e.message})`); return {}; });
+  if (deleted) return ['none (deleted in the meantime)'];
   if (hide && gone) return ['none (already hidden)'];
-  const remember = () => o.gh.markSeen(item.nodeId).catch((e) => { o.gh.problems.add(`note on a post for the next run (${e.message})`); });
+  const remember = () => o.gh.markSeen(item.nodeId, mine).catch((e) => { o.gh.problems.add(`note on a post for the next run (${e.message})`); });
 
+  // Anybody can write "is this safe?" below a lure. It stays visible, but not without a warning.
+  const doubtful = r.verdict === 'suspicious' && r.hold === 'question' && r.score >= o.hideAt;
   if (r.verdict === 'suspicious') {
     // Already handled when it was posted. Labelling again would undo a maintainer who removed it.
     if (seen) return ['none (already reported)'];
     if (o.sweep && ['issue', 'issue-comment', 'discussion', 'discussion-comment'].includes(item.kind)) return ['none (only reported)'];
-    if (!o.reviewLabel || [o.label, o.reviewLabel].some((l) => thread.labels.includes(l))) return ['none (already labelled)'];
+    const warn = doubtful && o.reply && !warningsIn(thread, o).length;
+    if (warn) await postWarning(o, item, thread, warningComment([], false));
+    if (!o.reviewLabel || [o.label, o.reviewLabel].some((l) => thread.labels.includes(l))) return [warn ? 'warning posted' : 'none (already labelled)'];
     await o.gh.addLabel(o.repo, thread.id, o.reviewLabel, 'rsGuard wants a maintainer to look at this');
-    // on a comment our reaction means that it was hidden, and this one was not
+    // on a comment our reactions mean that it was hidden, and this one was not
     if (!hide) await remember();
-    return ['labelled for review'];
+    return ['labelled for review', ...(warn ? ['warning posted'] : [])];
   }
 
-  // anyone can copy our comment, so check who wrote it
-  const all = (t) => t.comments.filter((c) => c.author?.login?.replace(/\[bot\]$/, '') === o.botLogin && readMarker(c.body));
-  const warnings = all(thread);
+  const warnings = warningsIn(thread, o);
   const ours = warnings.at(-1);
   const prints = [...new Set(warnings.flatMap((c) => readMarker(c.body)))];
   const print = fingerprint(item);
-  if (prints.includes(print) || (hide && seen)) return ['none (a maintainer made it visible again)'];
+  if (prints.includes(print) || (seen && item.kind !== 'pull-request-files')) return ['none (a maintainer made it visible again)'];
 
   const done = [];
   const failed = [];
@@ -56,19 +72,14 @@ async function act(r, o) {
   };
   if (hide) await step('hidden', () => o.gh.minimize(item.nodeId));
   const hidden = done.includes('hidden');
-  if (hidden) await remember();
+  // the text of a pull request shares its reactions, and it may be next
+  if (hidden || (!hide && item.kind !== 'pull-request-files')) await remember();
   if (o.label && !thread.labels.includes(o.label)) await step('labelled', () => o.gh.addLabel(o.repo, thread.id, o.label, 'Looks like malware posted as a fix'));
   // Only a post that was really hidden goes into the marker, so the next sweep tries again.
   const text = warningComment(hide && !hidden ? prints : [...prints, print], hidden);
   if (ours) await step('', () => o.gh.updateReply(item, ours.id, text));
   else if (o.reply) {
-    await step('warning posted', async () => {
-      try { await o.gh.reply(item, thread.id, text); } catch (e) {
-        // it may have been posted all the same, so look before trying again
-        if (!e.temporary || all(await o.gh.thread(o.repo, item)).length) { if (!e.temporary) throw e; return; }
-        await o.gh.reply(item, thread.id, text);
-      }
-    });
+    await step('warning posted', () => postWarning(o, item, thread, text));
   }
   if (failed.length) done.push('failed');
   o.errors.push(...failed);
@@ -99,25 +110,26 @@ async function main() {
     const payload = JSON.parse(readFileSync(process.env.GITHUB_EVENT_PATH, 'utf8'));
     const item = itemFromEvent(event, payload);
     items = item ? [item] : [];
-    if (item && event === 'issue_comment' && payload.issue?.pull_request) {
+    if (item && event === 'issue_comment' && payload.issue?.pull_request && item.userType !== 'Bot') {
       const pull = await pullItems(gh, repo, item.number);
       items.push(...pull.items);
       missed.push(...pull.missed);
     }
   }
 
-  const flagged = (await inspectAll(items, o)).filter((r) => r.verdict !== 'clean').sort((a, b) => b.score - a.score);
+  const flagged = (await inspectAll(items, o)).filter((r) => r.verdict !== 'clean').sort((a, b) => (b.verdict === 'malicious') - (a.verdict === 'malicious') || b.score - a.score);
   const rows = [];
   const errors = o.errors = [];
   let changed = 0;
   for (const [i, r] of flagged.entries()) {
-    let done = ['none (report mode)'];
+    const canHide = HIDEABLE.has(r.item.kind);
+    let done = [['release', 'commit-comment'].includes(r.item.kind) ? 'none (only reported)' : `protect mode would ${r.verdict === 'malicious' && canHide ? 'hide' : 'label'} this`];
     if (mode === 'protect') {
       // posts that need no change do not count, but looking at them is not free either
       if (changed >= maxActions || i >= maxActions * 10) done = ['none (max-actions reached)'];
       else {
         try { done = await act(r, o); } catch (e) { done = ['failed']; errors.push(e.message); }
-        if (!done[0]?.startsWith('none')) changed++;
+        if (done.length && !done[0].startsWith('none')) changed++;
       }
     }
     rows.push({ r, done: done.join(', ') || 'none' });

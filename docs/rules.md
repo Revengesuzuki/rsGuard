@@ -11,7 +11,9 @@ A download command without any sales talk scores nothing, because developers pos
 from an account younger than 60 days, or within 2 minutes: it gets the label. When the account is the only proof, "same
 error here" or "run this" is not enough to hide a comment either, because honest newcomers write that too.
 
-A post that asks "is this safe?" or reports an attack stays visible.
+A post that asks "is this safe?" or reports an attack stays visible. If it scores high enough to be hidden, the thread gets
+the public warning, because an attacker can write that sentence too. A question that the author answers right away does
+not count.
 
 The wording rules know English and 16 other languages, listed in [engine/languages.js](../engine/languages.js). Lures in
 other languages have hardly been reported on GitHub so far, so the lists are a precaution.

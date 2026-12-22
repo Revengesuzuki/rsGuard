@@ -1,5 +1,27 @@
 # Changelog
 
+## 1.2.1
+
+Security release. Please update. Several of these problems came with 1.2.0.
+
+- Fixed: one added sentence such as a question about safety could keep a lure visible. When the author answers it or
+  praises the command, the comment is hidden. Otherwise the thread now gets the public warning.
+- Fixed: rsGuard took the :eyes: reaction of other workflows for its own and left a lure alone. It now looks for two
+  reactions of its own, and renews them after an edit.
+- Fixed: a word such as "admin" or "user" near an archive password switched the password rule off.
+- Fixed: "the password is visible while typing" next to a file link was treated as malware.
+- Fixed: unknown HTML tags inside a command hid it from rsGuard.
+- Fixed: issues and pull requests got their label and warning back after a maintainer had removed both.
+- Fixed: a bad file that was pushed to a pull request after a first warning was not reported.
+- Fixed: a comment that was deleted before the check still caused a public warning and a failed run.
+- Fixed: a long row of dashes slowed the check down, and an exhausted rate limit made every request wait.
+- Fixed: your own install command in release notes failed the run, although it is in your README.
+- Fixed: `workflow-code` flagged ordinary code in backticks in a branch name.
+- Report mode says whether protect mode would hide or label a post, and why a high score is not enough to hide it.
+- Browser extension: commands with a clickable address are recognized, and copying is also blocked for a dangerous command
+  below "is this safe?".
+- Command line: `check` mentions a bare download command, and a missing file gives a readable message.
+
 ## 1.2.0
 
 Please update, and [switch to two workflow files](README.md#github-action). The old single file keeps working.

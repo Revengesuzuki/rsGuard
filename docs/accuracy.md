@@ -104,6 +104,22 @@ seven, all with shell code in the name.
 
 What the Action does on GitHub was tested against an imitation of its API, not in a live repository.
 
+## Check of version 1.2.1
+
+Version 1.2.1 corrects mistakes, some of them new in 1.2.0. On 22 December 2026 it ran next to 1.2.0 on the same posts,
+after the rules were finished:
+
+| Posts | Count | Hidden by 1.2.0 | Hidden by 1.2.1 | Labelled by 1.2.0 | Labelled by 1.2.1 |
+|---|---:|---:|---:|---:|---:|
+| New random hour from each of 89 days, November 2025 to December 2026 | 141,814 | 0 | 0 | 3 | 3 |
+| All hours from 6 to 20 December 2026, used while writing the rules | 145,156 | 80 | 80 | 19 | 19 |
+
+Every verdict was the same in both versions, also when every author was treated as a two-day-old account that replied after
+30 seconds. No post in this data used the tricks that 1.2.1 closes, so invented samples cover them.
+
+A sentence can still turn a comment that would be hidden into one that only gets a warning and a label. No list of words
+can tell every honest question from a pretended one.
+
 ## What to keep in mind
 
 - The archive does not say who is a member of a project. Only owners were left out, so many posts counted here would have
@@ -115,7 +131,7 @@ What the Action does on GitHub was tested against an imitation of its API, not i
 
 ## Samples in this repository
 
-`npm run benchmark` runs 143 malicious and 124 harmless samples. They were written for this project, so they only show that
+`npm run benchmark` runs 149 malicious and 128 harmless samples. They were written for this project, so they only show that
 nothing broke. They carry a `¦` inside commands and addresses, and no name in them resolves to a live download.
 
 [Back to rsGuard](../README.md)

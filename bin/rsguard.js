@@ -43,9 +43,11 @@ if (v.help) console.log(HELP);
 else if (command === 'rules') {
   console.log(v.json ? JSON.stringify(RULES, null, 2) : RULES.map((r) => `${String(r.points).padStart(3)}  ${r.id.padEnd(20)} ${r.text}`).join('\n'));
 } else if (command === 'check' && target) {
-  const r = analyze(readFileSync(target === '-' ? 0 : target, 'utf8'), { allow: v.allow });
+  let text;
+  try { text = readFileSync(target === '-' ? 0 : target, 'utf8'); } catch (e) { console.error(`Cannot read ${target} (${e.code})`); process.exit(2); }
+  const r = analyze(text, { allow: v.allow });
   const result = verdict(r);
-  console.log(v.json ? JSON.stringify({ verdict: result, ...r }, null, 2) : [`${result} (${r.score})`, why(r)].filter(Boolean).join('\n'));
+  console.log(v.json ? JSON.stringify({ verdict: result, ...r }, null, 2) : [`${result} (${r.score})`, why(r), r.bare && '  Contains a download-and-run command. Check who posted it and where it leads.'].filter(Boolean).join('\n'));
   process.exitCode = result === 'clean' ? 0 : 1;
 } else if (command === 'scan' && /^[\w.-]+\/[\w.-]+$/.test(target ?? '') && Number(v.hours) > 0) {
   const gh = new GitHub(process.env.GITHUB_TOKEN);
