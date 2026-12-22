@@ -81,6 +81,11 @@ warning in the thread.
    allow it for this one file under **Settings > Actions > Policies**. Until then every commit shows a
    failed run. It never checks out the code of the pull request.
 
+   To keep your own files short, use [`shared.yml`](examples/shared.yml) and [`shared-sweep.yml`](examples/shared-sweep.yml)
+   instead. They do the same with steps that live in this repository.
+4. Check the setup. Copy [`examples/check.yml`](examples/check.yml), and run **rsGuard check** from the **Actions** tab. It
+   says what works, what is broken and what it cannot see.
+
 rsGuard trusts [250 well-known installers](engine/installers.js) and the install commands in your README. If yours is
 written down somewhere else, add its address:
 
@@ -90,7 +95,17 @@ with:
   allow: get.example.com
 ```
 
+`alert-issue: true` also lists what rsGuard did in one open issue for the maintainers. It opens the issue at the first find,
+adds a line for each new one and repeats nothing from the lure. In a public repository everybody can read it.
+
 More settings are in [`action.yml`](action.yml).
+
+#### Before an AI assistant reads the thread
+
+If your repository has an assistant that answers issues or comments, let rsGuard look first.
+[`examples/before-ai.yml`](examples/before-ai.yml) starts it only when the output `result` is `not-flagged`. The other values are
+`flagged` and `unchecked`, when something could not be read. rsGuard finds commands, disguised links and hidden text. It does
+not understand orders written in plain words, so do not give the assistant secrets that a stranger must not have.
 
 <details>
 <summary><b>Why it asks for these permissions</b></summary>
@@ -164,8 +179,8 @@ repository. Replies that only link a `fix.zip` get a label for review.
 <summary><b>"Your account is at risk"</b></summary>
 <br>
 
-Fake security alerts with a link that gives an app access to your GitHub account, and replies that send you to a
-"support" chat on a free web host.
+Fake security alerts with a link that gives an app access to your GitHub account, replies that send you to a "support" chat
+on a free web host, and issues that tell you to move the money of a leaked wallet.
 </details>
 
 <details>
@@ -189,11 +204,13 @@ task which runs when someone opens the folder, or code pushed so far to the righ
 <summary><b>Attacks on your workflows</b></summary>
 <br>
 
-Shell code in a title or branch name. It runs when one of your workflows pastes that text into a script, and can take your
-secrets. Pull requests from outsiders that take a protection out of a workflow get a label.
+Shell code in a title, an HTML comment, a branch or a file name. It runs when one of your workflows pastes that text into a
+script, and can take your secrets. Pull requests from outsiders get a label when they take a protection out of a workflow, or
+add code that reads tokens during an install, a build or a test. This is an alarm. The workflow may have run
+already, so look at its log and change the secrets it could read.
 </details>
 
-All 49 rules, with their points and where each trick has been seen, are in [docs/rules.md](docs/rules.md).
+All 50 rules, with their points and where each trick has been seen, are in [docs/rules.md](docs/rules.md).
 
 ## When it gets one wrong
 
