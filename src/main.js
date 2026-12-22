@@ -1,6 +1,10 @@
 import { appendFileSync, readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { confirm, remember } from './comments.js';
+import { HIDEABLE, decide } from './decide.js';
 import { GitHub } from './github.js';
-import { HIDEABLE, fingerprint, inspectAll, itemFromEvent, noteComment, pullItems, readMarker, readNote, recentItems, unreadFiles, warningComment } from './scan.js';
+import { State, fingerprint, history, oldFingerprints, postKey, recall } from './memory.js';
+import { inspectAll, itemFromEvent, newestPulls, pullItems, recentItems, unreadFiles } from './scan.js';
 
 const input = (name) => (process.env[`INPUT_${name.toUpperCase()}`] ?? '').trim();
 const number = (name, min, max) => {
@@ -19,112 +23,80 @@ const HOLD = {
   unchecked: 'GitHub did not answer every question about it, so it stays visible',
 };
 
-// It stays visible, but not without a warning: an attacker can write most of these reasons into the post,
-// and use up the requests that GitHub allows.
-const DISPUTED = new Set(['question', 'warning', 'quote', 'own-thread', 'unchecked']);
-const needsWarning = (r, o) => r.verdict === 'suspicious' && DISPUTED.has(r.hold) && r.score >= o.hideAt;
-
-// anyone can copy our comment, so check who wrote it. A person can have the same name as a bot.
-const byUs = (thread, o) => thread.comments.filter((c) => c.author?.login?.replace(/\[bot\]$/, '') === o.botLogin && (!o.isBot || c.author.__typename === 'Bot'));
-const warningsIn = (thread, o) => byUs(thread, o).filter((c) => readMarker(c.body));
-// A warning that a maintainer collapsed counts only for posts that were there before it.
-const standing = (comments, since) => comments.findLast((c) => !c.isMinimized || Date.parse(c.createdAt) > since);
-
-async function postWarning(o, item, thread, text, since) {
-  try { await o.gh.reply(item, thread.id, text); } catch (e) {
-    if (!e.temporary) throw e;
-    // it may have been posted all the same, so look before trying again
-    if (standing(warningsIn(await o.gh.thread(o.repo, item), o), since)) return;
-    await o.gh.reply(item, thread.id, text);
-  }
-}
-
-/**
- * Files that need a second look. New commits come later, so the reactions on the pull
- * request say nothing about them. The note keeps which files were reported.
- */
-async function noteFiles(r, o, thread, seen) {
-  const { item } = r;
-  const notes = byUs(thread, o).filter((c) => readNote(c.body));
-  const prints = [...new Set(notes.flatMap((c) => readNote(c.body)))];
-  const print = fingerprint({ ...item, files: item.files.filter((f) => r.files.includes(f.filename)) });
-  if (prints.includes(print) || (!o.reply && seen)) return ['none (already reported)'];
-  const done = [];
-  if (o.reviewLabel && ![o.label, o.reviewLabel].some((l) => thread.labels.includes(l))) {
-    await o.gh.addLabel(o.repo, thread.id, o.reviewLabel, REVIEW);
-    done.push('labelled for review');
-  }
-  if (!o.reply) { await o.gh.markSeen(item.nodeId); return done; }
-  const text = noteComment([...prints, print], r.signals);
-  const open = notes.findLast((c) => !c.isMinimized);
-  if (open) await o.gh.updateReply(item, open.id, text);
-  else await o.gh.reply(item, thread.id, text);
-  return [...done, 'note posted'];
-}
+const LABEL_TEXT = { label: 'Looks like malware posted as a fix', reviewLabel: REVIEW };
 
 async function act(r, o) {
   const { item } = r;
-  if (item.kind === 'release' || item.kind === 'commit-comment') return ['none (only reported)'];
-  const thread = await o.gh.thread(o.repo, item).catch((e) => { if (e.gone) return null; throw e; });
+  const { gh, us } = o;
+  const want = decide(r, o);
+  if (!want.label) return ['none (only reported)'];
+  const thread = await gh.thread(o.repo, item).catch((e) => { if (e.gone) return null; throw e; });
   if (!thread) return ['none (thread not found)'];
   if (o.ignoreLabel && thread.labels.includes(o.ignoreLabel)) return [`none (${o.ignoreLabel} label)`];
+  const post = await gh.state(item.nodeId).catch((e) => { if (e.gone) return { deleted: true }; gh.problems.add(`state of a post (${e.message})`); return {}; });
+  if (post.deleted) return ['none (deleted in the meantime)'];
 
-  const hide = HIDEABLE.has(item.kind);
-  const { hidden: gone, seen, deleted, edited, mine } = await o.gh.state(item.nodeId).catch((e) => { if (e.gone) return { deleted: true }; o.gh.problems.add(`state of a post (${e.message})`); return {}; });
-  if (deleted) return ['none (deleted in the meantime)'];
-  if (hide && gone) return ['none (already hidden)'];
-  // bad files can come long after the pull request, and only new ones get this far
-  const since = item.files ? Infinity : Math.max(Date.parse(item.createdAt) || 0, edited || 0);
-  const remember = () => o.gh.markSeen(item.nodeId, mine).catch((e) => { o.gh.problems.add(`note on a post for the next run (${e.message})`); });
+  const labelName = o[want.label];
+  const key = postKey(item);
+  const print = fingerprint(r);
+  const memory = recall(thread, us);
+  const past = history(item, { thread, post, labelName, memory, us });
+  const said = memory.steps(key, print); // null when no comment of ours mentions this version
+  const undone = ['none (a maintainer made it visible again)'];
+  const known = [want.hide ? undone[0] : 'none (already reported)'];
 
-  if (r.verdict === 'suspicious') {
-    if (item.files) return noteFiles(r, o, thread, seen);
-    const doubtful = needsWarning(r, o);
-    // Already handled when it was posted. Labelling again would undo a maintainer who removed it.
-    if (seen) return ['none (already reported)'];
-    if (o.sweep && !doubtful && ['issue', 'issue-comment', 'discussion', 'discussion-comment'].includes(item.kind)) return ['none (only reported)'];
-    const warn = doubtful && o.reply && !standing(warningsIn(thread, o), since);
-    // a post that GitHub did not answer about can still be hidden by the next sweep
-    const settled = r.hold !== 'unchecked';
-    if (warn) {
-      await postWarning(o, item, thread, warningComment([], false), since);
-      // otherwise the next sweep posts it again after a maintainer has deleted it
-      if (settled) await remember();
+  if (want.hide && post.hidden) {
+    // Hidden by whom? Only when it was us there may be something left to do.
+    if (!said && (!o.reply || past.undone || !past.everLabelled || r.score < o.warnAt)) return ['none (already hidden)'];
+  } else if (said?.has('h') || item.hidden) return undone;
+  else if (!said) {
+    if (memory.old(oldFingerprints(r)) || (!item.files && post.reactedByV1)) return known;
+    if (item.files) {
+      const stored = o.state.get(item.number);
+      // Without a comment and without a state file one label has to do. Nothing on GitHub
+      // tells when a commit was pushed, and its own date is up to the person who made it.
+      if (stored?.print === print || (!o.reply && !stored && past.everLabelled)) return known;
+    } else if (!item.fresh) {
+      // the post of this very event is new, and labels in the thread are about others
+      const comments = o.reply && want.warn;
+      if ((past.labelled || !labelName) && (comments ? past.undone : !!labelName)) return known;
     }
-    if (!o.reviewLabel || [o.label, o.reviewLabel].some((l) => thread.labels.includes(l))) return [warn ? 'warning posted' : 'none (already labelled)'];
-    await o.gh.addLabel(o.repo, thread.id, o.reviewLabel, REVIEW);
-    // or puts back a label that a maintainer has removed
-    if ((!hide || o.sweep) && !warn && settled) await remember();
-    return ['labelled for review', ...(warn ? ['warning posted'] : [])];
   }
-
-  const warnings = warningsIn(thread, o);
-  const prints = [...new Set(warnings.flatMap((c) => readMarker(c.body)))];
-  const print = fingerprint(item);
-  if (prints.includes(print) || (seen && item.kind !== 'pull-request-files')) return ['none (a maintainer made it visible again)'];
 
   const done = [];
   const failed = [];
+  const steps = new Set(said);
   // one failed step must not cancel the next: readers still need the warning
   const step = async (name, fn) => {
-    try { await fn(); if (name) done.push(name); } catch (e) { failed.push(e.message); }
+    try { await fn(); if (name) done.push(name); return true; } catch (e) { failed.push(e.message); return false; }
   };
-  if (hide) await step('hidden', () => o.gh.minimize(item.nodeId));
-  const hidden = done.includes('hidden');
-  // nobody needs to see a warning about a post that is hidden
-  const ours = hidden || !o.reply ? warnings.at(-1) : standing(warnings, since);
-  // the text of a pull request shares its reactions, and it may be next
-  if (hidden || (!hide && item.kind !== 'pull-request-files')) await remember();
-  if (o.label && !thread.labels.includes(o.label)) await step('labelled', () => o.gh.addLabel(o.repo, thread.id, o.label, 'Looks like malware posted as a fix'));
-  // Only a post that was really hidden goes into the marker, so the next sweep tries again.
-  const text = warningComment(hide && !hidden ? prints : [...prints, print], hidden);
-  if (ours) await step('', () => o.gh.updateReply(item, ours.id, text));
-  else if (o.reply) {
-    await step('warning posted', () => postWarning(o, item, thread, text, since));
+  if (want.hide && (post.hidden || await step('hidden', () => gh.minimize(item.nodeId)))) steps.add('h');
+  const visible = !steps.has('h');
+  const has = (name) => !name || thread.labels.includes(name);
+  const mark = want.label === 'label' ? 'l' : 'r';
+  // The stronger label says it all. Without a comment the label is what the next sweep goes by, so it must not claim too much.
+  if (!steps.has('l') && !steps.has(mark) && !(want.hide && visible && !o.reply)) {
+    const there = has(labelName) || (mark === 'r' && !!o.label && has(o.label));
+    if (there || await step(mark === 'l' ? 'labelled' : 'labelled for review', async () => {
+      await gh.addLabel(o.repo, thread.id, labelName, LABEL_TEXT[want.label]);
+      thread.labels.push(labelName);
+    })) steps.add(mark);
+  }
+  if (o.reply && (want.warn || want.note) && (!said || steps.size > said.size)) {
+    await step('', async () => {
+      done.push(await remember(o, r, want.warn ? 'warning' : 'note', { post: key, print, steps }, visible));
+    });
   }
   if (failed.length) done.push('failed');
   o.errors.push(...failed);
-  return done;
+  return done.length ? done : [said ? 'none (already reported)' : 'none (already labelled)'];
+}
+
+/** What protect mode would do, in words. A trial stands for both workflows, so it counts everything. */
+function forecast(r, o) {
+  const want = decide(r, { hideAt: o.hideAt });
+  if (!want.label) return { text: 'none (only reported)' };
+  return { is: want.hide ? 'hide' : 'label', text: `protect mode would ${want.hide ? 'hide' : 'label'} this${want.warn && !want.hide && r.verdict !== 'malicious' ? ' and post a warning' : ''}` };
 }
 
 async function main() {
@@ -135,63 +107,119 @@ async function main() {
   const gh = new GitHub(input('token'));
   const o = {
     gh, repo, label: input('label'), reviewLabel: input('review-label'), ignoreLabel: input('ignore-label'), reply: input('reply') === 'true',
-    botLogin: input('bot-login').replace(/\[bot\]$/, ''),
-    // tokens of an app start with ghs_
-    isBot: /^github-actions$|\[bot\]$/.test(input('bot-login')) || input('token').startsWith('ghs_'),
+    us: {
+      botLogin: input('bot-login').replace(/\[bot\]$/, ''),
+      // tokens of an app start with ghs_
+      isBot: /^github-actions$|\[bot\]$/.test(input('bot-login')) || input('token').startsWith('ghs_'),
+    },
     allow: input('allow').split(/[\s,]+/).filter(Boolean),
     warnAt: number('warn-at', 1, 100), hideAt: number('hide-at', 1, 100),
   };
-  o.sweep = event === 'schedule' || event === 'workflow_dispatch';
+  const start = Date.now();
+  o.sweep = ['schedule', 'workflow_dispatch', 'push'].includes(event);
   const maxActions = number('max-actions', 1, 500);
+  const { version } = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
+  const stateFile = input('state-file');
+  o.state = new State(stateFile ? resolve(process.env.GITHUB_WORKSPACE || '.', stateFile) : null, version);
 
   let items;
   let missed = [];
   let blind = false;
+  let skipped = 0;
+  let overdue = false; // no sweep has run for a while
+  let hours = number('sweep-hours', 1, 720);
+  const nextPage = stateFile ? (n, version) => o.state.nextPage(n, version) : undefined;
   if (o.sweep) {
-    ({ items, missed, blind } = await recentItems(gh, repo, number('sweep-hours', 1, 720)));
+    // GitHub can start a scheduled run hours late, so go back to the last one, with an hour to spare
+    if (event !== 'workflow_dispatch' && o.state.last) hours = Math.max(hours, Math.min(168, Math.ceil((start - o.state.last) / 3_600_000) + 1));
+    // started by hand means: look at everything again
+    ({ items, missed, blind, skipped } = await recentItems(gh, repo, hours, event === 'workflow_dispatch' ? nextPage && (() => 1) : nextPage));
   } else {
     const payload = JSON.parse(readFileSync(process.env.GITHUB_EVENT_PATH, 'utf8'));
-    const item = itemFromEvent(event, payload);
-    items = item ? [item] : [];
-    if (item && event === 'issue_comment' && payload.issue?.pull_request && item.userType !== 'Bot') {
-      const pull = await pullItems(gh, repo, item.number);
-      items.push(...pull.items);
-      missed.push(...pull.missed);
+    if (event === 'pull_request_target') {
+      // read through the API, the code of the pull request is never checked out
+      ({ items, missed } = await pullItems(gh, repo, payload.pull_request.number, { filePages: 30, reviews: false }));
+    } else {
+      const item = itemFromEvent(event, payload);
+      items = item ? [item] : [];
+      if (item && event === 'issue_comment' && payload.issue?.pull_request && item.userType !== 'Bot') {
+        const pull = await pullItems(gh, repo, item.number, { isRead: (n, version) => nextPage?.(n, version) === null });
+        items.push(...pull.items);
+        missed.push(...pull.missed);
+      }
+      overdue = !!item && !!stateFile && start - o.state.last > 3_600_000;
     }
   }
 
-  const results = await inspectAll(items, o);
-  missed.push(...unreadFiles(results));
-  const flagged = results.filter((r) => r.verdict !== 'clean').sort((a, b) => (b.verdict === 'malicious') - (a.verdict === 'malicious') || b.score - a.score);
+  // A pull request counts as read when nothing is left to do about its files.
+  const settle = (r, print) => { if (r.item.files && r.item.same) o.state.set(r.item.number, r.item.version, print, r.item.next); };
   const rows = [];
+  const noted = [];
   const errors = o.errors = [];
+  o.written = [];
   let changed = 0;
   const would = { hide: 0, label: 0 };
-  for (const [i, r] of flagged.entries()) {
-    const canHide = HIDEABLE.has(r.item.kind);
-    if (r.item.kind !== 'release' && gh.token && i < maxActions * 10) {
-      const inside = await gh.isInsider(repo, r.item.login);
-      if (inside) { rows.push({ r, done: 'none (the author can write to this repository)' }); continue; }
-      if (inside === null && canHide && r.verdict === 'malicious') Object.assign(r, { verdict: 'suspicious', hold: 'unchecked' });
-    }
-    let done = [['release', 'commit-comment'].includes(r.item.kind) ? 'none (only reported)' : `protect mode would ${r.verdict === 'malicious' && canHide ? 'hide' : 'label'} this${needsWarning(r, o) ? ' and post a warning' : ''}`];
-    if (done[0].startsWith('protect')) would[r.verdict === 'malicious' && canHide ? 'hide' : 'label']++;
-    if (mode === 'protect') {
-      // posts that need no change do not count, but looking at them is not free either
-      if (changed >= maxActions || i >= maxActions * 10) done = ['none (max-actions reached)'];
-      else {
-        try { done = await act(r, o); } catch (e) { done = ['failed']; errors.push(e.message); }
-        if (done.length && !done[0].startsWith('none')) changed++;
+  const handle = async (list) => {
+    const results = await inspectAll(list, o);
+    missed.push(...unreadFiles(results));
+    const flagged = results.filter((r) => !r.item.hidden && !['clean', 'noted'].includes(r.verdict)).sort((a, b) => (b.verdict === 'malicious') - (a.verdict === 'malicious') || b.score - a.score);
+    for (const r of results) if (['clean', 'noted'].includes(r.verdict)) settle(r, o.state.get(r.item.number)?.print ?? null);
+    noted.push(...results.filter((r) => r.verdict === 'noted'));
+    for (const [i, r] of flagged.entries()) {
+      const canHide = HIDEABLE.has(r.item.kind);
+      if (r.item.kind !== 'release' && gh.token && i < maxActions * 10) {
+        const inside = await gh.isInsider(repo, r.item.login);
+        if (inside) { rows.push({ r, done: 'none (the author can write to this repository)' }); settle(r, null); continue; }
+        if (inside === null && canHide && r.verdict === 'malicious') Object.assign(r, { verdict: 'suspicious', hold: 'unchecked' });
       }
+      const plan = forecast(r, o);
+      let done = [plan.text];
+      if (plan.is) would[plan.is]++;
+      if (mode === 'protect') {
+        // posts that need no change do not count, but looking at them is not free either
+        if (changed >= maxActions || i >= maxActions * 10) done = ['none (max-actions reached)'];
+        else {
+          try { done = await act(r, o); } catch (e) { done = ['failed']; errors.push(e.message); }
+          if (!done[0].startsWith('none')) changed++;
+          if (!done.includes('failed') && (!done[0].startsWith('none') || done[0].startsWith('none (already'))) settle(r, fingerprint(r));
+        }
+      }
+      rows.push({ r, done: done.join(', ') });
     }
-    rows.push({ r, done: done.join(', ') || 'none' });
+    if (mode !== 'protect') return;
+    // Hidden posts need nothing more, unless the run that hid them could not finish. One look at each will do.
+    const since = event === 'workflow_dispatch' ? 0 : o.state.last - 3_600_000;
+    for (const post of results.filter((r) => r.item.hidden && r.score > 0 && !(Date.parse(r.item.updatedAt) < since)).slice(0, maxActions * 10)) {
+      if (changed >= maxActions) break;
+      const r = { ...post, verdict: 'malicious', hold: null };
+      let done;
+      try { done = await act(r, o); } catch (e) { done = ['failed']; errors.push(e.message); }
+      if (done[0].startsWith('none')) continue;
+      changed++;
+      rows.push({ r, done: done.join(', ') });
+    }
+  };
+  await handle(items);
+  if (overdue) {
+    // GitHub can start a sweep hours late. The new post came first, now have a look at the newest pull requests.
+    const late = await newestPulls(gh, repo, 24, (n, version) => (items.some((i) => i.files && i.number === n) ? null : nextPage(n, version)));
+    missed.push(...late.missed);
+    items.push(...late.items);
+    await handle(late.items);
   }
+
+  await confirm(o).catch((e) => errors.push(e.message));
+  if (o.sweep && !blind && !errors.length && !gh.limited) o.state.finished(start);
+  // other events can read the cache of the default branch, but not write to it
+  if (o.sweep) try { o.state.save(); } catch (e) { gh.problems.add(`commits for the next run (${e.message})`); }
 
   missed.push(...gh.problems);
 
   // logs and summaries are public, so the post itself never goes in here
-  const head = `Checked ${items.length} post(s), flagged ${rows.length}.`;
+  const head = `Checked ${items.filter((i) => !i.hidden).length} post(s), flagged ${rows.length}.`;
   const lines = ['## rsGuard', '', `${head} Mode: \`${mode}\`.`];
+  if (skipped) lines.push('', `Skipped the files of ${skipped} pull request(s) without a new commit.`);
+  if (o.sweep && hours > number('sweep-hours', 1, 720)) lines.push('', `The last complete sweep was a while ago, so this one looked back ${hours} hours.`);
   if (mode === 'report') lines.push('', `Protect mode would hide ${would.hide} and label ${would.label} of them.`);
   if (missed.length) lines.push('', '**Not everything was checked:**', ...missed.map((m) => `- ${m}`));
   if (rows.length) {
@@ -200,6 +228,9 @@ async function main() {
       const why = r.signals.map((s) => s.text).join('; ') + (HOLD[r.hold] ? `; ${HOLD[r.hold]}` : '');
       lines.push(`| [${r.item.kind}](${r.item.url}) | ${r.score} | ${r.verdict} | ${why} | ${done} |`);
     }
+  }
+  if (noted.length) {
+    lines.push('', 'Worth knowing, but no reason for a label:', '', ...noted.map((r) => `- [pull request #${r.item.number}](${r.item.url}): ${r.signals.map((s) => s.text).join('; ')}`));
   }
   if (rows.some(({ r }) => r.signals.some((s) => s.id === 'workflow-code'))) {
     lines.push('', 'A title, text or branch name contains shell code. It only works if one of your workflows puts that text into a `run:` script, so pass it through `env:` instead. If such a workflow already ran, change the secrets it could read.');
@@ -212,7 +243,7 @@ async function main() {
   for (const m of missed) console.log(`::warning::rsGuard did not check all ${line(m)}`);
   for (const { r, done } of rows) console.log(`::warning::${r.verdict} (${r.score}) ${line(r.item.url)} - ${r.signals.map((s) => s.id).join(', ')} - action: ${line(done)}`);
   if (process.env.GITHUB_OUTPUT) {
-    appendFileSync(process.env.GITHUB_OUTPUT, `flagged=${rows.length}\nscore=${Math.max(0, ...rows.map(({ r }) => r.score))}\n`);
+    appendFileSync(process.env.GITHUB_OUTPUT, `flagged=${rows.length}\nscore=${Math.max(0, ...rows.map(({ r }) => r.score))}\nstate-changed=${o.state.changed}\n`);
   }
   // these need a person, so do not end with a green check
   if (badRelease) throw new Error(`A release looks like malware: ${badRelease.r.item.url}`);

@@ -1,16 +1,17 @@
-import { createHash } from 'node:crypto';
 import { analyze, installAddresses, verdict } from '../engine/detector.js';
-import { analyzeFiles } from '../engine/files.js';
+import { analyzeFiles, needsLook, unseen } from '../engine/files.js';
 import { repeatedPosts } from '../engine/similar.js';
+import { HIDEABLE } from './decide.js';
 
 const TRUSTED = new Set(['OWNER', 'MEMBER', 'COLLABORATOR']);
-// GitHub has no way to hide the opening post of a thread
-export const HIDEABLE = new Set(['issue-comment', 'review-comment', 'review', 'discussion-comment']);
-
 const FILE_PAGES = 30; // of 100 files, GitHub lists no more than that
 const FILE_REQUESTS = 400; // per run, because a repository gets 1,000 requests an hour
+const WITH_STATE = 150; // enough when the next run goes on where this one stopped
 const FILE_TIME = 4 * 60_000; // the job is stopped after 10 minutes, and nothing is hidden before everything is read
 const REVIEW_REQUESTS = 50; // per run, for reviews that the first question did not return
+const RESERVE = 300; // requests in this hour that stay free for new posts and for other workflows
+const SOURCES = 10; // files of one pull request whose content is fetched when GitHub leaves it out
+const SOURCE_SIZE = 3_000_000; // bytes
 
 const titled = (o) => `${o.title ?? o.name ?? ''}\n\n${o.body ?? ''}`;
 
@@ -21,7 +22,7 @@ export function itemFromEvent(name, p) {
     kind, body: body ?? '', nodeId: o.node_id, url: o.html_url, createdAt: o.created_at ?? o.submitted_at, updatedAt: o.updated_at ?? o.submitted_at,
     login: (o.user ?? o.author)?.login, userType: (o.user ?? o.author)?.type, association: o.author_association,
     title: o.title, ref: o.head?.ref,
-    number: thread?.number, threadId: thread?.node_id, threadCreatedAt: thread?.created_at,
+    fresh: true, number: thread?.number, threadId: thread?.node_id, threadCreatedAt: thread?.created_at,
     threadAuthor: thread?.user?.login,
     previousBody: p.action === 'edited' ? p.changes?.body?.from : undefined,
   });
@@ -51,7 +52,9 @@ export async function inspect(item, opts) {
   if (item.kind !== 'release' && (item.userType === 'Bot' || TRUSTED.has(item.association))) return { ...none, skipped: true };
   if (item.files) {
     const result = analyzeFiles(item.files);
-    return { item, ...result, verdict: verdict(result, { warnAt, hideAt }) };
+    const v = verdict(result, { warnAt, hideAt });
+    // worth a line in the report, but no label
+    return { item, ...result, verdict: v === 'clean' && result.signals.length ? 'noted' : v };
   }
   const isOpening = ['issue', 'pull-request', 'discussion'].includes(item.kind);
   const ctx = { repo, allow, isOpening, isRelease: item.kind === 'release', title: item.title, ref: item.ref };
@@ -62,7 +65,8 @@ export async function inspect(item, opts) {
   }
   // the author lookup costs a request, so skip it for harmless text
   let unsure = null; // a lookup that decides whether hiding is allowed did not work
-  if ((result.score > 0 || result.bare) && item.kind !== 'release') {
+  // and for a post that is hidden already
+  if ((result.score > 0 || result.bare) && item.kind !== 'release' && !item.hidden) {
     // the comment list does not say who opened the thread
     if (!item.threadCreatedAt && item.number && gh) {
       const t = await gh.issue(repo, item.number).catch((e) => { unsure = e; });
@@ -109,52 +113,174 @@ const DISCUSSIONS = `query($o:String!,$r:String!,$after:String){repository(owner
     nodes{${POST} title comments(last:40){${PAGE} nodes{${POST} isMinimized replies(last:20){${PAGE} nodes{${POST} isMinimized}}}}}}}}`;
 const REVIEWS = `query($o:String!,$r:String!,$after:String){repository(owner:$o,name:$r){
   pullRequests(first:25,after:$after,orderBy:{field:UPDATED_AT,direction:DESC}){pageInfo{hasNextPage endCursor}
-    nodes{id number headRefName createdAt updatedAt author{login} reviews(last:40){pageInfo{hasPreviousPage startCursor} nodes{${POST} isMinimized}}}}}}`;
+    nodes{id number createdAt updatedAt author{login} reviews(last:40){pageInfo{hasPreviousPage startCursor} nodes{${POST} isMinimized}}}}}}`;
 const OLDER_REVIEWS = `query($id:ID!,$before:String){node(id:$id){... on PullRequest{reviews(last:100,before:$before){pageInfo{hasPreviousPage startCursor} nodes{${POST} isMinimized}}}}}`;
 const COMMITS = `query($o:String!,$r:String!){repository(owner:$o,name:$r){commitComments(last:100){${PAGE} nodes{${POST} isMinimized}}}}`;
 
+const isOutsider = (p) => p.user?.type !== 'Bot' && !TRUSTED.has(p.author_association);
+const versionOf = (p) => ({ head: p.head?.sha, base: p.base?.ref, baseSha: p.base?.sha });
+
+const TOO_MANY = '(too many to read them all)';
+
+/** The text of a file, or null when it is too large or not text. */
+function decode(bytes) {
+  if (!bytes) return null;
+  if (bytes[0] === 0xff && bytes[1] === 0xfe) return new TextDecoder('utf-16le').decode(bytes);
+  if (bytes[0] === 0xfe && bytes[1] === 0xff) return new TextDecoder('utf-16be').decode(bytes);
+  return bytes.subarray(0, 8000).includes(0) ? null : new TextDecoder().decode(bytes);
+}
+
+/** GitHub leaves out the changes of a large file. Put them together from its text now and before. */
+async function readSource(gh, repo, f, base) {
+  const now = decode(await gh.raw(`/repos/${repo}/git/blobs/${f.sha}`, SOURCE_SIZE));
+  if (now === null) return;
+  let before = '';
+  if (f.status !== 'added' && base) {
+    const path = (f.previous_filename ?? f.filename).split('/').map(encodeURIComponent).join('/');
+    try { before = decode(await gh.raw(`/repos/${repo}/contents/${path}?ref=${base}`, SOURCE_SIZE)); } catch (e) { if (e.status !== 404) throw e; }
+    if (before === null) return; // everything in it would look new
+  }
+  const lines = [now, before].map((t) => t.split('\n'));
+  const [has, had] = lines.map((l) => new Set(l));
+  // a file that was moved to where it starts to matter is new there
+  const moved = f.status === 'renamed' && !f.changes;
+  f.patch = ['@@', ...lines[1].filter((l) => !has.has(l)).map((l) => `-${l}`), ...lines[0].map((l) => (had.has(l) && !moved ? ' ' : '+') + l)].join('\n');
+  f.read = true;
+}
+
 /**
- * The pull request below a new comment. Its own events come with a read-only
- * token when it is from a fork, a comment is the first chance to act on it.
+ * One page of the file list. `same` means from the commit we think it is, `settled` that
+ * asking again would not show more.
  */
-export async function pullItems(gh, repo, number) {
+async function readFiles(gh, repo, number, { head, baseSha }, page, budget) {
+  budget.left--;
+  const f = await gh.list(`/repos/${repo}/pulls/${number}/files`, page, page);
+  const same = f.items.every((x) => x.status === 'removed' || !x.blob_url || x.blob_url.includes(`/blob/${head}/`));
+  let settled = true;
+  for (const x of f.items.filter(unseen).sort((a, b) => needsLook(b) - needsLook(a)).slice(0, SOURCES)) {
+    if (budget.left < 2 || !budget.mayRead()) { settled = false; break; }
+    budget.left -= 2;
+    try { await readSource(gh, repo, x, baseSha); } catch (e) { if (e.temporary || gh.limited) settled = false; }
+  }
+  return { files: f.items, complete: f.complete || page >= FILE_PAGES, all: f.complete, same, settled };
+}
+
+function newBudget(gh, left, reserve = RESERVE) {
+  const late = Date.now() + FILE_TIME;
+  return { left, mayRead() { return this.left > 0 && gh.left > reserve && !gh.limited && Date.now() < late; } };
+}
+
+/**
+ * One pull request, for a new comment below it or for pull_request_target. Its own events come with
+ * a read-only token when it is from a fork, so a comment can be the first chance to act on it.
+ */
+export async function pullItems(gh, repo, number, { filePages = 3, reviews = true, isRead = () => false } = {}) {
   const items = [];
   const missed = [];
   const part = async (name, fn) => { try { await fn(); } catch (e) { missed.push(`${name} of pull request #${number} (${e.message})`); } };
   const path = `/repos/${repo}/pulls/${number}`;
+  const budget = newBudget(gh, filePages + 2 * SOURCES);
   await part('text', async () => {
     const p = await gh.request('GET', path);
     const post = { ...restItem(p, 'pull-request'), body: titled(p), number, threadId: p.node_id, ref: p.head?.ref };
     items.push(post);
-    if (p.user?.type === 'Bot' || TRUSTED.has(p.author_association)) return;
+    const version = versionOf(p);
+    if (!isOutsider(p) || isRead(number, version)) return;
     await part('files', async () => {
-      const f = await gh.list(`${path}/files`, 3);
-      items.push({ ...post, kind: 'pull-request-files', files: f.items });
-      if (!f.complete) missed.push(`files of pull request #${number} (too many to read them all)`);
+      const files = [];
+      let complete = false;
+      for (let page = 1; page <= filePages && !complete && budget.mayRead(); page++) {
+        const f = await readFiles(gh, repo, number, version, page, budget);
+        files.push(...f.files);
+        complete = f.all;
+      }
+      if (files.length) items.push({ ...post, kind: 'pull-request-files', files, version });
+      if (!complete) missed.push(`files of pull request #${number} ${TOO_MANY}`);
     });
   });
-  await part('reviews', async () => {
+  if (reviews) await part('reviews', async () => {
+    if (gh.left <= RESERVE) throw new Error('left to the next sweep, few requests remain in this hour');
     const thread = items[0];
-    const reviews = await gh.list(`${path}/reviews`, 3);
-    if (!reviews.complete) missed.push(`reviews of pull request #${number} (too many to read them all)`);
-    for (const r of reviews.items) {
-      if (!r.body || Date.parse(r.submitted_at) < Date.now() - 86_400_000) continue;
-      items.push({ ...restItem({ ...r, created_at: r.submitted_at, updated_at: r.submitted_at }, 'review'), number, threadId: thread?.threadId, threadCreatedAt: thread?.createdAt, threadAuthor: thread?.login });
+    const r = await gh.list(`${path}/reviews`, 3);
+    if (!r.complete) missed.push(`reviews of pull request #${number} ${TOO_MANY}`);
+    for (const x of r.items) {
+      if (!x.body || Date.parse(x.submitted_at) < Date.now() - 86_400_000) continue;
+      items.push({ ...restItem({ ...x, created_at: x.submitted_at, updated_at: x.submitted_at }, 'review'), number, threadId: thread?.threadId, threadCreatedAt: thread?.createdAt, threadAuthor: thread?.login });
     }
   });
   return { items, missed };
 }
 
 /**
+ * The files of the pull requests that changed last. Forks only get a read-only token on
+ * pull request events, so this is often the first look at them.
+ * `nextPage(number, version)` is where to go on, null when there is nothing new to read.
+ */
+async function pullFiles(gh, repo, start, { nextPage = () => 1, requests, reserve, most = Infinity, texts = [] }) {
+  const items = [];
+  const missed = [];
+  let skipped = 0;
+  const pulls = [];
+  let complete = false;
+  for (let page = 1; page <= (most < 100 ? 1 : 10) && !complete; page++) {
+    const batch = await gh.request('GET', `/repos/${repo}/pulls?state=all&sort=updated&direction=desc&per_page=100&page=${page}`);
+    pulls.push(...batch.filter((p) => Date.parse(p.updated_at) >= start));
+    complete = batch.length < 100 || Date.parse(batch.at(-1).updated_at) < start;
+  }
+  let queue = [];
+  for (const p of pulls) {
+    const text = texts.find((i) => i.kind === 'pull-request' && i.number === p.number);
+    if (text) text.ref = p.head?.ref;
+    if (!isOutsider(p)) continue;
+    const version = versionOf(p);
+    const page = nextPage(p.number, version);
+    if (page) queue.push({ p, version, page });
+    else skipped++;
+  }
+  // those that nobody has looked at come first
+  queue = queue.sort((a, b) => (a.page > 1) - (b.page > 1)).slice(0, most);
+  // One page of each pull request at a time, so large or numerous ones cannot keep a small one from being read.
+  const budget = newBudget(gh, requests, reserve);
+  while (queue.length && budget.mayRead()) {
+    const next = [];
+    for (const q of queue) {
+      if (!budget.mayRead()) { next.push(q); continue; }
+      try {
+        const f = await readFiles(gh, repo, q.p.number, q.version, q.page, budget);
+        if (!q.item) items.push(q.item = { ...restItem(q.p, 'pull-request-files'), files: [], number: q.p.number, threadId: q.p.node_id, version: q.version, same: true, next: q.page });
+        q.item.files.push(...f.files);
+        q.item.same &&= f.same;
+        q.item.stuck ||= !f.settled;
+        if (!q.item.stuck) q.item.next = f.complete ? null : q.page + 1;
+        if (!f.complete) next.push({ ...q, page: q.page + 1 });
+        else if (!f.all) missed.push(`files of pull request #${q.p.number} ${TOO_MANY}`);
+      } catch (e) { missed.push(`files of pull request #${q.p.number} (${e.message})`); }
+    }
+    queue = next;
+  }
+  for (const q of queue) if (q.item || q.page > 1) missed.push(`files of pull request #${q.p.number} ${TOO_MANY}`);
+  return { items, missed, skipped, complete: complete && queue.every((q) => q.item || q.page > 1) };
+}
+
+/** For a new post when no sweep has run for a while: GitHub can start a scheduled run hours late. */
+export async function newestPulls(gh, repo, hours, nextPage) {
+  try { return await pullFiles(gh, repo, Date.now() - hours * 3_600_000, { nextPage, requests: 20, reserve: 500, most: 20 }); } catch (e) {
+    return { items: [], missed: [`pull request files (${e.message})`] };
+  }
+}
+
+/**
  * Collect every recent post in a repository.
  * `missed` lists what could not be read in full, so a partial sweep never looks clean.
+ * `nextPage(number, version)` tells what an earlier run has read of a pull request.
  */
-export async function recentItems(gh, repo, hours) {
+export async function recentItems(gh, repo, hours, nextPage) {
   const start = Date.now() - hours * 3_600_000;
   const since = encodeURIComponent(new Date(start).toISOString());
   const recent = (n) => Date.parse(n.updatedAt) >= start;
   const items = [];
   const missed = [];
+  let skipped = 0;
   let blind = true; // nothing could be read at all
   const part = async (name, fn) => {
     try { if (await fn() === false) missed.push(`${name} (too many to read them all)`); blind = false; } catch (e) { missed.push(`${name} (${e.message})`); }
@@ -163,35 +289,19 @@ export async function recentItems(gh, repo, hours) {
   await part('issues and pull requests', async () => {
     const r = await gh.list(`/repos/${repo}/issues?state=all&sort=updated&direction=desc&since=${since}`);
     for (const i of r.items) items.push({ ...restItem(i, i.pull_request ? 'pull-request' : 'issue'), body: titled(i), number: i.number, threadId: i.node_id });
-    // forks only get a read-only token on pull request events, so look at the files here
-    const pulls = r.items.filter((i) => i.pull_request && i.user?.type !== 'Bot' && !TRUSTED.has(i.author_association));
-    // One page of each pull request at a time, so large or numerous ones cannot keep a small one from being read.
-    const late = Date.now() + FILE_TIME;
-    let left = gh.token ? FILE_REQUESTS : 50;
-    let queue = pulls.map((i) => ({ i, page: 1, files: null }));
-    const mayRead = () => left > 0 && !gh.limited && Date.now() < late;
-    while (queue.length && mayRead()) {
-      const next = [];
-      for (const q of queue) {
-        if (!mayRead()) { next.push(q); continue; }
-        left--;
-        try {
-          const f = await gh.list(`/repos/${repo}/pulls/${q.i.number}/files`, q.page, q.page);
-          if (q.files) q.files.push(...f.items);
-          else items.push({ ...restItem(q.i, 'pull-request-files'), files: (q.files = f.items), number: q.i.number, threadId: q.i.node_id });
-          if (!f.complete && q.page < FILE_PAGES) next.push({ ...q, page: q.page + 1 });
-          else if (!f.complete) missed.push(`files of pull request #${q.i.number} (too many to read them all)`);
-        } catch (e) { missed.push(`files of pull request #${q.i.number} (${e.message})`); }
-      }
-      queue = next;
-    }
-    for (const q of queue) if (q.files) missed.push(`files of pull request #${q.i.number} (too many to read them all)`);
-    return r.complete && queue.every((q) => q.files);
+    return r.complete;
+  });
+  await part('pull request files', async () => {
+    const f = await pullFiles(gh, repo, start, { nextPage, requests: gh.token ? (nextPage ? WITH_STATE : FILE_REQUESTS) : 50, texts: items });
+    items.push(...f.items);
+    missed.push(...f.missed);
+    skipped = f.skipped;
+    return f.complete;
   });
   for (const [name, path, kind] of [['comments', 'issues/comments', 'issue-comment'], ['review comments', 'pulls/comments', 'review-comment']]) {
     await part(name, async () => {
       const r = await gh.list(`/repos/${repo}/${path}?sort=updated&direction=desc&since=${since}`);
-      for (const c of r.items) if (!c.minimized) items.push(restItem(c, kind, c.issue_url ?? c.pull_request_url));
+      for (const c of r.items) items.push({ ...restItem(c, kind, c.issue_url ?? c.pull_request_url), hidden: !!c.minimized });
       return r.complete;
     });
   }
@@ -207,7 +317,7 @@ export async function recentItems(gh, repo, hours) {
 
   if (!gh.token) {
     missed.push('discussions, review summaries and commit comments (these need a token)');
-    return { items, missed, blind };
+    return { items, missed, blind, skipped };
   }
   const [o, r] = repo.split('/');
   const pages = async (query, pick, visit) => {
@@ -224,7 +334,7 @@ export async function recentItems(gh, repo, hours) {
   };
   // cut off is fine as long as the rest is older than the window
   const whole = (c) => !c.pageInfo.hasPreviousPage || !c.nodes.length || Date.parse(c.nodes[0].createdAt) < start;
-  const add = (n, kind, thread) => { if (!n.isMinimized && recent(n)) items.push(gqlItem(n, kind, thread)); };
+  const add = (n, kind, thread) => { if (recent(n)) items.push({ ...gqlItem(n, kind, thread), hidden: n.isMinimized }); };
 
   await part('discussions', () => pages(DISCUSSIONS, (x) => (x.hasDiscussionsEnabled ? x.discussions : null), (d) => {
     items.push(gqlItem(d, 'discussion', d, titled(d)));
@@ -243,8 +353,6 @@ export async function recentItems(gh, repo, hours) {
       if (!whole(reviews)) queue.push({ p, before: reviews.pageInfo.startCursor });
     };
     const complete = await pages(REVIEWS, (x) => x.pullRequests, (p) => {
-      const text = items.find((i) => i.kind === 'pull-request' && i.number === p.number);
-      if (text) text.ref = p.headRefName;
       visit(p, p.reviews);
       return true;
     });
@@ -265,11 +373,11 @@ export async function recentItems(gh, repo, hours) {
     for (const n of c.nodes) add(n, 'commit-comment');
     return whole(c);
   });
-  return { items, missed, blind };
+  return { items, missed, blind, skipped };
 }
 
 export async function inspectAll(items, opts) {
-  const scored = items.filter((i) => !TRUSTED.has(i.association) && i.userType !== 'Bot' && analyze(i.body, opts).score > 0);
+  const scored = items.filter((i) => !i.hidden && !TRUSTED.has(i.association) && i.userType !== 'Bot' && analyze(i.body, opts).score > 0);
   const posts = scored.map((i) => ({ text: i.body, thread: i.threadId ?? `${i.number ?? i.url}`, author: i.login }));
   for (const n of repeatedPosts(posts)) scored[n].repeated = true;
   const out = [];
@@ -277,49 +385,5 @@ export async function inspectAll(items, opts) {
   return out;
 }
 
-/** What `analyzeFiles` could not look at, for the list of things that were not checked. */
 export const unreadFiles = (results) => results.filter((r) => r.unread)
-  .map((r) => `files of pull request #${r.item.number} (GitHub does not show what is in ${r.unread} of them)`);
-
-// changes when the post is edited, so an approved post cannot be swapped later
-export const fingerprint = (item) => createHash('sha256').update(`${item.nodeId}\n${item.files ? JSON.stringify(item.files.map((f) => [f.filename, f.patch ?? f.sha])) : item.body}`).digest('hex').slice(0, 16);
-
-const MARKER = /^<!-- rsguard((?: [0-9a-f]{16})*) -->/;
-
-/** Posts we already hid in this thread, or null if this is not one of our warnings. */
-export function readMarker(body) {
-  const m = MARKER.exec(body ?? '');
-  return m && m[1].split(' ').filter(Boolean);
-}
-
-const NOTE = /^<!-- rsguard-note((?: [0-9a-f]{16})*) -->/;
-
-/** File changes we already reported in this pull request, or null if this is not one of our notes. */
-export function readNote(body) {
-  const m = NOTE.exec(body ?? '');
-  return m && m[1].split(' ').filter(Boolean);
-}
-
-export function noteComment(prints, signals) {
-  return [
-    `<!-- rsguard-note${prints.slice(-200).map((p) => ` ${p}`).join('')} -->`,
-    '> [!NOTE]',
-    '> A maintainer should look at these changes before merging:',
-    ...signals.map((s) => `> - ${s.text}`),
-    '>',
-    '> <sub>Honest pull requests do this too, so this is no verdict. Remove the label when you have looked. rsGuard uses this note to remember these files, so leave it here. It speaks up again only when they change.</sub>',
-  ].join('\n');
-}
-
-export function warningComment(prints, hidden) {
-  return [
-    `<!-- rsguard${prints.slice(-200).map((p) => ` ${p}`).join('')} -->`,
-    '> [!CAUTION]',
-    `> A post in this thread contains a command or download that looks like malware${hidden ? ', so it was hidden automatically' : ''}.`,
-    '> **Please do not run it or open it.**',
-    '>',
-    '> If you already did, disconnect that computer from the internet, scan it, and change your passwords from a different device.',
-    '>',
-    '> <sub>rsGuard checks the text, not the person, and it can be wrong. If this was your post, ask a maintainer to look at it. Maintainers can unhide it, remove the label and delete this comment. rsGuard will leave the post alone unless it is edited.</sub>',
-  ].join('\n');
-}
+  .map((r) => `files of pull request #${r.item.number} (could not read what is in ${r.unread} of them)`);
