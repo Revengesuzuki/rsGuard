@@ -69,17 +69,21 @@ export async function inspect(item, opts) {
     const isThreadAuthor = !isOpening && !!item.threadAuthor && item.threadAuthor === item.login;
     const gap = (Date.parse(item.createdAt) - Date.parse(item.threadCreatedAt)) / 1000;
     const learned = await learnedAddresses(opts).catch((e) => { unsure = e; return []; });
-    result = analyze(item.body, {
+    // lots of people sign up just to report a bug
+    const age = gh && !isOpening ? await gh.accountAgeDays(item.login) : null;
+    const judge = (accountAgeDays) => analyze(item.body, {
       ...ctx,
       learned,
       isThreadAuthor,
-      // lots of people sign up just to report a bug
-      accountAgeDays: gh && !isOpening ? await gh.accountAgeDays(item.login) : null,
+      accountAgeDays,
       replySeconds: HIDEABLE.has(item.kind) && !isThreadAuthor && Number.isFinite(gap) ? gap : null,
       previousBody: item.previousBody,
       editDelaySeconds: (Date.parse(item.updatedAt) - Date.parse(item.createdAt)) / 1000,
       repeated: item.repeated,
     });
+    result = judge(age ?? null);
+    // nor may a missing answer about the account look like missing evidence
+    if (age === undefined && result.hold === 'evidence' && !judge(0).hold) result.hold = 'unchecked';
     if (unsure && !result.hold) result.hold = 'unchecked';
   }
   return { item, ...result, verdict: verdict(result, { warnAt, hideAt }) };
@@ -249,8 +253,12 @@ export async function inspectAll(items, opts) {
   return out;
 }
 
+/** What `analyzeFiles` could not look at, for the list of things that were not checked. */
+export const unreadFiles = (results) => results.filter((r) => r.unread)
+  .map((r) => `files of pull request #${r.item.number} (GitHub does not show what is in ${r.unread} of them)`);
+
 // changes when the post is edited, so an approved post cannot be swapped later
-export const fingerprint = (item) => createHash('sha256').update(`${item.nodeId}\n${item.files ? JSON.stringify(item.files.map((f) => [f.filename, f.patch])) : item.body}`).digest('hex').slice(0, 16);
+export const fingerprint = (item) => createHash('sha256').update(`${item.nodeId}\n${item.files ? JSON.stringify(item.files.map((f) => [f.filename, f.patch ?? f.sha])) : item.body}`).digest('hex').slice(0, 16);
 
 const MARKER = /^<!-- rsguard((?: [0-9a-f]{16})*) -->/;
 

@@ -61,6 +61,7 @@ export class GitHub {
     return r.data;
   }
 
+  /** Null when there is no such account, undefined when GitHub did not answer. */
   async accountAgeDays(login) {
     if (!LOGIN.test(login ?? '')) return null;
     if (!this.users.has(login)) {
@@ -70,9 +71,12 @@ export class GitHub {
         age = (Date.now() - Date.parse(u.created_at)) / 86_400_000;
       } catch (e) {
         // score without the age, but only a deleted account is normal
-        if (e.status !== 404) this.problems.add(`age of an account (${e.message.replace(/\/users\/\S+/, '/users')})`);
+        if (e.status !== 404) {
+          this.problems.add(`age of an account (${e.message.replace(/\/users\/\S+/, '/users')})`);
+          age = undefined;
+        }
       }
-      this.users.set(login, Number.isFinite(age) ? age : null);
+      this.users.set(login, age === undefined || Number.isFinite(age) ? age : null);
     }
     return this.users.get(login);
   }
@@ -147,7 +151,7 @@ export class GitHub {
   async thread(repo, item) {
     if (item.threadId) {
       // our own comment can be near the top or the bottom of a long thread
-      const part = 'id labels(first:50){nodes{name}} first:comments(first:50){nodes{id body author{login}}} last:comments(last:100){nodes{id body author{login}}}';
+      const part = 'id labels(first:50){nodes{name}} first:comments(first:50){nodes{id body author{login __typename}}} last:comments(last:100){nodes{id body author{login __typename}}}';
       const d = await this.graphql(`query($id:ID!){node(id:$id){... on Discussion{${part}} ... on Issue{${part}} ... on PullRequest{${part}}}}`, { id: item.threadId });
       const n = d?.node;
       if (!n) throw new Error('Could not read the thread');

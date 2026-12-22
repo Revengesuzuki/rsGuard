@@ -1,6 +1,6 @@
 import { appendFileSync, readFileSync } from 'node:fs';
 import { GitHub } from './github.js';
-import { HIDEABLE, fingerprint, inspectAll, itemFromEvent, noteComment, pullItems, readMarker, readNote, recentItems, warningComment } from './scan.js';
+import { HIDEABLE, fingerprint, inspectAll, itemFromEvent, noteComment, pullItems, readMarker, readNote, recentItems, unreadFiles, warningComment } from './scan.js';
 
 const input = (name) => (process.env[`INPUT_${name.toUpperCase()}`] ?? '').trim();
 const number = (name, min, max) => {
@@ -19,12 +19,13 @@ const HOLD = {
   unchecked: 'GitHub did not answer every question about it, so it stays visible',
 };
 
-// Reasons that an attacker can write into the post as well. It stays visible, but not without a warning.
-const DISPUTED = new Set(['question', 'warning', 'quote', 'own-thread']);
+// It stays visible, but not without a warning: an attacker can write most of these reasons into the post,
+// and use up the requests that GitHub allows.
+const DISPUTED = new Set(['question', 'warning', 'quote', 'own-thread', 'unchecked']);
 const needsWarning = (r, o) => r.verdict === 'suspicious' && DISPUTED.has(r.hold) && r.score >= o.hideAt;
 
-// anyone can copy our comment, so check who wrote it
-const byUs = (thread, o) => thread.comments.filter((c) => c.author?.login?.replace(/\[bot\]$/, '') === o.botLogin);
+// anyone can copy our comment, so check who wrote it. A person can have the same name as a bot.
+const byUs = (thread, o) => thread.comments.filter((c) => c.author?.login?.replace(/\[bot\]$/, '') === o.botLogin && (!o.isBot || c.author.__typename === 'Bot'));
 const warningsIn = (thread, o) => byUs(thread, o).filter((c) => readMarker(c.body));
 
 async function postWarning(o, item, thread, text) {
@@ -78,14 +79,17 @@ async function act(r, o) {
     if (seen) return ['none (already reported)'];
     if (o.sweep && !doubtful && ['issue', 'issue-comment', 'discussion', 'discussion-comment'].includes(item.kind)) return ['none (only reported)'];
     const warn = doubtful && o.reply && !warningsIn(thread, o).length;
+    // a post that GitHub did not answer about can still be hidden by the next sweep
+    const settled = r.hold !== 'unchecked';
     if (warn) {
       await postWarning(o, item, thread, warningComment([], false));
       // otherwise the next sweep posts it again after a maintainer has deleted it
-      await remember();
+      if (settled) await remember();
     }
     if (!o.reviewLabel || [o.label, o.reviewLabel].some((l) => thread.labels.includes(l))) return [warn ? 'warning posted' : 'none (already labelled)'];
     await o.gh.addLabel(o.repo, thread.id, o.reviewLabel, REVIEW);
-    if (!hide && !warn) await remember();
+    // or puts back a label that a maintainer has removed
+    if ((!hide || o.sweep) && !warn && settled) await remember();
     return ['labelled for review', ...(warn ? ['warning posted'] : [])];
   }
 
@@ -126,6 +130,8 @@ async function main() {
   const o = {
     gh, repo, label: input('label'), reviewLabel: input('review-label'), ignoreLabel: input('ignore-label'), reply: input('reply') === 'true',
     botLogin: input('bot-login').replace(/\[bot\]$/, ''),
+    // tokens of an app start with ghs_
+    isBot: /^github-actions$|\[bot\]$/.test(input('bot-login')) || input('token').startsWith('ghs_'),
     allow: input('allow').split(/[\s,]+/).filter(Boolean),
     warnAt: number('warn-at', 1, 100), hideAt: number('hide-at', 1, 100),
   };
@@ -148,7 +154,9 @@ async function main() {
     }
   }
 
-  const flagged = (await inspectAll(items, o)).filter((r) => r.verdict !== 'clean').sort((a, b) => (b.verdict === 'malicious') - (a.verdict === 'malicious') || b.score - a.score);
+  const results = await inspectAll(items, o);
+  missed.push(...unreadFiles(results));
+  const flagged = results.filter((r) => r.verdict !== 'clean').sort((a, b) => (b.verdict === 'malicious') - (a.verdict === 'malicious') || b.score - a.score);
   const rows = [];
   const errors = o.errors = [];
   let changed = 0;
