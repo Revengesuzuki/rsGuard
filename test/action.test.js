@@ -63,7 +63,13 @@ async function run({ event = 'issue_comment', payload = {}, inputs = {}, age = 4
       if (path.startsWith('/repos/acme/app/labels/')) return labelExists ? send({ node_id: 'L_1' }) : send({}, 404);
       if (path === '/repos/acme/app/pulls/8' && pull.node_id) return send(pull);
       if (path.endsWith('/pulls/8/reviews')) return send(rest.reviews ?? []);
-      if (path.endsWith('/pulls/8/files')) return send(rest.files ?? []);
+      if (/\/pulls\/\d+\/files$/.test(path) && rest.files) {
+        const from = (Number(/[?&]page=(\d+)/.exec(req.url)[1]) - 1) * 100;
+        const files = Array.isArray(rest.files) ? { 8: rest.files } : rest.files;
+        const list = files[path.split('/').at(-2)];
+        return list ? send(list.slice(from, from + 100)) : send({}, 500);
+      }
+      if (path.endsWith('/pulls/8/files')) return send([]);
       if (path === '/repos/acme/app/issues') return send(rest.issues ?? []);
       if (path.endsWith('/issues/comments')) return send(rest.comments ?? []);
       if (path.endsWith('/pulls/comments')) return send(rest.reviewComments ?? []);
@@ -347,6 +353,22 @@ test('another run creating the label first is not an error', async () => {
   const r = await run({ payload: comment(), inputs: protect, broken: (name, n) => { if (name.includes('/labels/') && !made) return 404; if (name.endsWith('/labels')) { made = true; return 422; } return 0; } });
   assert.equal(r.code, 0, r.out);
   assert.deepEqual(r.names, ['hide', 'label', 'warn']);
+});
+test('a bad file behind hundreds of others is found', async () => {
+  const pull = (n) => post(`PR_${n}`, { number: n, title: 'y', body: 'Small cleanup', pull_request: {} });
+  const many = (n) => Array.from({ length: n }, (_, i) => ({ filename: `f${i}`, patch: '+x' }));
+  const bad = { filename: '.vscode/tasks.json', patch: '@@\n+ "runOptions": { "runOn": "folderOpen" }' };
+  const sweep = (issues, files) => run({ event: 'schedule', inputs: protect, rest: { issues, files } });
+  for (const before of [299, 300, 2900]) {
+    const r = await sweep([pull(8)], [...many(before), bad]);
+    assert.deepEqual(r.names, ['label', 'warn'], String(before));
+    assert.doesNotMatch(r.summary, /too many/);
+  }
+  // six huge ones use up the requests, but the small one behind them is still read
+  const huge = [11, 12, 13, 14, 15, 16];
+  const r = await sweep([...huge, 8].map(pull), { ...Object.fromEntries(huge.map((n) => [n, many(3000)])), 8: [bad] });
+  assert.match(r.out, /auto-run-task/);
+  assert.match(r.summary, /files of pull request #16 \(too many/);
 });
 test('one unreadable pull request does not stop the others', async () => {
   const pull = (n) => post(`PR_${n}`, { number: n, title: 'y', body: 'Small cleanup', pull_request: {} });
