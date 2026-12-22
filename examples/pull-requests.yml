@@ -1,0 +1,36 @@
+# Optional. Copy to .github/workflows/rsguard-pull-requests.yml
+# Checks a pull request right after it is opened or gets a new commit, and not only
+# at the next sweep. Keep the sweep, it also checks reviews, releases and commit comments.
+#
+# This event runs with write access although the pull request comes from a stranger. That is
+# safe here because nothing is checked out: rsGuard reads the files through the API and never
+# runs them. Do not add other steps to this file.
+#
+# GitHub blocks pull_request_target in public repositories by default. Open Settings > Actions >
+# Policies and allow the event for this one file. Until then each run ends with "Startup
+# failure" and checks nothing. Scanners such as zizmor will still mention it.
+name: rsGuard pull requests
+on:
+  pull_request_target:
+    types: [opened, reopened, synchronize, edited]
+
+permissions: {}
+
+jobs:
+  rsguard:
+    if: ${{ !contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.pull_request.author_association) }}
+    # The same group as in protect.yml. Nothing is stopped halfway, or a warning could be lost.
+    concurrency:
+      group: rsguard-thread-${{ github.event.pull_request.number }}
+      queue: max
+    runs-on: ubuntu-slim
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      issues: write
+      pull-requests: write
+    steps:
+      # Safer: replace v2.0.0-beta.1 with the full commit SHA of the release.
+      - uses: Revengesuzuki/rsguard@v2.0.0-beta.1
+        with:
+          mode: protect

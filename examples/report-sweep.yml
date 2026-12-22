@@ -1,18 +1,24 @@
 # Copy to .github/workflows/rsguard-sweep.yml
 # Checks what report.yml cannot see: pull requests, reviews, releases and commit comments.
-# Pull request events from forks only get a read-only token, so this runs hourly.
+# Pull request events from forks only get a read-only token, so this is planned every 15
+# minutes. GitHub often starts it much later, so a push to the default branch starts it too.
+# In a private repository each run costs Actions minutes. '17 * * * *' runs it hourly.
 # It is a separate file because GitHub turns off a workflow with a schedule after
 # 60 days without activity. The check of new posts goes on when that happens.
 name: rsGuard sweep
 on:
   schedule:
-    - cron: '17 * * * *'
+    - cron: '7,22,37,52 * * * *'
+  push:
   workflow_dispatch:
 
 permissions: {}
 
 jobs:
   rsguard:
+    if: ${{ github.event_name != 'push' || github.ref == format('refs/heads/{0}', github.event.repository.default_branch) }}
+    # two runs at once would do the same work twice
+    concurrency: rsguard-sweep
     runs-on: ubuntu-slim
     timeout-minutes: 10
     permissions:
@@ -21,7 +27,21 @@ jobs:
       pull-requests: read
       discussions: read
     steps:
-      # Safer: replace v1.3.4 with the full commit SHA of the release.
-      - uses: Revengesuzuki/rsguard@v1.3.4
+      # Remembers what was read, so files are read again only after a new commit and a late run
+      # goes back to the one before it. Without the two cache steps rsGuard works too, but reads more.
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: rsguard-state.json
+          key: rsguard-state-none
+          restore-keys: rsguard-state-
+      # Safer: replace v2.0.0-beta.1 with the full commit SHA of the release.
+      - uses: Revengesuzuki/rsguard@v2.0.0-beta.1
+        id: rsguard
         with:
           mode: report
+          state-file: rsguard-state.json
+      - if: ${{ !cancelled() && steps.rsguard.outputs.state-changed == 'true' }}
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: rsguard-state.json
+          key: rsguard-state-${{ github.run_id }}-${{ github.run_attempt }}
