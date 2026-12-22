@@ -4,7 +4,7 @@ rsGuard adds up the points of every rule that matches. From 40 a post is suspici
 only with at least one rule of each kind: **danger**, **lure** and **proof**. A covert command, or a PowerShell download
 with a disguised address, needs no lure. Rules marked with a dash only add points.
 
-`patched-build`, `fix-archive` and `workflow-code` only ask for a review. The first two are left out when a post also
+`patched-build`, `fix-archive`, `support-chat` and `workflow-code` only ask for a review. The first two are left out when a post also
 contains something dangerous, so they never help to hide a comment.
 
 A download command without any sales talk scores nothing, because developers post those all day. The exception is a reply
@@ -18,7 +18,7 @@ not count.
 The wording rules know English and 16 other languages, listed in [engine/languages.js](../engine/languages.js). Lures in
 other languages have hardly been reported on GitHub so far, so the lists are a precaution.
 
-Evidence says where the trick has been reported, as far as known on 20 December 2026. "Precaution" means no report was
+Evidence says where the trick has been reported, as far as known on 22 December 2026. "Precaution" means no report was
 found. The reports are listed in [sources.md](sources.md).
 
 ## Commands
@@ -76,6 +76,7 @@ found. The reports are listed in [sources.md](sources.md).
 |---|---:|---|---|---|
 | `oauth-link` | 25 | - | Seen on GitHub | Link that gives an app access to your GitHub account |
 | `device-code` | 25 | - | Seen elsewhere | Asks you to enter a sign-in code for someone else's device |
+| `support-chat` | 40 | - | Seen on GitHub | Sends you to a "support" chat on a free web host |
 
 ## AI assistants
 
@@ -87,9 +88,15 @@ found. The reports are listed in [sources.md](sources.md).
 
 ## Pull request files
 
+Only `auto-run-task` and `hidden-code` lead to the public warning. The others ask for a review, also when several match,
+because honest pull requests do these things as well.
+
 | Rule | Points | Kind | Evidence | Meaning |
 |---|---:|---|---|---|
 | `auto-run-task` | 75 | - | Seen on GitHub | Adds an editor task that runs by itself when the folder is opened |
+| `hidden-code` | 60 | - | Seen on GitHub | Adds code far outside the visible part of a line, or inside a font or image file |
+| `scrambled-code` | 40 | - | Seen on GitHub | Adds code that was scrambled so nobody can read it |
+| `weaker-workflow` | 40 | - | Seen on GitHub | Outsider takes a protection out of a workflow |
 | `agent-config` | 40 | - | Shown by researchers | Outsider changes a file that AI assistants take orders from |
 
 ## Workflows

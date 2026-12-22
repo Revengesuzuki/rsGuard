@@ -126,3 +126,11 @@
 {"id": "password-plain", "expect": "clean", "text": "Screenshots: https://drive.google.com/file/d/abc/view\nThe password is saved in plain text."}
 {"id": "backtick-branch", "expect": "clean", "ctx": {"ref": "refactor-from-`ngOnChanges`-to-`afterRenderEffect`"}, "text": "Small refactoring"}
 {"id": "jquery-title", "expect": "clean", "ctx": {"title": "jQuery $(id) selector fails"}, "text": "It returns an empty list."}
+{"id": "live-chat-widget", "expect": "clean", "text": "The live chat widget crashes on load. Demo: https://widget-demo.netlify.app"}
+{"id": "dark-mode-support", "expect": "clean", "text": "I added support for dark mode, preview: https://my-preview.vercel.app"}
+{"id": "quoted-support-chat", "expect": "clean", "text": "> contact our support agent https://wallet-desk.vercel.app\nThis one looks odd, can somebody remove it?"}
+{"id": "failed-logs-zip", "expect": "clean", "text": "Logs of the failed update: https://www.dropbox.com/s/x/update-failed-logs.zip"}
+{"id": "branch-archive", "expect": "clean", "text": "Code of my branch: https://github.com/some/tool/archive/refs/heads/fix-login.zip"}
+{"id": "title-version", "expect": "clean", "ctx": {"title": "fix $(cat VERSION) in Makefile"}, "text": "It fails when the file is missing."}
+{"id": "title-zsh", "expect": "clean", "ctx": {"title": "Add `zsh`; bash still missing"}, "text": "Completions for more shells."}
+{"id": "helpdesk-demo", "expect": "clean", "text": "I could put together a small comparison using the helpdesk example. Live demo: https://somebody.github.io/tool/chat.html"}

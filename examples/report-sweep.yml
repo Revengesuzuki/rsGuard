@@ -1,5 +1,5 @@
 # Copy to .github/workflows/rsguard-sweep.yml
-# Checks what report.yml cannot see: pull requests, reviews and commit comments.
+# Checks what report.yml cannot see: pull requests, reviews, releases and commit comments.
 # Pull request events from forks only get a read-only token, so this runs hourly.
 # It is a separate file because GitHub turns off a workflow with a schedule after
 # 60 days without activity. The check of new posts goes on when that happens.
@@ -21,7 +21,7 @@ jobs:
       pull-requests: read
       discussions: read
     steps:
-      # Safer: replace v1.2.1 with the full commit SHA of the release.
-      - uses: Revengesuzuki/rsguard@v1.2.1
+      # Safer: replace v1.3.0 with the full commit SHA of the release.
+      - uses: Revengesuzuki/rsguard@v1.3.0
         with:
           mode: report

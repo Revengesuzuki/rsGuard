@@ -21,7 +21,7 @@ const node = (id, over = {}) => ({
 const page = (nodes, more = false) => ({ pageInfo: { hasNextPage: false, hasPreviousPage: more, endCursor: null }, nodes });
 
 /** Run the real entry point against a fake GitHub. */
-async function run({ event = 'issue_comment', payload = {}, inputs = {}, age = 48 * HOUR, thread = {}, hideFails = false, rest = {}, gql = {}, labelExists = true, readme = '', broken = () => 0, threadUser = 'reporter', entry = ['src/main.js'], env = {}, state = () => ({}), pull = {}, gone = [] }) {
+async function run({ event = 'issue_comment', payload = {}, inputs = {}, age = 48 * HOUR, thread = {}, hideFails = false, rest = {}, gql = {}, labelExists = true, readme = '', broken = () => 0, threadUser = 'reporter', entry = ['src/main.js'], env = {}, state = () => ({}), pull = {}, gone = [], rights = {} }) {
   const calls = [];
   const tries = {};
   const seen = []; // posts we left our reaction on
@@ -35,6 +35,11 @@ async function run({ event = 'issue_comment', payload = {}, inputs = {}, age = 4
       const name = path === '/graphql' ? /minimizeComment|addLabelsToLabelable|addComment|addReaction|reactionGroups/.exec(body.query)?.[0] ?? 'query' : path;
       const bad = broken(name, (tries[name] = (tries[name] ?? 0) + 1));
       if (bad) return send({}, bad);
+      if (path.includes('/collaborators/')) {
+        const r = rights[path.split('/').at(-2)];
+        return r ? send(r) : send({}, 404);
+      }
+      if (path.endsWith('/releases')) return send(rest.releases ?? []);
       if (path.startsWith('/users/')) return send({ created_at: iso(age) });
       if (path === '/graphql') {
         const q = body.query;
@@ -397,4 +402,39 @@ test('the command line tool scans without changing anything', async () => {
   assert.equal(missing.code, 2);
   assert.match(missing.out, /^Cannot read no-such-file \(ENOENT\)$/m);
   assert.match(anonymous.out, /need a token/);
+});
+test('a member who looks like a stranger is left alone', async () => {
+  for (const rights of [{ newbie: { permission: 'write', role_name: 'write' } }, { newbie: { permission: 'read', role_name: 'triage' } }]) {
+    const r = await run({ payload: comment(), inputs: protect, rights });
+    assert.equal(r.code, 0, r.out);
+    assert.deepEqual(r.names, []);
+    assert.match(r.summary, /the author can write to this repository/);
+  }
+  assert.equal((await run({ payload: comment(), inputs: protect, rights: { newbie: { permission: 'read', role_name: 'read' } } })).names[0], 'hide');
+});
+test('nothing is hidden while GitHub does not say who the author is', async () => {
+  const at = (code) => (name) => (name.includes('/collaborators/') ? code : 0);
+  const r = await run({ payload: comment(), inputs: protect, broken: at(500) });
+  assert.ok(!r.names.includes('hide'));
+  assert.match(r.summary, /did not answer every question/);
+  assert.doesNotMatch(r.summary + r.out, /newbie/);
+  // a token that may not ask is no reason to stop working
+  assert.equal((await run({ payload: comment(), inputs: protect, broken: at(403) })).names[0], 'hide');
+});
+test('the sweep reads new releases', async () => {
+  const release = (over) => ({ ...post('R_1', { body: SPLIT }), name: 'v2', author: USER, user: undefined, published_at: iso(HOUR), draft: false, ...over });
+  const sweep = (over) => run({ event: 'schedule', inputs: protect, rest: { releases: [release(over)] } });
+  const bad = await sweep();
+  assert.equal(bad.code, 1);
+  assert.match(bad.out, /release looks like malware/);
+  assert.deepEqual(bad.names, []);
+  assert.equal((await sweep({ draft: true })).code, 0);
+  assert.equal((await sweep({ created_at: iso(90 * HOUR), published_at: iso(80 * HOUR), updated_at: iso(80 * HOUR) })).code, 0);
+});
+test('the trial sums up what protect mode would do', async () => {
+  const comments = [post('IC_1'), post('IC_2', { body: ASKS, created_at: iso(500 * HOUR), updated_at: iso(500 * HOUR) })];
+  const r = await run({ event: 'workflow_dispatch', inputs: { 'sweep-hours': '720' }, rest: { comments } });
+  assert.equal(r.code, 0, r.out);
+  assert.match(r.summary, /would hide 1 and label 1 of them/);
+  assert.deepEqual(r.names, []);
 });

@@ -5,6 +5,7 @@ export function loadCorpus(name) {
   return readFileSync(new URL(`../corpus/${name}.jsonl`, import.meta.url), 'utf8').split('\n').filter(Boolean).map((l) => {
     const o = JSON.parse(l);
     for (const k of ['text', 'previous']) if (o[k]) o[k] = o[k].replaceAll('¦', '');
+    for (const k in o.ctx) if (typeof o.ctx[k] === 'string') o.ctx[k] = o.ctx[k].replaceAll('¦', '');
     return o;
   });
 }

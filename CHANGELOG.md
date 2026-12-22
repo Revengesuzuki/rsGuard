@@ -1,5 +1,19 @@
 # Changelog
 
+## 1.3.0
+
+- New: a trial in one file. [`examples/try.yml`](examples/try.yml) lists what rsGuard would have done to the posts of the
+  last 30 days, and changes nothing.
+- New: replies that send people to a "support" chat on a free web host get the label for review.
+- New checks of pull request files: code pushed far out of view or hidden in a font or image file gets the warning.
+  Scrambled code, and workflows that lose a protection such as a pinned version, get the label for review.
+- New: the hourly check reads releases too. A release that a workflow publishes did not start rsGuard before.
+- New: before rsGuard acts on a post, it asks GitHub whether the author can write to the repository. That protects members
+  who keep their membership private.
+- Changed: `fix-archive` also covers `.exe`, `.msi` and Codeberg, and ignores logs, fonts and branch downloads.
+- Changed: `workflow-code` no longer flags titles such as "fix $(cat VERSION)", and finds more ways to read a token.
+- The report says how many posts protect mode would hide and label.
+
 ## 1.2.1
 
 Security release. Please update. Several of these problems came with 1.2.0.

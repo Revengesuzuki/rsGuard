@@ -10,6 +10,7 @@ export class GitHub {
   constructor(token) {
     this.token = token;
     this.users = new Map();
+    this.insiders = new Map();
     this.labels = new Map();
     this.issues = new Map();
     this.problems = new Set(); // lookups that failed, for the report
@@ -74,6 +75,29 @@ export class GitHub {
       this.users.set(login, Number.isFinite(age) ? age : null);
     }
     return this.users.get(login);
+  }
+
+  /**
+   * Can this account change the repository? A member who keeps the membership
+   * private looks like a stranger in every list. Null when GitHub did not answer.
+   */
+  async isInsider(repo, login) {
+    if (!LOGIN.test(login ?? '')) return false;
+    if (!this.insiders.has(login)) {
+      let inside = false;
+      try {
+        const p = await this.request('GET', `/repos/${repo}/collaborators/${login}/permission`);
+        inside = ['admin', 'write'].includes(p.permission) || ['maintain', 'triage'].includes(p.role_name);
+      } catch (e) {
+        // 404 is a stranger, 403 a token that may not ask
+        if (this.limited || ![403, 404].includes(e.status)) {
+          this.problems.add(`rights of an author (${e.message.replace(/\/collaborators\/\S+/, '/collaborators')})`);
+          inside = null;
+        }
+      }
+      this.insiders.set(login, inside);
+    }
+    return this.insiders.get(login);
   }
 
   async list(path, maxPages = 10) {

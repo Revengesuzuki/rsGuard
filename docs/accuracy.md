@@ -120,6 +120,23 @@ Every verdict was the same in both versions, also when every author was treated 
 A sentence can still turn a comment that would be hidden into one that only gets a warning and a label. No list of words
 can tell every honest question from a pretended one.
 
+## Check of version 1.3.0
+
+On 22 December 2026 version 1.3.0 ran next to 1.2.1 on the same posts:
+
+| Posts | Count | Hidden by 1.2.1 | Hidden by 1.3.0 | Labelled by 1.2.1 | Labelled by 1.3.0 |
+|---|---:|---:|---:|---:|---:|
+| New random hour from each of 70 days, November 2025 to December 2026 | 130,755 | 0 | 0 | 4 | 4 |
+
+No verdict changed. So this shows that the new rules stay quiet, and not that they find new attacks. The support chat rule
+was tried on all posts stored from earlier checks as well, about 1.2 million. It matched three replies, all from the same
+scam, and first also one harmless reply. The rule was narrowed after that.
+
+The archive holds no changed files. As a stand-in, the source files of about 480 popular npm and PyPI packages were read as
+if a pull request had added them. `hidden-code` first matched four files with very deep indentation, and its limit was
+raised. After that it matched nothing in 134,155 files of packages that had not been used before, and neither did
+`scrambled-code`. How often honest pull requests trigger `weaker-workflow` is unknown.
+
 ## What to keep in mind
 
 - The archive does not say who is a member of a project. Only owners were left out, so many posts counted here would have
@@ -131,7 +148,7 @@ can tell every honest question from a pretended one.
 
 ## Samples in this repository
 
-`npm run benchmark` runs 149 malicious and 128 harmless samples. They were written for this project, so they only show that
+`npm run benchmark` runs 155 malicious and 136 harmless samples. They were written for this project, so they only show that
 nothing broke. They carry a `¦` inside commands and addresses, and no name in them resolves to a live download.
 
 [Back to rsGuard](../README.md)
