@@ -1,5 +1,18 @@
 # Changelog
 
+## 1.3.4
+
+Security release. Please update. The rules are the same as in 1.3.3.
+
+- Fixed: the hourly check read the files of only the 50 pull requests that changed last, so many new ones could push a bad
+  one out of sight. It now reads one page of each pull request in turn, up to 400 pages or 4 minutes per run. The report
+  says what was left out.
+- Fixed: the hourly check read only the last 40 reviews of a pull request. It now goes back through all reviews of the
+  last 24 hours, up to 50 more requests per run.
+- Fixed: after a maintainer collapsed the warning, the next lure in that thread got no visible one. A new lure that stays
+  visible now gets a new warning, and new files that need a look get a new note.
+- When a pull request has more than 300 reviews, the check after a new comment says that it did not read them all.
+
 ## 1.3.3
 
 Security release. Please update.
