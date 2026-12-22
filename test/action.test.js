@@ -150,6 +150,34 @@ test('a lure that asks "is this safe?" stays visible, but with a warning', async
   // the same comment without the question is hidden, and the old warning is used for it
   assert.deepEqual((await run({ payload: comment(), inputs: protect, thread: ours('<!-- rsguard --> text') })).names, ['hide', 'label', 'update']);
 });
+const DRESSED = [`${SPLIT}\n\nCareful, there is also a comment here with malware, do not run that one.`, SPLIT.replace(/^/gm, '> ')];
+test('a lure dressed up as a warning or a quote gets a warning too', async () => {
+  for (const body of DRESSED) {
+    const live = await run({ payload: comment({ body }), inputs: protect });
+    assert.deepEqual([live.names, live.seen], [['warn', 'label'], ['IC_1']], body);
+    assert.doesNotMatch(live.calls[0].vars.body, /hidden automatically/);
+    const sweep = { event: 'schedule', inputs: protect, rest: { comments: [post('IC_1', { body })] } };
+    assert.deepEqual((await run(sweep)).names, ['warn', 'label'], 'the hourly check');
+    assert.deepEqual((await run({ ...sweep, state: () => EYES(0) })).names, [], 'after a maintainer deleted the warning');
+    assert.match((await run({ payload: comment({ body }) })).summary, /label this and post a warning/);
+  }
+});
+test('files that are pushed later get a new note, whatever was said about the text before', async () => {
+  const file = (over) => ({ filename: '.github/workflows/a.yml', patch: '@@\n+permissions: write-all', ...over });
+  const sweep = (files, over) => run({ event: 'schedule', inputs: protect, state: () => EYES(0), rest: { issues: [post('PR_8', { number: 8, title: 'y', body: 'Small cleanup', pull_request: {} })], files }, ...over });
+  const first = await sweep([file()]);
+  assert.deepEqual(first.names, ['label', 'warn']);
+  const note = first.calls[1].vars.body;
+  assert.match(note, /^<!-- rsguard-note [0-9a-f]{16} -->[\s\S]*takes a protection out of a workflow/);
+  assert.deepEqual((await sweep([file()], { thread: ours(note) })).names, [], 'the maintainer removed the label');
+  assert.deepEqual((await sweep([file(), { filename: 'README.md', patch: '+typo' }], { thread: ours(note) })).names, [], 'another file changed');
+  const more = await sweep([file(), { filename: 'AGENTS.md', patch: '+x' }], { thread: { ...ours(note), labels: ['needs-security-review'] } });
+  assert.deepEqual(more.names, ['update'], 'something new, although the label is still there');
+  assert.deepEqual((await sweep([file()], { thread: ours(note, 'mallory') })).names, ['label', 'warn'], 'a note by somebody else');
+  const quiet = { ...protect, reply: 'false' };
+  assert.deepEqual((await sweep([file()], { inputs: quiet, state: () => ({}) })).names, ['label']);
+  assert.deepEqual((await sweep([file()], { inputs: quiet })).names, [], 'without notes the reactions have to do');
+});
 test('a post that was deleted in the meantime gets no warning', async () => {
   for (const gone of [['IC_1'], ['I_7']]) {
     const r = await run({ payload: comment(), inputs: protect, gone });
@@ -251,8 +279,8 @@ test('install commands from the README are trusted, look-alikes are not', async 
 });
 test('the author of the thread is never hidden, also not by a sweep', async () => {
   const own = { ...comment(), issue: { ...issue, user: USER } };
-  assert.deepEqual((await run({ payload: own, inputs: protect })).names, ['label']);
-  assert.deepEqual((await run({ event: 'schedule', rest: { comments: [post('IC_1')] }, threadUser: USER.login, inputs: protect })).names, []);
+  assert.deepEqual((await run({ payload: own, inputs: protect })).names, ['warn', 'label']);
+  assert.deepEqual((await run({ event: 'schedule', rest: { comments: [post('IC_1')] }, threadUser: USER.login, inputs: protect })).names, ['warn', 'label']);
 });
 test('the ignore label stops every change', async () => {
   assert.deepEqual((await run({ payload: comment(), inputs: protect, thread: { labels: ['rsguard-ignore'] } })).names, []);
@@ -267,7 +295,7 @@ test('a first-time contributor label does not earn trust', async () => {
 });
 test('a warning to others is never hidden', async () => {
   const r = await run({ payload: comment({ body: `Do not run this, it is malware:\n${LURE}` }), inputs: protect });
-  assert.deepEqual(r.names, ['label']);
+  assert.deepEqual(r.names, ['warn', 'label']);
   assert.match(r.summary, /warns others/);
 });
 test('a failed hide fails the run', async () => {

@@ -88,8 +88,8 @@
     old?.remove();
     const result = rsGuard.analyze(text, { repo: repoName() });
     const kind = rsGuard.verdict(result);
-    // "is this safe?" keeps a comment visible, but nobody has to copy the command
-    const block = kind === 'malicious' || (result.hold === 'question' && result.score >= 60);
+    // a question or a warning keeps a comment visible, but nobody has to copy the command
+    const block = kind === 'malicious' || (['question', 'warning', 'quote'].includes(result.hold) && result.score >= 60);
     level.set(body, block);
     body.classList.toggle('rsguard-blocked', block && !allowed.has(body));
     // half of all READMEs contain an install command, so only show clear cases there

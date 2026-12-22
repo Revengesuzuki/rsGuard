@@ -1,5 +1,19 @@
 # Changelog
 
+## 1.3.1
+
+Security release. Please update.
+
+- Fixed: a lure dressed up as a warning or a quote stayed visible with nothing but a label. It still stays visible, because
+  honest people warn and quote too, but the thread now gets the public warning. The hourly check does the same.
+- Fixed: when rsGuard had already marked a pull request, files pushed later were not reported if they only ask for a review.
+  rsGuard now leaves a short note in the pull request that says what to look at, and remembers the files by it. The note
+  needs `reply: true`, which is the default.
+- Fixed: an encoded or downloaded script inside `$(...)`, written for a workflow and not for a reader, was called clean. It
+  gets the label for review.
+- Browser extension: copying is also blocked for a dangerous command inside a warning or a quote. One click allows it.
+- Hiding, unhiding, editing, labelling and warning were tried on the real GitHub for the first time, with version 1.3.0.
+
 ## 1.3.0
 
 - New: a trial in one file. [`examples/try.yml`](examples/try.yml) lists what rsGuard would have done to the posts of the

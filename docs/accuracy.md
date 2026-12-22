@@ -137,6 +137,24 @@ if a pull request had added them. `hidden-code` first matched four files with ve
 raised. After that it matched nothing in 134,155 files of packages that had not been used before, and neither did
 `scrambled-code`. How often honest pull requests trigger `weaker-workflow` is unknown.
 
+## Check of version 1.3.1
+
+On 22 December 2026 version 1.3.1 ran next to 1.3.0 on hours that were picked after its rules were finished:
+
+| Posts | Count | Hidden by 1.3.0 | Hidden by 1.3.1 | Labelled by 1.3.0 | Labelled by 1.3.1 |
+|---|---:|---:|---:|---:|---:|
+| 110 random hours, November 2025 to December 2026 | 177,266 | 1 | 1 | 11 | 15 |
+
+The four new labels are all shell code aimed at a workflow, in repositories that look like security exercises. Since 1.3.1
+a dangerous post that stays visible gets the public warning. That happened once in this data, on one of these four posts.
+
+The changed files of 1,284 pull requests from forks were read with git, as they were when the pull request was opened. 16 of
+them (1.2%) would get a label: 13 for `agent-config` and 3 for `weaker-workflow`. All three add `pull_request_target`.
+Of the 64 that touch a workflow, that is 4.7%. The sample leaves out pull requests that changed after they were opened.
+
+Hiding, unhiding, editing, labelling and warning were tried on the real GitHub with version 1.3.0, in a test repository
+with one account. The comment was hidden within 25 seconds. Pull requests from forks were not tried there.
+
 ## What to keep in mind
 
 - The archive does not say who is a member of a project. Only owners were left out, so many posts counted here would have
@@ -148,7 +166,7 @@ raised. After that it matched nothing in 134,155 files of packages that had not 
 
 ## Samples in this repository
 
-`npm run benchmark` runs 155 malicious and 136 harmless samples. They were written for this project, so they only show that
+`npm run benchmark` runs 158 malicious and 138 harmless samples. They were written for this project, so they only show that
 nothing broke. They carry a `¦` inside commands and addresses, and no name in them resolves to a live download.
 
 [Back to rsGuard](../README.md)

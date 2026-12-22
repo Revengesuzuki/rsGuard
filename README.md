@@ -34,7 +34,8 @@ that it is not normal advice. From 40 points it is *suspicious* and gets a label
 command, a password in a log or a new account is not a problem by itself.
 
 These always stay visible: comments that quote or warn about an attack or ask "is this safe?", and comments by the person
-who opened the thread. Below a dangerous comment that asks, rsGuard posts its warning.
+who opened the thread. An attacker can write such a sentence too, so if the command in it is dangerous, rsGuard posts its
+warning in the thread.
 
 <sub>The screenshots show real rsGuard output on invented posts, on a test page.</sub>
 
@@ -166,7 +167,7 @@ Fake security alerts with a link that gives an app access to your GitHub account
 <br>
 
 Orders hidden in HTML comments or invisible text, and pull requests from outsiders that change files such as
-`AGENTS.md`.
+`AGENTS.md`. When files need a second look, rsGuard leaves a short note in the pull request.
 </details>
 
 <details>
@@ -200,10 +201,10 @@ Then please [report it](https://github.com/Revengesuzuki/rsguard/issues/new/choo
 - **New tricks can get through.** The two big campaigns it was built on are caught almost completely. How it does against
   the next one is unknown.
 - **The email may already be out.** GitHub can notify people before the comment is hidden.
-- **It was not tested in a live repository yet.** The rules ran on real posts, but hiding, labelling and warning were only
-  tested against an imitation of GitHub. Start with report mode.
+- **It is young.** Hiding, unhiding, labelling and warning work in a live test repository with one account. Pull requests
+  from forks were not tried there yet. Start with report mode.
 - **Hidden team membership:** members of an organization can keep their membership private and then look like strangers. rsGuard
-  asks GitHub for their rights before it acts, but whether the answer is right for them was not tested live either.
+  asks GitHub for their rights before it acts, but whether the answer is right for them was not tested live.
 - **Only comments and reviews can be hidden.** Issue, pull request and discussion text gets the label and the warning.
   Release notes and commit comments are only reported.
 - **Some checks run hourly:** pull request text and files, reviews and commit comments. Bad code that is
