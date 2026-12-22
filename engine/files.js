@@ -1,6 +1,13 @@
 import { RULE } from './rules.js';
 
 const AGENT_FILE = /(?:^|\/)(?:AGENTS\.md|CLAUDE\.md|GEMINI\.md|\.cursorrules|\.windsurfrules|\.mcp\.json|copilot-instructions\.md)$|(?:^|\/)\.(?:claude|cursor|gemini|codex)\//i;
+// plain instructions, as opposed to settings, hooks and scripts
+const AGENT_TEXT = /\.(?:mdc?|markdown|txt|rst)$|(?:^|\/)\.(?:cursorrules|windsurfrules|gitignore|gitkeep)$/i;
+// Settings on top of a command, skill or agent in Markdown that let it run something
+const GRANT = /^(\s{0,20})["']?(?:allowed-tools|hooks|mcpServers|permissionMode)["']?\s{0,5}:/;
+const TOOL = /^\s{0,20}-\s{1,5}["']?(?:Bash|Write|Edit|MultiEdit|NotebookEdit|WebFetch|Task|mcp__\w{1,80})(?:\([^)\n]{0,200}\))?["']?\s*$/;
+// and the two ways to run a command as soon as the text is loaded
+const RUNS = /(?:^|\s)!`[^`\n]|^\s{0,20}(?:```|~~~)!/;
 const WORKFLOW = /(?:^|\/)\.github\/workflows\/[^/]+\.ya?ml$/i;
 const CODE = /\.(?:[cm]?[jt]sx?|vue|svelte|astro|py|rb|php|pl|lua|sh|bash|zsh|ps1|psm1|bat|cmd|gradle|groovy|kts?)$/i;
 const TASKS = /(?:^|\/)(?:\.vscode\/tasks\.json|[^/]+\.code-workspace)$/i;
@@ -66,8 +73,12 @@ function startsItself(patch, added) {
   return result;
 }
 
+/** These can run something without anybody opening them. */
+export const needsLook = (f) => Number([TASKS, WORKFLOW, AGENT_FILE].some((re) => re.test(f.filename)));
+
 /** GitHub leaves out the changes of large and binary files, and shows nothing for a file that was only moved. */
-function unseen(f) {
+export function unseen(f) {
+  if (f.read) return false; // we have fetched it
   if (f.status === 'removed' || f.sha === EMPTY) return false;
   const kind = [TASKS, WORKFLOW, AGENT_FILE].find((re) => re.test(f.filename));
   if (f.status === 'renamed' && kind && !kind.test(f.previous_filename ?? '')) return true;
@@ -75,8 +86,24 @@ function unseen(f) {
   return !!kind || CODE.test(f.filename) || MAKEFILE.test(f.filename) || (BINARY.test(f.filename) && f.changes > 0);
 }
 
+/** Does a change to written instructions also let them run something? */
+function runsSomething(patch) {
+  let grant = null; // how far the open list of permissions is indented
+  for (const l of patch.split('\n')) {
+    if (l.startsWith('-') || l.startsWith('\\')) continue;
+    if (l.startsWith('@@')) { grant = null; continue; }
+    const line = l.slice(1);
+    const key = GRANT.exec(line);
+    if (key) grant = key[1].length;
+    else if (line.trim() && grant !== null && !(/^\s*/.exec(line)[0].length > grant || /^\s*-(?!-)/.test(line))) grant = null;
+    if (l.startsWith('+') && line.trim() && (grant !== null || TOOL.test(line) || RUNS.test(line))) return true;
+  }
+  return false;
+}
+
+const addsTarget = (added, removed) => /^\+\s{0,40}(?:"?on"?:.{0,200}\b)?pull_request_target\b/m.test(added) && !/\bpull_request_target\b/.test(removed);
+
 function weakensWorkflow(added, removed) {
-  if (/^\+\s{0,40}(?:"?on"?:.{0,200}\b)?pull_request_target\b/m.test(added) && !/\bpull_request_target\b/.test(removed)) return true;
   if (/\bpermissions:\s{0,5}["']?write-all\b/.test(added) && !/\bwrite-all\b/.test(removed)) return true;
   if (/\bpersist-credentials:\s{0,5}["']?true\b/i.test(added) && /\bpersist-credentials:\s{0,5}["']?false\b/i.test(removed)) return true;
   const pinned = new Set([...removed.matchAll(PINNED)].map((m) => m[1].toLowerCase()));
@@ -87,12 +114,14 @@ function weakensWorkflow(added, removed) {
 /**
  * Score the files changed by a pull request from an outsider.
  * @param {{filename: string, patch?: string, status?: string, changes?: number, sha?: string, previous_filename?: string}[]} files
- * @returns the same as `analyze`, in `files` the names of the files that matched, and in `unread`
- *          how many files a rule would have looked at if GitHub had shown what is in them
+ * @returns the same as `analyze`, in `files` the names of the files that matched, in `noted` those with
+ *          nothing but a finding for the report, and in `unread` how many files a rule would have looked at
+ *          if GitHub had shown what is in them
  */
 export function analyzeFiles(files) {
   const all = new Set();
   const names = [];
+  const noted = [];
   let unread = 0;
   for (const f of files) {
     const hits = new Set();
@@ -106,15 +135,21 @@ export function analyzeFiles(files) {
       const starts = startsItself(f.patch, added);
       if (starts) hits.add(starts === 2 ? 'auto-run-task' : 'check-by-hand');
     }
-    if (AGENT_FILE.test(f.filename)) hits.add('agent-config');
+    if (AGENT_FILE.test(f.filename) && f.status !== 'removed') {
+      hits.add(AGENT_TEXT.test(f.filename) && !unseen(f) && !runsSomething(f.patch ?? '') ? 'agent-text' : 'agent-config');
+    }
     if (hidesCode(f.filename, added)) hits.add('hidden-code');
     if (CODE.test(f.filename) && new Set(added.match(SCRAMBLED)).size >= 5) hits.add('scrambled-code');
-    if (WORKFLOW.test(f.filename) && weakensWorkflow(added, lines.filter((l) => l.startsWith('-')).join('\n'))) hits.add('weaker-workflow');
-    if (hits.size) names.push(f.filename);
+    if (WORKFLOW.test(f.filename)) {
+      const removed = lines.filter((l) => l.startsWith('-')).join('\n');
+      if (weakensWorkflow(added, removed)) hits.add('weaker-workflow');
+      if (addsTarget(added, removed)) hits.add('target-trigger');
+    }
+    if (hits.size) ([...hits].some((id) => RULE[id].points) ? names : noted).push(f.filename);
     for (const id of hits) all.add(id);
   }
-  const signals = [...all].map((id) => ({ id, points: RULE[id].points, text: RULE[id].text }));
+  const signals = [...all].map((id) => ({ id, points: RULE[id].points, text: RULE[id].text })).sort((a, b) => b.points - a.points);
   // the others also turn up in honest work, even together
   const hold = all.has('auto-run-task') || all.has('hidden-code') ? null : 'evidence';
-  return { score: Math.min(100, signals.reduce((n, s) => n + s.points, 0)), signals, hold: signals.length ? hold : null, files: names, unread };
+  return { score: Math.min(100, signals.reduce((n, s) => n + s.points, 0)), signals, hold: names.length ? hold : null, files: names, noted, unread };
 }
