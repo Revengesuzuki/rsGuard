@@ -27,12 +27,14 @@ const needsWarning = (r, o) => r.verdict === 'suspicious' && DISPUTED.has(r.hold
 // anyone can copy our comment, so check who wrote it. A person can have the same name as a bot.
 const byUs = (thread, o) => thread.comments.filter((c) => c.author?.login?.replace(/\[bot\]$/, '') === o.botLogin && (!o.isBot || c.author.__typename === 'Bot'));
 const warningsIn = (thread, o) => byUs(thread, o).filter((c) => readMarker(c.body));
+// A warning that a maintainer collapsed counts only for posts that were there before it.
+const standing = (comments, since) => comments.findLast((c) => !c.isMinimized || Date.parse(c.createdAt) > since);
 
-async function postWarning(o, item, thread, text) {
+async function postWarning(o, item, thread, text, since) {
   try { await o.gh.reply(item, thread.id, text); } catch (e) {
     if (!e.temporary) throw e;
     // it may have been posted all the same, so look before trying again
-    if (warningsIn(await o.gh.thread(o.repo, item), o).length) return;
+    if (standing(warningsIn(await o.gh.thread(o.repo, item), o), since)) return;
     await o.gh.reply(item, thread.id, text);
   }
 }
@@ -54,7 +56,8 @@ async function noteFiles(r, o, thread, seen) {
   }
   if (!o.reply) { await o.gh.markSeen(item.nodeId); return done; }
   const text = noteComment([...prints, print], r.signals);
-  if (notes.length) await o.gh.updateReply(item, notes.at(-1).id, text);
+  const open = notes.findLast((c) => !c.isMinimized);
+  if (open) await o.gh.updateReply(item, open.id, text);
   else await o.gh.reply(item, thread.id, text);
   return [...done, 'note posted'];
 }
@@ -67,9 +70,11 @@ async function act(r, o) {
   if (o.ignoreLabel && thread.labels.includes(o.ignoreLabel)) return [`none (${o.ignoreLabel} label)`];
 
   const hide = HIDEABLE.has(item.kind);
-  const { hidden: gone, seen, deleted, mine } = await o.gh.state(item.nodeId).catch((e) => { if (e.gone) return { deleted: true }; o.gh.problems.add(`state of a post (${e.message})`); return {}; });
+  const { hidden: gone, seen, deleted, edited, mine } = await o.gh.state(item.nodeId).catch((e) => { if (e.gone) return { deleted: true }; o.gh.problems.add(`state of a post (${e.message})`); return {}; });
   if (deleted) return ['none (deleted in the meantime)'];
   if (hide && gone) return ['none (already hidden)'];
+  // bad files can come long after the pull request, and only new ones get this far
+  const since = item.files ? Infinity : Math.max(Date.parse(item.createdAt) || 0, edited || 0);
   const remember = () => o.gh.markSeen(item.nodeId, mine).catch((e) => { o.gh.problems.add(`note on a post for the next run (${e.message})`); });
 
   if (r.verdict === 'suspicious') {
@@ -78,11 +83,11 @@ async function act(r, o) {
     // Already handled when it was posted. Labelling again would undo a maintainer who removed it.
     if (seen) return ['none (already reported)'];
     if (o.sweep && !doubtful && ['issue', 'issue-comment', 'discussion', 'discussion-comment'].includes(item.kind)) return ['none (only reported)'];
-    const warn = doubtful && o.reply && !warningsIn(thread, o).length;
+    const warn = doubtful && o.reply && !standing(warningsIn(thread, o), since);
     // a post that GitHub did not answer about can still be hidden by the next sweep
     const settled = r.hold !== 'unchecked';
     if (warn) {
-      await postWarning(o, item, thread, warningComment([], false));
+      await postWarning(o, item, thread, warningComment([], false), since);
       // otherwise the next sweep posts it again after a maintainer has deleted it
       if (settled) await remember();
     }
@@ -94,7 +99,6 @@ async function act(r, o) {
   }
 
   const warnings = warningsIn(thread, o);
-  const ours = warnings.at(-1);
   const prints = [...new Set(warnings.flatMap((c) => readMarker(c.body)))];
   const print = fingerprint(item);
   if (prints.includes(print) || (seen && item.kind !== 'pull-request-files')) return ['none (a maintainer made it visible again)'];
@@ -107,6 +111,8 @@ async function act(r, o) {
   };
   if (hide) await step('hidden', () => o.gh.minimize(item.nodeId));
   const hidden = done.includes('hidden');
+  // nobody needs to see a warning about a post that is hidden
+  const ours = hidden || !o.reply ? warnings.at(-1) : standing(warnings, since);
   // the text of a pull request shares its reactions, and it may be next
   if (hidden || (!hide && item.kind !== 'pull-request-files')) await remember();
   if (o.label && !thread.labels.includes(o.label)) await step('labelled', () => o.gh.addLabel(o.repo, thread.id, o.label, 'Looks like malware posted as a fix'));
@@ -114,7 +120,7 @@ async function act(r, o) {
   const text = warningComment(hide && !hidden ? prints : [...prints, print], hidden);
   if (ours) await step('', () => o.gh.updateReply(item, ours.id, text));
   else if (o.reply) {
-    await step('warning posted', () => postWarning(o, item, thread, text));
+    await step('warning posted', () => postWarning(o, item, thread, text, since));
   }
   if (failed.length) done.push('failed');
   o.errors.push(...failed);

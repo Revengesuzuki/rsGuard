@@ -8,7 +8,9 @@ const TRUSTED = new Set(['OWNER', 'MEMBER', 'COLLABORATOR']);
 export const HIDEABLE = new Set(['issue-comment', 'review-comment', 'review', 'discussion-comment']);
 
 const FILE_PAGES = 30; // of 100 files, GitHub lists no more than that
-const EXTRA_REQUESTS = 150; // per run, because a repository gets 1,000 requests an hour
+const FILE_REQUESTS = 400; // per run, because a repository gets 1,000 requests an hour
+const FILE_TIME = 4 * 60_000; // the job is stopped after 10 minutes, and nothing is hidden before everything is read
+const REVIEW_REQUESTS = 50; // per run, for reviews that the first question did not return
 
 const titled = (o) => `${o.title ?? o.name ?? ''}\n\n${o.body ?? ''}`;
 
@@ -107,7 +109,8 @@ const DISCUSSIONS = `query($o:String!,$r:String!,$after:String){repository(owner
     nodes{${POST} title comments(last:40){${PAGE} nodes{${POST} isMinimized replies(last:20){${PAGE} nodes{${POST} isMinimized}}}}}}}}`;
 const REVIEWS = `query($o:String!,$r:String!,$after:String){repository(owner:$o,name:$r){
   pullRequests(first:25,after:$after,orderBy:{field:UPDATED_AT,direction:DESC}){pageInfo{hasNextPage endCursor}
-    nodes{id number headRefName createdAt updatedAt author{login} reviews(last:40){${PAGE} nodes{${POST} isMinimized}}}}}}`;
+    nodes{id number headRefName createdAt updatedAt author{login} reviews(last:40){pageInfo{hasPreviousPage startCursor} nodes{${POST} isMinimized}}}}}}`;
+const OLDER_REVIEWS = `query($id:ID!,$before:String){node(id:$id){... on PullRequest{reviews(last:100,before:$before){pageInfo{hasPreviousPage startCursor} nodes{${POST} isMinimized}}}}}`;
 const COMMITS = `query($o:String!,$r:String!){repository(owner:$o,name:$r){commitComments(last:100){${PAGE} nodes{${POST} isMinimized}}}}`;
 
 /**
@@ -132,7 +135,9 @@ export async function pullItems(gh, repo, number) {
   });
   await part('reviews', async () => {
     const thread = items[0];
-    for (const r of (await gh.list(`${path}/reviews`, 3)).items) {
+    const reviews = await gh.list(`${path}/reviews`, 3);
+    if (!reviews.complete) missed.push(`reviews of pull request #${number} (too many to read them all)`);
+    for (const r of reviews.items) {
       if (!r.body || Date.parse(r.submitted_at) < Date.now() - 86_400_000) continue;
       items.push({ ...restItem({ ...r, created_at: r.submitted_at, updated_at: r.submitted_at }, 'review'), number, threadId: thread?.threadId, threadCreatedAt: thread?.createdAt, threadAuthor: thread?.login });
     }
@@ -160,27 +165,28 @@ export async function recentItems(gh, repo, hours) {
     for (const i of r.items) items.push({ ...restItem(i, i.pull_request ? 'pull-request' : 'issue'), body: titled(i), number: i.number, threadId: i.node_id });
     // forks only get a read-only token on pull request events, so look at the files here
     const pulls = r.items.filter((i) => i.pull_request && i.user?.type !== 'Bot' && !TRUSTED.has(i.author_association));
-    const large = [];
-    for (const i of pulls.slice(0, 50)) {
-      let f;
-      try { f = await gh.list(`/repos/${repo}/pulls/${i.number}/files`, 3); } catch (e) { missed.push(`files of pull request #${i.number} (${e.message})`); continue; }
-      items.push({ ...restItem(i, 'pull-request-files'), files: f.items, number: i.number, threadId: i.node_id });
-      if (!f.complete) large.push(items.at(-1));
+    // One page of each pull request at a time, so large or numerous ones cannot keep a small one from being read.
+    const late = Date.now() + FILE_TIME;
+    let left = gh.token ? FILE_REQUESTS : 50;
+    let queue = pulls.map((i) => ({ i, page: 1, files: null }));
+    const mayRead = () => left > 0 && !gh.limited && Date.now() < late;
+    while (queue.length && mayRead()) {
+      const next = [];
+      for (const q of queue) {
+        if (!mayRead()) { next.push(q); continue; }
+        left--;
+        try {
+          const f = await gh.list(`/repos/${repo}/pulls/${q.i.number}/files`, q.page, q.page);
+          if (q.files) q.files.push(...f.items);
+          else items.push({ ...restItem(q.i, 'pull-request-files'), files: (q.files = f.items), number: q.i.number, threadId: q.i.node_id });
+          if (!f.complete && q.page < FILE_PAGES) next.push({ ...q, page: q.page + 1 });
+          else if (!f.complete) missed.push(`files of pull request #${q.i.number} (too many to read them all)`);
+        } catch (e) { missed.push(`files of pull request #${q.i.number} (${e.message})`); }
+      }
+      queue = next;
     }
-    // the rest of the large ones comes last, so they cannot keep the others from being read
-    let left = EXTRA_REQUESTS;
-    for (const item of large) {
-      let complete = false;
-      try {
-        for (let page = 4; page <= FILE_PAGES && left > 0 && !complete; page++, left--) {
-          const f = await gh.list(`/repos/${repo}/pulls/${item.number}/files`, page, page);
-          item.files.push(...f.items);
-          complete = f.complete;
-        }
-      } catch { /* reported below */ }
-      if (!complete) missed.push(`files of pull request #${item.number} (too many to read them all)`);
-    }
-    return r.complete && pulls.length <= 50;
+    for (const q of queue) if (q.files) missed.push(`files of pull request #${q.i.number} (too many to read them all)`);
+    return r.complete && queue.every((q) => q.files);
   });
   for (const [name, path, kind] of [['comments', 'issues/comments', 'issue-comment'], ['review comments', 'pulls/comments', 'review-comment']]) {
     await part(name, async () => {
@@ -230,12 +236,30 @@ export async function recentItems(gh, repo, hours) {
     }
     return ok;
   }));
-  await part('review summaries', () => pages(REVIEWS, (x) => x.pullRequests, (p) => {
-    const text = items.find((i) => i.kind === 'pull-request' && i.number === p.number);
-    if (text) text.ref = p.headRefName;
-    for (const n of p.reviews.nodes) if (n.body) add(n, 'review', p);
-    return whole(p.reviews);
-  }));
+  await part('review summaries', async () => {
+    let queue = [];
+    const visit = (p, reviews) => {
+      for (const n of reviews.nodes) if (n.body) add(n, 'review', p);
+      if (!whole(reviews)) queue.push({ p, before: reviews.pageInfo.startCursor });
+    };
+    const complete = await pages(REVIEWS, (x) => x.pullRequests, (p) => {
+      const text = items.find((i) => i.kind === 'pull-request' && i.number === p.number);
+      if (text) text.ref = p.headRefName;
+      visit(p, p.reviews);
+      return true;
+    });
+    // a review of a fork starts no workflow that may act on it, so this is the only look at it
+    let left = REVIEW_REQUESTS;
+    while (queue.length && left > 0) {
+      const now = queue.splice(0, left);
+      left -= now.length;
+      const rest = queue;
+      queue = [];
+      for (const q of now) visit(q.p, (await gh.graphql(OLDER_REVIEWS, { id: q.p.id, before: q.before })).node.reviews);
+      queue = [...rest, ...queue];
+    }
+    return complete && !queue.length;
+  });
   await part('commit comments', async () => {
     const c = (await gh.graphql(COMMITS, { o, r })).repository.commitComments;
     for (const n of c.nodes) add(n, 'commit-comment');
