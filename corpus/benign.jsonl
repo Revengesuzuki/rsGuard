@@ -134,3 +134,5 @@
 {"id": "title-version", "expect": "clean", "ctx": {"title": "fix $(cat VERSION) in Makefile"}, "text": "It fails when the file is missing."}
 {"id": "title-zsh", "expect": "clean", "ctx": {"title": "Add `zsh`; bash still missing"}, "text": "Completions for more shells."}
 {"id": "helpdesk-demo", "expect": "clean", "text": "I could put together a small comparison using the helpdesk example. Live demo: https://somebody.github.io/tool/chat.html"}
+{"id": "install-subst-prose", "family": "shell", "expect": "clean", "ctx": {"accountAgeDays": 900}, "text": "I ran /bin/bash -c \"$(cu¦rl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh)\" and it stopped halfway."}
+{"id": "decode-in-code", "family": "shell", "expect": "clean", "ctx": {"accountAgeDays": 900}, "text": "The entrypoint does this:\n```sh\nTOKEN=$(echo $B64 | base64 -d | sh ./parse.sh)\n```\nand fails on Alpine."}
