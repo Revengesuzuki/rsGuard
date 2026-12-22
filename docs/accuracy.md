@@ -183,7 +183,11 @@ The beta ran in a live test repository with one account, changed only so that it
 lures posted 9 seconds apart and wrote one warning for both. A third one that asked "Is this safe?" stayed visible, and the
 warning then said that only some were hidden. After one comment was unhidden and the label removed, a sweep left both alone.
 In a pull request it found an editor task that starts by itself in a file of 45,013 lines, whose changes GitHub leaves out.
-Late and interrupted sweeps, two runs at once and pull requests from forks were tested against a simulated GitHub only.
+
+Later that day, runs were started in the same second, stopped halfway and made late there. Three runs that each found another
+lure in the same thread left one warning that knew all three, twice in a row. So did two sweeps and a run for a new comment. A
+sweep that had last finished 95 minutes earlier found a lure that was too old for its usual hour. Pull
+requests from forks were tested against a simulated GitHub only.
 
 ## What to keep in mind
 
