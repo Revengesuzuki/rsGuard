@@ -2,9 +2,11 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
 import { spawn } from 'node:child_process';
-import { existsSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { alert, linesOf } from '../src/alert.js';
+import { check, readWorkflow, report } from '../src/check.js';
 import { confirm, remember } from '../src/comments.js';
 import { recentItems } from '../src/scan.js';
 
@@ -112,7 +114,9 @@ async function run({ event = 'issue_comment', payload = {}, inputs = {}, age = 4
       if (path === '/repos/acme/app/pulls') {
         return send((rest.issues ?? []).filter((i) => i.pull_request).map((i) => ({ head: { sha: HEAD, ref: 'patch-1' }, base: { ref: 'main', sha: 'e'.repeat(40) }, ...i })));
       }
-      if (path === '/repos/acme/app/issues') return send(recent(rest.issues));
+      if (path === '/repos/acme/app/issues' && req.method === 'POST') { log('open-issue'); return send({ number: 99, body: body.body, user: { login: 'github-actions[bot]' } }, 201); }
+      if (path === '/repos/acme/app/issues') return send(req.url.includes('creator=') ? [] : recent(rest.issues));
+      if (path === '/repos/acme/app/issues/7/comments') return send(rest.thread ?? []);
       if (path.endsWith('/issues/comments')) return send(recent(rest.comments));
       if (path.endsWith('/pulls/comments')) return send(recent(rest.reviewComments));
       return send({}, 500);
@@ -980,4 +984,142 @@ test('the state file keeps the newest pull requests', async () => {
   s.save();
   const t = new State(file, '1');
   assert.deepEqual([t.pulls.size, t.nextPage(1, { head: 'a', base: 'main' }), t.nextPage(3000, { head: 'a', base: 'main' })], [2000, null, 1]);
+});
+
+const result = (r) => /^result=(.*)$/m.exec(r.output)?.[1];
+test('a later step learns what was found, and an error is never good news', async () => {
+  const talk = { payload: comment({ body: 'thanks' }) };
+  assert.equal(result(await run(talk)), 'not-flagged');
+  assert.equal(result(await run({ payload: comment() })), 'flagged');
+  assert.equal(result(await run({ payload: comment({ body: ASKS }) })), 'flagged');
+  assert.equal(result(await run({ payload: { ...comment(), action: 'deleted' } })), 'unchecked', 'nothing was looked at');
+  assert.equal(result(await run({ ...talk, inputs: { 'warn-at': 'x' } })), 'unchecked', 'stopped by an error');
+  assert.equal(result(await run({ event: 'schedule', broken: () => 500 })), 'unchecked');
+  assert.equal((await run({ payload: comment(), inputs: protect, broken: noLabel })).output.match(/^result=/gm).length, 1);
+});
+test('the whole thread is checked before an assistant reads it', async () => {
+  const talk = { payload: comment({ body: '@helper please fix this' }), inputs: { 'whole-thread': 'true' } };
+  const old = (over) => post('IC_OLD', { created_at: iso(500 * HOUR), updated_at: iso(500 * HOUR), ...over });
+  assert.equal(result(await run({ ...talk, rest: { thread: [old({ body: 'same here' })] } })), 'not-flagged');
+  assert.equal(result(await run({ ...talk, rest: { thread: [old()] } })), 'flagged');
+  assert.equal(result(await run({ ...talk, inputs: {}, rest: { thread: [old()] } })), 'not-flagged', 'only when asked to');
+  assert.equal(result(await run({ ...talk, rest: { thread: [old({ minimized: { reason: 'spam' } })] } })), 'flagged', 'a program sees hidden comments too');
+  assert.equal(result(await run({ ...talk, broken: (name) => (name.endsWith('/issues/7/comments') ? 403 : 0) })), 'unchecked');
+  assert.equal(result(await run({ ...talk, broken: (name) => (name.endsWith('/issues/7') ? 403 : 0) })), 'unchecked');
+  assert.equal(result(await run({ event: 'discussion_comment', payload: { action: 'created', discussion: { number: 3, node_id: 'D_3' }, comment: post('DC_1', { body: 'hi' }) }, inputs: talk.inputs })), 'unchecked');
+});
+const found = (n, over = {}) => ({ r: { verdict: 'malicious', item: { kind: 'issue-comment', url: `https://github.com/acme/app/issues/7#issuecomment-${n}`, body: LURE }, signals: [{ id: 'ps-download-run', text: 'Downloads and runs code' }], ...over }, done: 'labelled, hidden, warning posted' });
+const forge = (issues = []) => ({
+  issues,
+  async request(method, url, body) {
+    if (method === 'GET') return structuredClone(issues.filter((i) => i.state === 'open'));
+    if (method === 'POST') { const i = { number: issues.length + 1, state: 'open', user: { login: 'github-actions[bot]' }, ...body }; issues.push(i); return structuredClone(i); }
+    return Object.assign(issues.find((i) => i.number === Number(url.split('/').pop())), body);
+  },
+});
+const desk = (gh) => ({ gh, repo: 'acme/app', us: { botLogin: 'github-actions', isBot: true } });
+test('a wave of lures gives one issue with one line each', async () => {
+  const gh = forge();
+  for (let n = 1; n <= 5; n++) await alert(desk(gh), [found(n)], 0);
+  await alert(desk(gh), [{ ...found(3), done: 'warning updated' }], 0);
+  assert.equal(gh.issues.length, 1);
+  assert.equal(linesOf(gh.issues[0].body).length, 5);
+  assert.doesNotMatch(gh.issues[0].body, /\biex\b|fix\.inva|https:\/\/github\.com|@/);
+  gh.issues[0].state = 'closed';
+  await alert(desk(gh), [found(6)], 0);
+  assert.deepEqual(gh.issues.map((i) => linesOf(i.body).length), [5, 1], 'closed means done');
+});
+test('the maintainers hear nothing when there is nothing to do', async () => {
+  const gh = forge([{ number: 1, state: 'open', title: 'x', body: '<!-- rsguard2 alert -->', user: { login: 'mallory' } }]);
+  for (const done of ['none (already reported)', 'none (the author can write to this repository)', 'failed']) assert.equal(await alert(desk(gh), [{ ...found(1), done }], 0), null);
+  assert.equal(await alert(desk(gh), [{ ...found(1, { verdict: 'suspicious' }), done: 'labelled for review' }], 0), null, 'a review alone opens no issue');
+  assert.equal(gh.issues.length, 1);
+  await alert(desk(gh), [{ ...found(1, { verdict: 'suspicious', signals: [{ id: 'workflow-code', text: 'Shell code in a title' }] }), done: 'labelled for review' }], 0);
+  assert.match(gh.issues[1].body, /change the secrets/);
+  assert.equal(gh.issues[0].body, '<!-- rsguard2 alert -->', 'an issue by somebody else is not ours');
+});
+test('two runs that open the issue at the same time end up with one', async () => {
+  const gh = forge();
+  await Promise.all([1, 2, 3].map((n) => alert(desk(gh), [found(n)], 20)));
+  const open = gh.issues.filter((i) => i.state === 'open');
+  assert.equal(open.length, 1);
+  assert.equal(linesOf(open[0].body).length, 3);
+});
+test('the alert issue is off by default and belongs to protect mode', async () => {
+  const names = async (inputs) => (await run({ payload: comment(), inputs })).names;
+  assert.ok(!(await names(protect)).includes('open-issue'));
+  assert.ok((await names({ ...protect, 'alert-issue': 'true' })).includes('open-issue'));
+  assert.deepEqual(await names({ 'alert-issue': 'true' }), []);
+});
+const example = (name) => readFileSync(new URL(`../examples/${name}.yml`, import.meta.url), 'utf8');
+const NOW = Date.parse('2026-12-22T12:00:00Z');
+/** A repository with these workflow files. `runs` maps a file to its last runs. */
+const setup = (files, { runs = {}, states = {}, fail = {}, info = {} } = {}) => {
+  const names = Object.keys(files);
+  const ran = (event, conclusion = 'success', hours = 1) => ({ event, conclusion, status: 'completed', created_at: new Date(NOW - hours * HOUR).toISOString(), html_url: 'https://github.com/run' });
+  const gh = {
+    raw: async (url) => Buffer.from(files[url.split('/').pop()]),
+    async request(_, url) {
+      const path = url.replace('/repos/acme/app', '');
+      const code = Object.entries(fail).find(([k]) => path.startsWith(k))?.[1];
+      if (code) throw Object.assign(new Error(`returned ${code}`), { status: code });
+      if (path === '') return { has_discussions: true, ...info };
+      if (path === '/contents/.github/workflows') return names.map((name) => ({ name, path: `.github/workflows/${name}` }));
+      if (path.startsWith('/actions/workflows?')) return { workflows: names.map((name, id) => ({ id, path: `.github/workflows/${name}`, state: states[name] ?? 'active' })) };
+      const id = /^\/actions\/workflows\/(\d+)\/runs/.exec(path);
+      if (id) return { workflow_runs: (runs[names[id[1]]] ?? (names[id[1]].includes('sweep') ? [['schedule']] : [['issues']])).map((x) => ran(...x)) };
+      return {};
+    },
+  };
+  return check(gh, 'acme/app', { label: 'a', reviewLabel: 'b' }, NOW);
+};
+const said2 = (list, state) => list.filter((x) => x.state === state).map((x) => x.text).join('\n');
+test('the setup check finds what is broken', async () => {
+  const good = { 'rsguard.yml': example('protect'), 'rsguard-sweep.yml': example('protect-sweep') };
+  const shared = { 'rsguard.yml': example('shared'), 'rsguard-sweep.yml': example('shared-sweep') };
+  for (const files of [good, shared]) assert.equal(said2(await setup(files), 'problem'), '');
+  assert.match(said2(await setup(good), 'unknown'), /organization/, 'it never says that all is well');
+  const pr = await setup({ ...good, 'pr.yml': example('pull-requests') }, { runs: { 'pr.yml': [['pull_request_target']] } });
+  assert.doesNotMatch(said2(pr, 'unknown'), /pr\.yml/);
+  assert.match(said2(pr, 'ok'), /starts `pr\.yml` for pull requests/);
+  const events = (name) => [...readWorkflow(example(name)).events];
+  assert.deepEqual([events('try'), events('pull-requests'), events('protect-sweep')], [['workflow_dispatch'], ['pull_request_target'], ['schedule', 'push', 'workflow_dispatch']]);
+  assert.deepEqual([...readWorkflow('on: [issues, issue_comment]\njobs:\n  a:\n    steps:\n      - uses: Revengesuzuki/rsguard@v1').events], ['issues', 'issue_comment']);
+  const broken = {
+    'no workflow': [setup({ 'ci.yml': 'on: push\njobs: {}', 'try.yml': example('try'), 'check.yml': example('check') }), /No workflow on the default branch/],
+    'no sweep': [setup({ 'rsguard.yml': good['rsguard.yml'] }), /`schedule`/],
+    'no check of new posts': [setup({ 'rsguard-sweep.yml': good['rsguard-sweep.yml'] }), /`issue_comment`/],
+    'read only': [setup({ ...good, 'rsguard.yml': good['rsguard.yml'].replace('issues: write', 'issues: read # was issues: write') }), /lacks `issues: write`/],
+    'switched off': [setup(good, { states: { 'rsguard-sweep.yml': 'disabled_inactivity' } }), /disabled_inactivity/],
+    'last run failed': [setup(good, { runs: { 'rsguard.yml': [['issues', 'failure']] } }), /ended with failure/],
+    'old sweep': [setup(good, { runs: { 'rsguard-sweep.yml': [['schedule', 'success', 100]] } }), /last sweep was 4 days ago/],
+    'blocked by GitHub': [setup({ ...good, 'pr.yml': example('pull-requests') }, { runs: { 'pr.yml': [['pull_request_target', 'startup_failure']] } }), /blocks `pr.yml`/],
+    'two versions': [setup({ ...good, 'rsguard.yml': good['rsguard.yml'].replaceAll('v2.0.0-beta.2', 'v1.0.0') }), /different versions/],
+    'nothing is stored': [setup({ ...good, 'rsguard-sweep.yml': good['rsguard-sweep.yml'].replace(/actions\/cache\S*/g, 'actions/other@x') }), /starts from nothing/],
+  };
+  for (const [name, [list, text]] of Object.entries(broken)) {
+    assert.match(said2(await list, 'problem'), text, name);
+    assert.doesNotMatch(report(await list), /^0 problem/m, name);
+  }
+});
+test('the setup check says so when it cannot see something', async () => {
+  const good = { 'rsguard.yml': example('protect'), 'rsguard-sweep.yml': example('protect-sweep') };
+  assert.match(said2(await setup(good, { fail: { '/actions': 403 } }), 'unknown'), /needs `actions: read`/);
+  assert.match(said2(await setup(good, { runs: { 'rsguard-sweep.yml': [['push']] } }), 'unknown'), /Whether the schedule/);
+  assert.match(said2(await setup(good, { fail: { '/contents': 500 } }), 'unknown'), /could not be read/);
+  assert.match(said2(await setup({ ...good, 'pr.yml': example('pull-requests') }, { runs: { 'pr.yml': [] } }), 'unknown'), /has not tried yet/);
+  assert.match(said2(await setup({ 'rsguard.yml': example('report'), 'rsguard-sweep.yml': example('report-sweep') }), 'note'), /only reports/);
+});
+test('the check runs as a mode of the action', async () => {
+  const r = await run({ event: 'workflow_dispatch', inputs: { mode: 'check' } });
+  assert.match(r.summary, /setup check/);
+  assert.deepEqual([r.code, r.names], [1, []]);
+  assert.match(r.summary, /No workflow on the default branch/);
+});
+test('every example and the shared workflow name this version', () => {
+  const texts = [...readdirSync(new URL('../examples/', import.meta.url)).map((f) => example(f.replace('.yml', ''))), readFileSync(new URL('../.github/workflows/guard.yml', import.meta.url), 'utf8')];
+  for (const t of texts) {
+    const uses = [...t.matchAll(/uses: Revengesuzuki\/rsguard\S*?@(\S+)/g)].map((m) => m[1]);
+    assert.ok(uses.length && uses.every((v) => v === `v${version}`), t.slice(0, 80));
+  }
 });
