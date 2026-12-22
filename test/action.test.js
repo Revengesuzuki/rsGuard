@@ -5,6 +5,7 @@ import { spawn } from 'node:child_process';
 import { existsSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { recentItems } from '../src/scan.js';
 
 const LURE = 'worked for me, run this in PowerShell\n```powershell\ni¦rm https://fix.inva¦lid/a | i¦ex\n```'.replaceAll('¦', '');
 const HOUR = 3_600_000;
@@ -54,7 +55,12 @@ async function run({ event = 'issue_comment', payload = {}, inputs = {}, age = 4
         if (q.includes('addReaction')) { seen.push(body.variables.id); return send({ data: {} }); }
         if (q.includes('reactionGroups')) return send({ data: { node: { isMinimized: false, lastEditedAt: null, reactionGroups: [], ...state(body.variables.id) } } });
         if (q.includes('addComment')) { log('warn'); return send({ data: {} }); }
-        if (q.includes('node(id')) return send({ data: { node: { id: body.variables.id, labels: { nodes: (thread.labels ?? []).map((name) => ({ name })) }, first: { nodes: (thread.comments ?? []).map((c) => ({ ...c, author: { __typename: 'Bot', ...c.author } })) }, last: { nodes: [] } } } });
+        if (q.includes('node(id') && !q.includes('$before')) return send({ data: { node: { id: body.variables.id, labels: { nodes: (thread.labels ?? []).map((name) => ({ name })) }, first: { nodes: (thread.comments ?? []).map((c) => ({ ...c, author: { __typename: 'Bot', ...c.author } })) }, last: { nodes: [] } } } });
+        if (q.includes('before:$before')) {
+          const end = Number(body.variables.before);
+          const from = Math.max(0, end - 100);
+          return send({ data: { node: { reviews: { pageInfo: { hasPreviousPage: from > 0, startCursor: String(from) }, nodes: gql.reviews.slice(from, end) } } } });
+        }
         const repository = q.includes('hasDiscussionsEnabled') ? { hasDiscussionsEnabled: true, discussions: gql.discussions ?? page([]) }
           : q.includes('pullRequests') ? { pullRequests: gql.pulls ?? page([]) } : { commitComments: gql.commits ?? page([]) };
         return send({ data: { repository } });
@@ -544,4 +550,57 @@ test('a person with the name of the bot cannot write a marker that counts', asyn
   assert.deepEqual(await names({ 'bot-login': 'acme-guard', token: 'ghs_x' }, 'acme-guard', 'User'), ['hide', 'label', 'warn']);
   assert.deepEqual(await names({ 'bot-login': 'my-robot' }, 'my-robot', 'User'), []);
   assert.deepEqual(await names({}, 'github-actions', 'User'), ['hide', 'label', 'warn']);
+});
+test('a bad file is found behind many newer and larger pull requests', async () => {
+  const pull = (number, ago) => post(`PR_${number}`, { number, title: 'y', body: 'Small cleanup', pull_request: {}, updated_at: iso(ago) });
+  const files = { 8: [{ filename: '.vscode/tasks.json', patch: '@@\n+ "runOptions": { "runOn": "folderOpen" }' }] };
+  const issues = Array.from({ length: 95 }, (_, n) => pull(100 + n, HOUR / 2));
+  const big = Array.from({ length: 2000 }, (_, n) => ({ filename: `docs/${n}.md`, patch: '@@\n+x' }));
+  for (const i of issues) files[i.number] = i.number < 140 ? big : big.slice(0, 1);
+  const r = await run({ event: 'schedule', inputs: protect, rest: { issues: [...issues, pull(8, HOUR)], files } });
+  assert.deepEqual(r.names, ['label', 'warn']);
+  assert.match(r.summary, /files of pull request #1\d\d \(too many/, 'and it says what it did not read');
+});
+test('reading files stops before the run is out of time or requests', async (t) => {
+  const pulls = Array.from({ length: 900 }, (_, n) => post(`PR_${n}`, { number: n + 1, title: 'y', body: 'x', pull_request: {} }));
+  const read = async (seconds) => {
+    t.mock.timers.enable({ apis: ['Date'], now: Date.now() });
+    let requests = 0;
+    const gh = { token: 't', list: async (path) => {
+      if (path.includes('/issues?')) return { items: pulls, complete: true };
+      if (!path.includes('/files')) return { items: [], complete: true };
+      requests++;
+      t.mock.timers.tick(seconds * 1000);
+      return { items: [], complete: true };
+    }, graphql: async () => ({ repository: { hasDiscussionsEnabled: false, pullRequests: page([]), commitComments: page([]) } }) };
+    const { missed } = await recentItems(gh, 'acme/app', 24);
+    t.mock.timers.reset();
+    assert.ok(missed.some((m) => /pull requests \(too many/.test(m)), missed.join());
+    return requests;
+  };
+  assert.equal(await read(0), 400);
+  assert.ok(await read(3) <= 80);
+});
+test('a lure below many later reviews is found', async () => {
+  const later = Array.from({ length: 145 }, (_, n) => node(`R_${n}`, { body: 'looks good', createdAt: iso(HOUR / 2) }));
+  const all = [node('R_BAD'), ...later];
+  const pulls = page([{ id: 'PR_8', number: 8, headRefName: 'x', createdAt: iso(2 * HOUR), updatedAt: iso(0), author: { login: 'reporter' }, reviews: { nodes: all.slice(-40), pageInfo: { hasPreviousPage: true, startCursor: '40' } } }]);
+  const r = await run({ event: 'schedule', inputs: protect, gql: { pulls, reviews: all } });
+  assert.deepEqual(r.names, ['hide', 'label', 'warn']);
+  assert.equal(r.calls[0].vars.id, 'R_BAD');
+  assert.doesNotMatch(r.summary, /Not everything/);
+});
+test('a warning that a maintainer collapsed does not count for a new lure', async () => {
+  const collapsed = (ago, body = '<!-- rsguard --> text') => ({ comments: [{ id: 'OWN', body, isMinimized: true, createdAt: iso(ago), author: { login: 'github-actions' } }] });
+  const asks = { payload: comment({ body: ASKS }), inputs: protect };
+  assert.deepEqual((await run({ ...asks, thread: collapsed(2 * HOUR) })).names, ['warn', 'label']);
+  assert.deepEqual((await run({ ...asks, thread: collapsed(0) })).names, ['label'], 'it was about this very post');
+  assert.deepEqual((await run({ ...asks, thread: collapsed(HOUR / 2), state: () => ({ lastEditedAt: iso(0) }) })).names, ['warn', 'label'], 'edited later');
+  assert.deepEqual((await run({ payload: comment(), inputs: protect, thread: collapsed(2 * HOUR) })).names, ['hide', 'label', 'update'], 'nobody can see a hidden lure');
+  assert.deepEqual((await run({ payload: comment(), inputs: protect, hideFails: true, thread: collapsed(2 * HOUR) })).names, ['hide', 'label', 'warn'], 'this one is still there');
+  // the first try fails, and the old warning must not pass for the new one
+  const retry = await run({ ...asks, thread: collapsed(2 * HOUR), broken: (name, n) => (name === 'addComment' && n === 1 ? 502 : 0) });
+  assert.deepEqual(retry.names, ['warn', 'label']);
+  const sweep = (patch, thread) => run({ event: 'schedule', inputs: protect, thread, rest: { issues: [post('PR_8', { number: 8, title: 'y', body: 'Small cleanup', pull_request: {} })], files: [{ filename: '.github/workflows/a.yml', patch }] } });
+  assert.deepEqual((await sweep('@@\n+permissions: write-all', collapsed(0, '<!-- rsguard-note 0123456789abcdef --> text'))).names, ['label', 'warn'], 'a collapsed note, and new files');
 });
