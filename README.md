@@ -67,13 +67,19 @@ warning in the thread.
 2. When you agree with the result, replace that file with two others.
    - [`examples/protect.yml`](examples/protect.yml) as `rsguard.yml` checks each new post.
    - [`examples/protect-sweep.yml`](examples/protect-sweep.yml) as `rsguard-sweep.yml` checks pull requests, reviews,
-     releases and commit comments every hour.
+     releases and commit comments. It is planned every 15 minutes and also runs after a push to your default branch. It
+     reads the files of a pull request again only after a new commit.
 
    Now rsGuard hides malicious comments, adds a label and posts one warning per thread. Suspicious posts get the label
    `needs-security-review`. To watch new posts for a while without any change, use [`report.yml`](examples/report.yml) and
    [`report-sweep.yml`](examples/report-sweep.yml) first.
 
    <picture><source media="(prefers-color-scheme: light)" srcset="docs/images/summary-light.webp"><img src="docs/images/summary-dark.webp" width="620" alt="Job summary with three flagged posts, their scores, reasons and the action taken"></picture>
+
+3. If you do not want to wait for the sweep, add [`examples/pull-requests.yml`](examples/pull-requests.yml). It checks a pull
+   request as soon as it gets a commit. It uses `pull_request_target`, which GitHub blocks in public repositories until you
+   allow it for this one file under **Settings > Actions > Policies**. Until then every commit shows a
+   failed run. It never checks out the code of the pull request.
 
 rsGuard trusts [250 well-known installers](engine/installers.js) and the install commands in your README. If yours is
 written down somewhere else, add its address:
@@ -92,7 +98,7 @@ More settings are in [`action.yml`](action.yml).
 
 | Permission | Used for |
 |---|---|
-| `contents: read` | Reading your README, to learn your own install commands |
+| `contents: read` | Reading your README, to learn your own install commands, and large files that a pull request changes |
 | `issues: write` | Hiding comments, adding labels and posting the warning in issues |
 | `pull-requests: write` | The same in pull requests |
 | `discussions: write` | The same in discussions |
@@ -166,8 +172,9 @@ Fake security alerts with a link that gives an app access to your GitHub account
 <summary><b>Traps for AI assistants</b></summary>
 <br>
 
-Orders hidden in HTML comments or invisible text, and pull requests from outsiders that change files such as
-`AGENTS.md`. When files need a second look, rsGuard leaves a short note in the pull request.
+Orders hidden in HTML comments or invisible text, and pull requests from outsiders that change settings, hooks or scripts of
+an AI assistant, such as `.claude/settings.json`. When files need a second look, rsGuard leaves a short note in the pull
+request. A change to written instructions such as `AGENTS.md` is only listed in the report.
 </details>
 
 <details>
@@ -186,13 +193,17 @@ Shell code in a title or branch name. It runs when one of your workflows pastes 
 secrets. Pull requests from outsiders that take a protection out of a workflow get a label.
 </details>
 
-All 46 rules, with their points and where each trick has been seen, are in [docs/rules.md](docs/rules.md).
+All 49 rules, with their points and where each trick has been seen, are in [docs/rules.md](docs/rules.md).
 
 ## When it gets one wrong
 
-Unhide the comment, remove the label and delete the warning. rsGuard remembers the comment by its own :eyes: and
-:confused: reactions and leaves it alone unless someone edits it. To keep rsGuard out of a whole thread, add the label `rsguard-ignore`. It never deletes a post or blocks a user, and it skips owners, members and
-collaborators.
+Unhide the comment and remove the label. rsGuard leaves the comment alone unless someone edits it. It remembers that in its
+own warning. In issues and pull requests you can delete the warning too, because GitHub keeps a trace of that. In
+discussions it does not, so leave the warning there. With `reply: false` the label is all rsGuard has to go by, and in
+discussions it has nothing.
+
+To keep rsGuard out of a whole thread, add the label `rsguard-ignore`. It skips owners, members and collaborators. It never
+blocks a user, and the only comment it can delete is its own, when two runs posted a warning at the same moment.
 
 Then please [report it](https://github.com/Revengesuzuki/rsguard/issues/new/choose), but never paste a working malicious command.
 
@@ -202,17 +213,18 @@ Then please [report it](https://github.com/Revengesuzuki/rsguard/issues/new/choo
   the next one is unknown.
 - **The email may already be out.** GitHub can notify people before the comment is hidden.
 - **It is young.** Hiding, unhiding, labelling and warning work in a live test repository with one account. Pull requests
-  from forks were not tried there yet. Start with report mode.
+  from forks were not tried there yet, and some new parts of version 2 neither. The changelog lists them. Start with report mode.
 - **Hidden team membership:** members of an organization can keep their membership private and then look like strangers. rsGuard
   asks GitHub for their rights before it acts, but whether the answer is right for them was not tested live.
 - **Only comments and reviews can be hidden.** Issue, pull request and discussion text gets the label and the warning.
   Release notes and commit comments are only reported.
-- **Some checks run hourly:** pull request text and files, reviews and commit comments. Bad code that is
-  pushed and removed again in between is missed. A pull request is also checked when
-  somebody comments on it. In a public repository GitHub turns scheduled workflows off after 60 days without activity.
-  These checks then stop until you turn the sweep on again in the **Actions** tab. GitHub can also start a scheduled run
-  hours late.
-- **It cannot read every file.** GitHub leaves out the changes of large files. The report says how many were not read.
+- **Some checks wait for the next sweep:** pull request text and files, reviews and commit comments. It is planned every
+  15 minutes, but GitHub often starts it hours late. The next one then goes back to where the last one stopped. A push to
+  your default branch starts it too, and after a quiet hour a new comment gets the newest 20 pull requests checked. Bad
+  code that is pushed and removed again in between is missed. In a public repository GitHub turns scheduled workflows off
+  after 60 days without activity, until you turn the sweep on again in the **Actions** tab.
+- **It cannot read every file.** GitHub lists no more than 3,000 files of a pull request and leaves out the changes of large
+  ones. rsGuard fetches the risky ones up to 3 MB. The report says how many were not read.
 - **Languages:** it knows the usual wording in English and 16 other languages, but it was only tested on real attacks in
   English.
 - **It does not read** images, wikis or the pages behind links.

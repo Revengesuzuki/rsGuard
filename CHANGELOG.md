@@ -1,5 +1,44 @@
 # Changelog
 
+## 2.0.0-beta.1
+
+Test version. Stay on 1.3.4 unless you want to try it. It ran in a live test repository with one account: hiding,
+warning, labels, the new memory and reading a large file worked there. Late and interrupted sweeps, two runs at once and pull
+requests from forks were only tested against a simulated GitHub. All fixes of 1.3.4 are included.
+
+Memory:
+
+- Changed: hiding, warning and labelling are separate decisions, and rsGuard remembers which of them it has done. When one
+  fails, the next sweep does that one.
+- Changed: rsGuard no longer leaves reactions. It keeps one entry for each post in its own comment. When a maintainer has
+  deleted the warning, it finds that in the history of the issue or pull request. Comments and reactions of version 1 are
+  still understood.
+- Fixed: two runs at the same time could post two warnings or forget a post that a maintainer had made visible again.
+- Fixed: rsGuard finds its own comment in threads with more than 150 comments.
+- Changed: when some dangerous posts in a thread are hidden and others stay visible, the warning says so.
+
+Sweep:
+
+- Changed: it is planned every 15 minutes and also runs after a push to the default branch. When GitHub starts it late, it
+  goes back to the last complete one, up to 7 days.
+- Changed: it reads the files of a pull request again only after a new commit, and goes on where the last run had to stop. A
+  sweep that you start by hand reads everything again.
+- New: when no sweep has run for an hour, a new post also gets the newest 20 pull requests checked.
+- Changed: a sweep stops reading files when fewer than 300 requests are left in the hour. Adding a label needs none of them.
+
+Pull requests:
+
+- New: when GitHub leaves out the changes of a risky file, rsGuard fetches the file and reads it, up to 3 MB. It never runs it.
+- New: [`examples/pull-requests.yml`](examples/pull-requests.yml) checks a pull request right after each commit. It is
+  optional, because GitHub blocks `pull_request_target` in public repositories by default.
+- Changed: `agent-config` labels only settings, hooks and scripts of AI assistants, and instructions that also let something
+  run. Other written instructions such as `AGENTS.md` are listed in the report. The price: a trick written there in plain
+  words gets no label.
+- Changed: a pull request that adds `pull_request_target` to a workflow is listed in the report and gets no label for that.
+
+To switch from 1.x, copy both workflow files again. The permissions are the same. With `reply: false`, the label is the only
+memory: remove it and rsGuard leaves the thread's old posts alone.
+
 ## 1.3.4
 
 Security release. Please update. The rules are the same as in 1.3.3.
