@@ -21,7 +21,7 @@ jobs:
       pull-requests: read
       discussions: read
     steps:
-      # Safer: replace v1.3.3 with the full commit SHA of the release.
-      - uses: Revengesuzuki/rsguard@v1.3.3
+      # Safer: replace v1.3.4 with the full commit SHA of the release.
+      - uses: Revengesuzuki/rsguard@v1.3.4
         with:
           mode: report
