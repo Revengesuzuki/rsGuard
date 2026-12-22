@@ -31,6 +31,8 @@ async function run({ event = 'issue_comment', payload = {}, inputs = {}, age = 4
       const path = req.url.split('?')[0];
       const body = data ? JSON.parse(data) : null;
       const send = (o, code = 200) => { res.writeHead(code, { 'content-type': 'application/json' }); res.end(JSON.stringify(o)); };
+      const since = Date.parse(new URL(req.url, 'http://x').searchParams.get('since') ?? 0);
+      const recent = (list = []) => list.filter((x) => Date.parse(x.updated_at) >= since);
       const log = (name) => calls.push({ name, vars: body?.variables ?? body });
       const name = path === '/graphql' ? /minimizeComment|addLabelsToLabelable|addComment|addReaction|reactionGroups/.exec(body.query)?.[0] ?? 'query' : path;
       const bad = broken(name, (tries[name] = (tries[name] ?? 0) + 1));
@@ -52,7 +54,7 @@ async function run({ event = 'issue_comment', payload = {}, inputs = {}, age = 4
         if (q.includes('addReaction')) { seen.push(body.variables.id); return send({ data: {} }); }
         if (q.includes('reactionGroups')) return send({ data: { node: { isMinimized: false, lastEditedAt: null, reactionGroups: [], ...state(body.variables.id) } } });
         if (q.includes('addComment')) { log('warn'); return send({ data: {} }); }
-        if (q.includes('node(id')) return send({ data: { node: { id: body.variables.id, labels: { nodes: (thread.labels ?? []).map((name) => ({ name })) }, first: { nodes: thread.comments ?? [] }, last: { nodes: [] } } } });
+        if (q.includes('node(id')) return send({ data: { node: { id: body.variables.id, labels: { nodes: (thread.labels ?? []).map((name) => ({ name })) }, first: { nodes: (thread.comments ?? []).map((c) => ({ ...c, author: { __typename: 'Bot', ...c.author } })) }, last: { nodes: [] } } } });
         const repository = q.includes('hasDiscussionsEnabled') ? { hasDiscussionsEnabled: true, discussions: gql.discussions ?? page([]) }
           : q.includes('pullRequests') ? { pullRequests: gql.pulls ?? page([]) } : { commitComments: gql.commits ?? page([]) };
         return send({ data: { repository } });
@@ -70,9 +72,9 @@ async function run({ event = 'issue_comment', payload = {}, inputs = {}, age = 4
         return list ? send(list.slice(from, from + 100)) : send({}, 500);
       }
       if (path.endsWith('/pulls/8/files')) return send([]);
-      if (path === '/repos/acme/app/issues') return send(rest.issues ?? []);
-      if (path.endsWith('/issues/comments')) return send(rest.comments ?? []);
-      if (path.endsWith('/pulls/comments')) return send(rest.reviewComments ?? []);
+      if (path === '/repos/acme/app/issues') return send(recent(rest.issues));
+      if (path.endsWith('/issues/comments')) return send(recent(rest.comments));
+      if (path.endsWith('/pulls/comments')) return send(recent(rest.reviewComments));
       return send({}, 500);
     });
   });
@@ -80,7 +82,7 @@ async function run({ event = 'issue_comment', payload = {}, inputs = {}, age = 4
   const dir = mkdtempSync(join(tmpdir(), 'rsguard-'));
   writeFileSync(join(dir, 'event.json'), JSON.stringify(payload));
   const url = `http://127.0.0.1:${server.address().port}`;
-  const all = { token: 't', mode: 'report', 'warn-at': '40', 'hide-at': '60', label: 'possible-malware', 'review-label': 'needs-security-review', 'ignore-label': 'rsguard-ignore', reply: 'true', allow: '', 'sweep-hours': '3', 'max-actions': '50', 'bot-login': 'github-actions', ...inputs };
+  const all = { token: 't', mode: 'report', 'warn-at': '40', 'hide-at': '60', label: 'possible-malware', 'review-label': 'needs-security-review', 'ignore-label': 'rsguard-ignore', reply: 'true', allow: '', 'sweep-hours': '24', 'max-actions': '50', 'bot-login': 'github-actions', ...inputs };
   const child = spawn(process.execPath, entry, {
     env: {
       PATH: process.env.PATH, GITHUB_API_URL: url, GITHUB_GRAPHQL_URL: `${url}/graphql`, GITHUB_REPOSITORY: 'acme/app',
@@ -117,7 +119,7 @@ test('protect mode hides, labels and warns without repeating the lure', async ()
 test('creates the label when it is missing', async () => {
   assert.deepEqual((await run({ payload: comment(), inputs: protect, labelExists: false })).names, ['hide', 'create-label', 'label', 'warn']);
 });
-const ours = (body, login = 'github-actions') => ({ comments: [{ id: 'OWN', body, author: { login } }] });
+const ours = (body, login = 'github-actions', type = 'Bot') => ({ comments: [{ id: 'OWN', body, author: { login, __typename: type } }] });
 test('a second lure updates the first warning instead of posting another', async () => {
   const r = await run({ payload: comment(), inputs: protect, thread: ours('<!-- rsguard 0123456789abcdef --> text') });
   assert.deepEqual(r.names, ['hide', 'label', 'update']);
@@ -487,4 +489,59 @@ test('the trial sums up what protect mode would do', async () => {
   assert.equal(r.code, 0, r.out);
   assert.match(r.summary, /would hide 1 and label 1 of them/);
   assert.deepEqual(r.names, []);
+});
+
+const inPull = (file, over) => ({ event: 'schedule', inputs: protect, rest: {
+  issues: [post('PR_8', { number: 8, title: 'y', body: 'Small cleanup', pull_request: {}, ...over })], files: [file],
+} });
+test('a file that GitHub does not show is reported, and labelled when it can run by itself', async () => {
+  const code = await run(inPull({ filename: 'src/a.js', status: 'modified', changes: 2898, sha: 'b' }));
+  assert.deepEqual([code.code, code.names], [0, []]);
+  assert.match(code.out, /did not check all files of pull request #8 \(GitHub does not show what is in 1 of them\)/);
+  assert.match(code.summary, /Not everything was checked/);
+  const file = { filename: '.vscode/tasks.json', status: 'added', changes: 30_000, sha: 'b'.repeat(40) };
+  const task = await run(inPull(file));
+  assert.deepEqual(task.names, ['label', 'warn']);
+  assert.match(task.calls[1].vars.body, /^<!-- rsguard-note /);
+  // the note stands for this content only
+  const thread = { ...ours(task.calls[1].vars.body), labels: ['needs-security-review'] };
+  assert.deepEqual((await run({ ...inPull(file), thread })).names, []);
+  assert.deepEqual((await run({ ...inPull({ ...file, sha: 'c'.repeat(40) }), thread })).names, ['update']);
+});
+test('by default a sweep looks back a whole day', async () => {
+  const hours = /sweep-hours:\n.*\n\s+default: '(\d+)'/.exec(readFileSync(new URL('../action.yml', import.meta.url), 'utf8'))[1];
+  const at = { created_at: iso(23 * HOUR), updated_at: iso(23 * HOUR) };
+  const sweep = inPull({ filename: '.vscode/tasks.json', patch: '@@\n+ "runOn": "folderOpen"' }, at);
+  sweep.rest.comments = [post('IC_1', at)];
+  const r = await run({ ...sweep, inputs: { ...protect, 'sweep-hours': hours } });
+  assert.deepEqual(r.names.filter((n) => n !== 'label'), ['hide', 'warn', 'warn']);
+});
+test('a sweep does not put back a label that a maintainer removed from a review', async () => {
+  const text = 'This is fixed in the patched build: https://github.com/other/tool/releases/download/v1/tool-fixed.zip';
+  const sweep = { event: 'schedule', inputs: protect, age: 9e10, gql: { pulls: page([{ id: 'PR_8', number: 8, createdAt: iso(2 * HOUR), updatedAt: iso(0), author: { login: 'reporter' }, reviews: page([node('R_1', { body: text })]) }]) } };
+  const r = await run(sweep);
+  assert.deepEqual([r.names, r.seen], [['label'], ['R_1']], r.out);
+  assert.deepEqual((await run({ ...sweep, state: () => EYES(0) })).names, []);
+});
+test('a lure gets the warning when GitHub does not answer, and is hidden later', async () => {
+  for (const broken of [(name) => (name.endsWith('/readme') ? 500 : 0), (name) => (name.includes('/collaborators/') ? 500 : 0)]) {
+    const r = await run({ payload: comment(), inputs: protect, broken });
+    assert.deepEqual([r.names, r.seen], [['warn', 'label'], []]);
+    assert.doesNotMatch(r.calls[0].vars.body, /hidden automatically/);
+    const thread = { ...ours(r.calls[0].vars.body), labels: ['needs-security-review'] };
+    assert.deepEqual((await run({ payload: comment(), inputs: protect, broken, thread })).names, []);
+    assert.deepEqual((await run({ payload: comment(), inputs: protect, thread })).names, ['hide', 'label', 'update']);
+  }
+  const spent = await run({ payload: comment(), inputs: protect, broken: (name) => (name.startsWith('/') ? 429 : 0) });
+  assert.deepEqual([spent.code, spent.names], [1, ['warn']], spent.out);
+});
+test('a person with the name of the bot cannot write a marker that counts', async () => {
+  const mine = (await run({ payload: comment(), inputs: protect })).calls[2].vars.body;
+  const names = async (inputs, login, type) => (await run({ payload: comment(), inputs: { ...protect, ...inputs }, thread: ours(mine, login, type) })).names;
+  const app = { 'bot-login': 'acme-guard[bot]' };
+  assert.deepEqual(await names(app, 'acme-guard', 'User'), ['hide', 'label', 'warn']);
+  assert.deepEqual(await names(app, 'acme-guard', 'Bot'), []);
+  assert.deepEqual(await names({ 'bot-login': 'acme-guard', token: 'ghs_x' }, 'acme-guard', 'User'), ['hide', 'label', 'warn']);
+  assert.deepEqual(await names({ 'bot-login': 'my-robot' }, 'my-robot', 'User'), []);
+  assert.deepEqual(await names({}, 'github-actions', 'User'), ['hide', 'label', 'warn']);
 });
