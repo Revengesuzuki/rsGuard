@@ -1,7 +1,7 @@
 import test from 'node:test';
 import { analyzeFiles } from '../engine/files.js';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { analyze, installAddresses, verdict } from '../engine/detector.js';
 import { INSTALLERS } from '../engine/installers.js';
 import { LANGUAGES, says } from '../engine/languages.js';
@@ -137,12 +137,12 @@ test('a download and the step that runs it are read together', () => {
   assert.deepEqual(installAddresses(un('```\ncu¦rl -LO https://get.app.example/i.sh\nba¦sh i.sh\n```')), ['get.app.example/i.sh']);
 });
 test('stays fast on hostile input', () => {
-  const parts = ['curl ', '```\n', "'+'", '"+', 'https://a.', 'https://a.b ', '@a ', '[char]65 ', 'a`', 'powershell -', '> ', 'win + ', ' ', 'paste in ', 'open ', "''a", '~~~', 'irm -a ', '"-f', 'a.', '[', '[a](', '<!--', '&#65;', "('a','a',", '$a=\'b\';', '$a', 'aаa', 'QUFB', 'A', '\u{E0041}', 'bitsadmin ', 'ignore the ', "'a'.replace('a','aa')", 'chmod +x ', 'git clone https://a ', 'npm i ', '    x\n', 'display dialog ', 'for /f ', '1,', 'komut ', 'çalıştır ', '运行', '粘贴', 'コマンド', '실행 ', 'вставьте ', 'dán ', 'mật khẩu ', 'शर्त ', '密码', 'curl -o a https://a.b/c\n', 'x=$(curl https://a.b/c)\n', '`wget https://a.b/c.sh` ', '| iex\n', 'patched build https://a.b/c.zip ', 'download the ', 'a\u0301', '$(env ', 'env;', '";echo a', 'move the funds ', '<!--env ', '<!--$(', 'seed phrase https://a.github.io '];
+  const parts = ['<pre>', '<pre >a', 'curl ', '```\n', "'+'", '"+', 'https://a.', 'https://a.b ', '@a ', '[char]65 ', 'a`', 'powershell -', '> ', 'win + ', ' ', 'paste in ', 'open ', "''a", '~~~', 'irm -a ', '"-f', 'a.', '[', '[a](', '<!--', '&#65;', "('a','a',", '$a=\'b\';', '$a', 'aаa', 'QUFB', 'A', '\u{E0041}', 'bitsadmin ', 'ignore the ', "'a'.replace('a','aa')", 'chmod +x ', 'git clone https://a ', 'npm i ', '    x\n', 'display dialog ', 'for /f ', '1,', 'komut ', 'çalıştır ', '运行', '粘贴', 'コマンド', '실행 ', 'вставьте ', 'dán ', 'mật khẩu ', 'शर्त ', '密码', 'curl -o a https://a.b/c\n', 'x=$(curl https://a.b/c)\n', '`wget https://a.b/c.sh` ', '| iex\n', 'patched build https://a.b/c.zip ', 'download the ', 'a\u0301', '$(env ', 'env;', '";echo a', 'move the funds ', '<!--env ', '<!--$(', 'seed phrase https://a.github.io '];
   for (const s of parts) {
     const t = performance.now();
     analyze(s.repeat(Math.ceil(66_000 / s.length)), { ...ctx, title: s.repeat(200) });
     const ms = performance.now() - t;
-    assert.ok(ms < 2000, `${JSON.stringify(s)} took ${ms.toFixed(0)} ms`);
+    assert.ok(ms < 1000, `${JSON.stringify(s)} took ${ms.toFixed(0)} ms`);
   }
 });
 test('odd input does not crash', () => {
@@ -365,4 +365,27 @@ test('written instructions that also let something run are more than text', () =
     ['AGENTS.md', '@@ -9,4 +9,5 @@', '+Never write foo!`bar` here'],
   ]) assert.deepEqual(ids(patch(name, ...lines)), ['agent-text'], lines.join(' / '));
   assert.deepEqual(ids(analyzeFiles([{ filename: '.claude/settings.json', status: 'removed', patch: '@@\n-x' }])), []);
+});
+
+test('a build from another repository of the same owner is not a stranger\'s patch', () => {
+  const fixed = (url, repo = 'acme/app') => ids(analyze(`### Verified Fixed\nVersion: ${url}`, { repo })).includes('patched-build');
+  assert.ok(!fixed('https://github.com/Acme/builds/releases/tag/2.1'));
+  assert.ok(fixed('https://github.com/acme-builds/app/releases/tag/2.1'));
+  assert.ok(fixed('https://github.com/acme/../stranger/app/releases/tag/2.1'));
+  // anybody can attach a file to an issue there
+  assert.ok(fixed('https://github.com/acme/builds/files/1/app.zip'));
+  assert.ok(fixed('https://github.com/acme/builds/releases/tag/2.1 or https://github.com/stranger/app/releases/tag/2.1'));
+  assert.ok(fixed('https://github.com/acme/builds/releases/tag/2.1', ''));
+});
+
+test('every file names the same version', () => {
+  const read = (f) => readFileSync(new URL(`../${f}`, import.meta.url), 'utf8');
+  const { version } = JSON.parse(read('package.json'));
+  assert.equal(JSON.parse(read('extension/manifest.json')).version_name, version);
+  const files = [...readdirSync(new URL('../examples', import.meta.url)).map((f) => `examples/${f}`), '.github/workflows/guard.yml', '.github/workflows/rsguard-try.yml'];
+  for (const f of files) {
+    const named = [...read(f).matchAll(/rsguard(?:\/\S*)?@(\S+)/gi)].map((m) => m[1]);
+    assert.ok(named.length, f);
+    assert.deepEqual(new Set(named), new Set([`v${version}`]), f);
+  }
 });

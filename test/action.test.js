@@ -57,6 +57,7 @@ async function run({ event = 'issue_comment', payload = {}, inputs = {}, age = 4
       const log = (name) => calls.push({ name, vars: body?.variables ?? body });
       const name = path === '/graphql' ? /minimizeComment|addLabelsToLabelable|addComment|updateIssueComment|deleteIssueComment|reactionGroups|label\(name/.exec(body.query)?.[0] ?? 'query' : path;
       const bad = broken(name, (tries[name] = (tries[name] ?? 0) + 1));
+      if (bad?.headers) { res.writeHead(bad.code, bad.headers); return res.end(bad.text ?? '{}'); }
       if (bad) return send({}, bad);
       // GitHub has done it, but the job is gone before it hears of that
       if (name === stopAfter) child.kill('SIGKILL');
@@ -450,6 +451,27 @@ test('a bare download command from a new account gets a label, from an old accou
   assert.deepEqual((await run({ payload: comment({ body }), inputs: protect })).names, ['label']);
   assert.deepEqual((await run({ payload: comment({ body, created_at: iso(0) }), inputs: protect, age: 5000 * HOUR })).names, []);
 });
+test('pull_request_target can read the whole thread for an AI assistant', async () => {
+  const pull = { ...post('PR_8', { body: 'Small cleanup' }), number: 8, title: 'y', head: { sha: HEAD, ref: 'x' }, base: { ref: 'main' } };
+  const reviews = [{ ...post('PRR_1'), submitted_at: iso(HOUR) }];
+  const at = (whole) => run({ event: 'pull_request_target', inputs: { 'whole-thread': whole }, payload: { action: 'synchronize', pull_request: { number: 8 } }, pull, rest: { reviews, files: [] } });
+  for (const whole of ['true', 'True']) assert.match((await at(whole)).summary, /\[review\]/);
+  assert.doesNotMatch((await at('false')).summary, /\[review\]/);
+});
+test('a request to slow down does not make a member look like a stranger', async () => {
+  for (const answer of [{ headers: { 'retry-after': '60' } }, { headers: { 'retry-after': '0' } }, { headers: {}, text: '{"message":"You have exceeded a secondary rate limit"}' }]) {
+    const r = await run({ payload: comment(), inputs: protect, broken: (name) => (name.includes('/collaborators/') ? { code: 403, ...answer } : 0) });
+    assert.ok(!r.names.includes('hide'), JSON.stringify(answer));
+    assert.match(r.summary, /did not answer every question/);
+  }
+});
+test('with a personal token rsGuard still knows its own warning', async () => {
+  const first = await run({ payload: comment({ body: ASKS }), inputs: protect });
+  const own = { id: 'IC_W', body: said(first), author: { login: 'octo-pat' }, viewerDidAuthor: true };
+  const again = (c) => run({ event: 'schedule', inputs: protect, rest: { comments: [post('IC_1', { body: ASKS })] }, thread: { labels: ['needs-security-review'], comments: [c] } });
+  assert.deepEqual((await again(own)).names, []);
+  assert.deepEqual((await again({ ...own, viewerDidAuthor: false })).names, ['warn']);
+});
 test('a rate limit does not count as "not there"', async () => {
   for (const path of ['/repos/acme/app/issues/7', '/repos/acme/app/readme']) {
     const r = await run({ event: 'schedule', rest: { comments: [post('IC_1')] }, inputs: protect, broken: (name) => (name === path ? 403 : 0) });
@@ -482,6 +504,7 @@ test('the author of the thread is never hidden, also not by a sweep', async () =
 });
 test('the ignore label stops every change', async () => {
   assert.deepEqual((await run({ payload: comment(), inputs: protect, thread: { labels: ['rsguard-ignore'] } })).names, []);
+  assert.deepEqual((await run({ payload: comment(), inputs: protect, thread: { labels: ['rsGuard-Ignore'] } })).names, []);
 });
 test('maintainers and bots are skipped', async () => {
   for (const over of [{ author_association: 'MEMBER' }, { user: { login: 'x', type: 'Bot' } }]) {
@@ -1094,7 +1117,7 @@ test('the setup check finds what is broken', async () => {
     'last run failed': [setup(good, { runs: { 'rsguard.yml': [['issues', 'failure']] } }), /ended with failure/],
     'old sweep': [setup(good, { runs: { 'rsguard-sweep.yml': [['schedule', 'success', 100]] } }), /last sweep was 4 days ago/],
     'blocked by GitHub': [setup({ ...good, 'pr.yml': example('pull-requests') }, { runs: { 'pr.yml': [['pull_request_target', 'startup_failure']] } }), /blocks `pr.yml`/],
-    'two versions': [setup({ ...good, 'rsguard.yml': good['rsguard.yml'].replaceAll('v2.0.0-beta.2', 'v1.0.0') }), /different versions/],
+    'two versions': [setup({ ...good, 'rsguard.yml': good['rsguard.yml'].replaceAll('v2.0.0', 'v1.0.0') }), /different versions/],
     'nothing is stored': [setup({ ...good, 'rsguard-sweep.yml': good['rsguard-sweep.yml'].replace(/actions\/cache\S*/g, 'actions/other@x') }), /starts from nothing/],
   };
   for (const [name, [list, text]] of Object.entries(broken)) {
