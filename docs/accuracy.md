@@ -350,6 +350,20 @@ The changes were finished before the hours in this table were opened. Every new 
 Eight of the nine and all of the 14 are ads for betting or sex, many from the same campaigns. `workflow-code` found nothing new
 there, so its new form rests on two comments. Only some languages of `shady-ad` appear in these hours.
 
+Later the same day `shady-ad` ran on the 481 hours that the check of 2.3.0 describes, and was corrected after the first 178:
+
+| | First part | Second part |
+|---|---:|---:|
+| Posts | 942,410 | 1,530,439 |
+| `shady-ad` | 66 | 171 |
+| Honest posts among them | 0 | 0 |
+
+Judged as if the account were new, a request to block a betting site was called an ad. Texts written for this check showed the
+same for a thesis about comments that advertise betting, a hacked village website and a game portal that does not load. These are
+corrected and in `corpus/benign.jsonl`. The rule now takes two typical words from a new account, or one next to several common
+betting words, and it knows the words of filters and spam detectors in more languages. That costs 4 of the 161 ads that it found
+before.
+
 This version also prepares the phrases of the other languages later than before. To see that nothing else changed, both ways ran
 on about 267,000 stored posts with letters or signs outside ASCII, with 14 questions about each. All answers were the same.
 
