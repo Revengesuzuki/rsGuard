@@ -163,6 +163,13 @@ test('protect mode hides, labels and warns without repeating the lure', async ()
   assert.equal(r.calls[1].vars.id, 'IC_1');
   assert.doesNotMatch(r.out + r.summary + said(r), /fix\.inva|\biex\b/);
 });
+test('a fix.zip attached by a new account gets the label only, one from an old account nothing', async () => {
+  const attached = '[parser_fix.zip](https://github.com/user-attachments/files/1/parser_fix.zip)\n\nI put together a quick patch.';
+  for (const [days, names] of [[3, ['label']], [400, []]]) {
+    const r = await run({ payload: comment({ body: attached }), inputs: protect, age: days * 24 * HOUR });
+    assert.deepEqual([r.code, r.names], [0, names], r.out);
+  }
+});
 test('creates the label when it is missing', async () => {
   assert.deepEqual((await run({ payload: comment(), inputs: protect, labelExists: false })).names, ['create-label', 'label', 'hide', 'warn']);
 });
@@ -1144,7 +1151,7 @@ test('the setup check finds what is broken', async () => {
     'last run failed': [setup(good, { runs: { 'rsguard.yml': [['issues', 'failure']] } }), /ended with failure/],
     'old sweep': [setup(good, { runs: { 'rsguard-sweep.yml': [['schedule', 'success', 100]] } }), /last sweep was 4 days ago/],
     'blocked by GitHub': [setup({ ...good, 'pr.yml': example('pull-requests') }, { runs: { 'pr.yml': [['pull_request_target', 'startup_failure']] } }), /blocks `pr.yml`/],
-    'two versions': [setup({ ...good, 'rsguard.yml': good['rsguard.yml'].replaceAll('v2.1.0', 'v1.0.0') }), /different versions/],
+    'two versions': [setup({ ...good, 'rsguard.yml': good['rsguard.yml'].replaceAll('v2.2.0', 'v1.0.0') }), /different versions/],
     'nothing is stored': [setup({ ...good, 'rsguard-sweep.yml': good['rsguard-sweep.yml'].replace(/actions\/cache\S*/g, 'actions/other@x') }), /starts from nothing/],
   };
   for (const [name, [list, text]] of Object.entries(broken)) {
