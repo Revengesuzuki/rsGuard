@@ -136,3 +136,5 @@
 {"id": "helpdesk-demo", "expect": "clean", "text": "I could put together a small comparison using the helpdesk example. Live demo: https://somebody.github.io/tool/chat.html"}
 {"id": "install-subst-prose", "family": "shell", "expect": "clean", "ctx": {"accountAgeDays": 900}, "text": "I ran /bin/bash -c \"$(cu¦rl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh)\" and it stopped halfway."}
 {"id": "decode-in-code", "family": "shell", "expect": "clean", "ctx": {"accountAgeDays": 900}, "text": "The entrypoint does this:\n```sh\nTOKEN=$(echo $B64 | base64 -d | sh ./parse.sh)\n```\nand fails on Alpine."}
+{"id": "job-offer-warning", "family": "job", "expect": "clean", "text": "I got the same mail about a part-time opportunity with side income from this account. Looks like spam, can somebody remove it?"}
+{"id": "job-contributor-wanted", "family": "job", "expect": "clean", "text": "Hi all, I like your project and would love to be a regular contributor. Is there a chat, or should I write to the address in the README?"}
