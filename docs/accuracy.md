@@ -226,6 +226,23 @@ about how many attacks 2.0.0 catches.
 Beta 2 also labelled 10 honest comments that link to a build of the same project in another repository. That was fixed after
 this check, so the 30 is a little better than a first look would show. Every other post got the same result from both.
 
+## Check of version 2.1.0
+
+On 23 December 2026 the rule `side-job` was written with 162,485 posts from 160 random hours of 2026. It finds the 111 offers in
+them. Then it ran on 273 other hours, 150 from 2026 and the 123 hours of the last check:
+
+| | 2026 | 2025 |
+|---|---:|---:|
+| Posts | 148,237 | 991,589 |
+| Offers labelled | 65 | 0 |
+| Honest posts among them | 0 | 0 |
+
+The first version of the rule labelled 64. A wide text search over the same hours of 2026 found one more offer, so the rule was
+changed and all 273 hours were checked again.
+
+Everything else got the same result as in 2.0.1. In the hours of 2026, two comments were hidden, both fake fixes of the December
+campaign.
+
 ## What to keep in mind
 
 - The archive does not say who is a member of a project. Only owners were left out, so many posts counted here would have
@@ -237,7 +254,7 @@ this check, so the 30 is a little better than a first look would show. Every oth
 
 ## Samples in this repository
 
-`npm run benchmark` runs 158 malicious and 138 harmless samples. They were written for this project, so they only show that
+`npm run benchmark` runs 160 malicious and 140 harmless samples. They were written for this project, so they only show that
 nothing broke. They carry a `¦` inside commands and addresses, and no name in them resolves to a live download.
 
 [Back to rsGuard](../README.md)
