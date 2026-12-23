@@ -4,8 +4,8 @@ rsGuard adds up the points of every rule that matches. From 40 a post is suspici
 only with at least one rule of each kind: **danger**, **lure** and **proof**. A covert command, or a PowerShell download
 with a disguised address, needs no lure. Rules marked with a dash only add points.
 
-`patched-build`, `fix-archive`, `support-chat`, `side-job` and `workflow-code` only ask for a review. The first two are left out when a post also
-contains something dangerous, so they never help to hide a comment.
+`patched-build`, `fix-archive`, `disguised-link`, `support-chat`, `side-job` and `workflow-code` only ask for a review. The
+first two are left out when a post also contains something dangerous, so they never help to hide a comment.
 
 A download command without any sales talk scores nothing, because developers post those all day. The exception is a reply
 from an account younger than 60 days, or within 2 minutes: it gets the label. When the account is the only proof, "same
@@ -56,7 +56,7 @@ found. The reports are listed in [sources.md](sources.md).
 | `file-host-link` | 15 | - | Seen on GitHub | Link to a public file-sharing site |
 | `binary-link` | 5 | - | Seen on GitHub | Link to a program or archive outside this repository |
 | `patched-build` | 40 | - | Seen on GitHub | Offers a "patched" or "fixed" build from outside the project |
-| `fix-archive` | 40 | - | Seen on GitHub | Offers a "fix" or "patch" archive from a file-sharing site or another repository |
+| `fix-archive` | 40 | - | Seen on GitHub | Offers a "fix" or "patch" archive from a file-sharing site or another repository, or attached by an account younger than 60 days |
 | `short-link` | 15 | - | Seen on GitHub | Shortened link that hides its target |
 | `outside-extension` | 15 | - | Seen on GitHub | Editor extension offered outside the official store |
 | `clone-and-run` | 25 | - | Seen on GitHub | Asks you to clone another repository and run or trust it |
@@ -65,6 +65,7 @@ found. The reports are listed in [sources.md](sources.md).
 
 | Rule | Points | Kind | Evidence | Meaning |
 |---|---:|---|---|---|
+| `disguised-link` | 40 | - | Seen on GitHub | Link that writes parts of its address as numbers so it is hard to read |
 | `misleading-link` | 30 | - | Precaution | Link text shows one site but the link opens another |
 | `lookalike-host` | 20 | - | Seen elsewhere | Address imitates another site |
 

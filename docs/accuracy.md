@@ -243,6 +243,37 @@ changed and all 273 hours were checked again.
 Everything else got the same result as in 2.0.1. In the hours of 2026, two comments were hidden, both fake fixes of the December
 campaign.
 
+## Check of version 2.2.0
+
+On 23 December 2026 version 2.1.0 ran on hours that were picked for this check: 33 whole days of 2026, 60 random hours from September
+to December 2024, 60 of 2025 and 80 of 2026, and six hours of the same night. Some single hours of 2025 and 2026 may have
+been in an earlier check.
+
+| Version 2.1.0 | |
+|---|---:|
+| Posts by people other than the repository owner | 1,880,930 |
+| of those, comments and reviews that rsGuard could hide | 1,259,519 |
+| Hidden | 4 |
+| **Hidden by mistake** | **3** |
+
+The three were a copied console, a test report and a shared disk image. The archive does not say whether their authors are
+members, whose posts rsGuard skips. Version 2.2.0 hides none of the three and still hides all 81 comments that
+2.1.0 hides between 6 and 20 December.
+
+The new rules were written with a wave of fake fixes from 5 to 9 July 2026. They were then frozen and run on 288 hours from
+the end of June, July and the end of November 2026, and on the 140 random hours:
+
+| Frozen rules | |
+|---|---:|
+| Posts | 809,513 |
+| Posts that only the new version labels | 12 |
+| Honest posts among them | 1 |
+
+Six of the 12 belong to the same wave, a day earlier, and five are fake support chats. The honest one is a patch for a
+library, attached by an account that seems to be younger than 60 days. The disk image turned up in these hours, so its fix
+came after this check. From 4 to 9 July, 2.1.0 labels 19 comments of the wave and 2.2.0 labels 96. How many more there
+were is not known. A list of comments by new accounts on those days, made without rsGuard, showed no other fake fix.
+
 ## What to keep in mind
 
 - The archive does not say who is a member of a project. Only owners were left out, so many posts counted here would have
@@ -254,7 +285,7 @@ campaign.
 
 ## Samples in this repository
 
-`npm run benchmark` runs 160 malicious and 140 harmless samples. They were written for this project, so they only show that
+`npm run benchmark` runs 163 malicious and 142 harmless samples. They were written for this project, so they only show that
 nothing broke. They carry a `¦` inside commands and addresses, and no name in them resolves to a live download.
 
 [Back to rsGuard](../README.md)
