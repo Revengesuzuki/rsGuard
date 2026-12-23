@@ -26,6 +26,8 @@
 //   harmless  "not a virus"
 //   support   a support page, team or chat. Counts next to a link to a free web host
 //   help      the whole text of such a link, such as [Support](...)
+//   script    the letters of a language that is not written in Latin. Each phrase needs one of them, because rsGuard skips the
+//             language in a text without them. A test checks that.
 export const LANGUAGES = {
   tr: {
     fix: ['düzeldi', 'çözüldü', 'çözdü', 'çözdüm', 'çözülür', 'çözülecek', 'düzelir', 'düzelecek', 'işe yaradı', '(sorun|hata|problem)~ … (gitti|giderildi|kayboldu|kalmadı)', '(bende|benim)~ … (çalıştı|oldu)', '(sorunu|hatayı|problemi)~ … (çözer|çözüyor|çözecek|çözen|düzeltir|düzeltiyor|düzeltecek|gideriyor|giderir)', '(çözmek|düzeltmek|gidermek) için'],
@@ -146,6 +148,7 @@ export const LANGUAGES = {
     harmless: ['(to nie|bez|nie ma|żaden) (wirus|malware|trojan)~'],
   },
   ru: {
+    script: '\\p{Script=Cyrillic}',
     fix: ['помог', 'помогло', 'помогла', 'сработало', 'заработало', 'решено', 'решило', '(решил|исправил|решает|исправляет)~ … (проблем|ошибк)~', '(проблема|ошибка) … (решена|решилась|исчезла|пропала|ушла|исправлена)'],
     same: ['(такая|та) же (проблема|ошибка)'], doubt: ['(это|он|она|там) … (безопасно|вирус|скам|правда|троян)'],
     run: ['выполните', 'выполни', 'выполнить', 'запустите', 'запусти', 'запустить', 'введите', 'введи', 'используйте', 'откройте'],
@@ -162,6 +165,7 @@ export const LANGUAGES = {
     harmless: ['(не|нет) (вирус|троян|вредонос)~', '(вирус|троян)~ нет', 'без вирусов'],
   },
   uk: {
+    script: '\\p{Script=Cyrillic}',
     fix: ['допомогло', 'допоміг', 'спрацювало', 'запрацювало', 'вирішено', 'вирішило', '(проблема|помилка) … (вирішена|зникла|виправлена)'],
     same: ['така ж (проблема|помилка)'], doubt: ['(це|він|там) … (безпечно|вірус|скам|троян)'],
     run: ['виконайте', 'виконати', 'запустіть', 'запустити', 'введіть', 'використайте', 'відкрийте'],
@@ -211,6 +215,7 @@ export const LANGUAGES = {
     harmless: ['không (phải|có) (là )?(virus|mã độc)'],
   },
   ar: {
+    script: '\\p{Script=Arabic}',
     fix: ['(تم|لقد) (حل|إصلاح) (المشكلة|الخطأ)', '(حل|حلت|أصلح) … المشكلة', '(نجح|اشتغل|نفع) معي', '(حلها|حله|حلتها)'],
     same: ['نفس (المشكلة|الخطأ)'], doubt: ['هل … (آمن|فيروس|موثوق|احتيال|ضار)~'],
     run: ['شغل', 'شغّل', 'قم بتشغيل', 'نفذ', 'نفّذ', 'اكتب', 'أدخل', 'استخدم', 'افتح'],
@@ -227,6 +232,7 @@ export const LANGUAGES = {
     harmless: ['(ليس|لا يوجد|بدون) فيروس~'],
   },
   hi: {
+    script: '\\p{Script=Devanagari}',
     fix: ['(समस्या|प्रॉब्लम|एरर) … (हल|ठीक) (हो|हु)~', 'ठीक हो (गया|गई)', 'मेरे लिए काम (किया|कर)'],
     same: ['यही (समस्या|एरर|प्रॉब्लम)'], doubt: ['(क्या|यह|ये) … (सुरक्षित|वायरस|असली|सेफ)'],
     run: ['चलाएं', 'चलाएँ', 'चलाओ', 'रन करें', 'रन करो', 'डालें', 'टाइप करें', 'दर्ज करें', 'खोलें'],
@@ -244,6 +250,7 @@ export const LANGUAGES = {
   },
   // these are written without spaces between words
   zh: {
+    script: '\\p{Script=Han}',
     dense: true,
     fix: ['(解决|解決|修复|修復)了(?!(吗|嗎|没))', '已(解决|解決|修复|修復)', '(修|就)好了', '搞定了', '(对|對)我(有用|有效)', '(亲测|親測)(有效|可用)', '(可以|能|即可)(解决|解決|修复|修復)'],
     same: ['(同样|同樣|一样|一樣)的?(问题|問題|错误|錯誤)'], doubt: ['(安全|可信|病毒|木马|木馬|骗局|騙局|官方的?)(吗|嗎|么)', '(是不是|是否)(安全|病毒|木马|木馬|骗局|騙局)'],
@@ -262,6 +269,7 @@ export const LANGUAGES = {
     harmless: ['(不是|没有|沒有|无|無) ?(恶意|惡意|病毒|木马|木馬)'],
   },
   ja: {
+    script: '\\p{Script=Han}\\p{Script=Hiragana}\\p{Script=Katakana}',
     dense: true,
     fix: ['(直|治)(った|りました)', '解決(しました|した|できました|します|できます)', 'うまくいきました', '(動く|直る)ようになりました'],
     same: ['同じ(問題|エラー|症状|現象)'], doubt: ['(安全|ウイルス|マルウェア|詐欺|公式)(です|でしょう|なの)?か'],
@@ -279,6 +287,7 @@ export const LANGUAGES = {
     harmless: ['(ウイルス|マルウェア)(では|じゃ)(ない|ありません|なく)'],
   },
   ko: {
+    script: '\\p{Script=Hangul}',
     dense: true,
     fix: ['해결(됐|되었|됨|했|됩니다|되네|돼요)', '고쳐졌', '고쳤', '잘 (됩니다|되네요|돼요)'],
     same: ['(같은|동일한) (문제|오류|에러|증상)'], doubt: ['(안전한가|안전한 ?거|바이러스인가|악성코드인가|믿어도)'],
@@ -333,24 +342,53 @@ function compile(language) {
   };
 }
 
-function build() {
-  const groups = { accents: {}, bare: {} };
-  for (const language of Object.values(LANGUAGES)) {
-    const group = groups[language.accents ? 'accents' : 'bare'];
-    for (const [key, source] of Object.entries(compile(language))) if (source) (group[key] ??= []).push(source);
-  }
-  for (const group of Object.values(groups)) for (const key of Object.keys(group)) group[key] = new RegExp(group[key].join('|'), 'u');
-  return groups;
-}
-const PATTERNS = build();
+// Compiling all of this takes a third of a second, which a reader would notice in the browser. So each pattern is made when it is
+// needed, and only for the languages whose letters are in the text. The others could not match anyway.
+const SOURCES = {};
+const sourceOf = (name, what) => (SOURCES[name] ??= compile(LANGUAGES[name]))[what];
+const names = Object.keys(LANGUAGES);
+const GROUPS = { accents: names.filter((n) => LANGUAGES[n].accents), bare: names.filter((n) => !LANGUAGES[n].accents) };
+const HAS = Object.fromEntries(names.filter((n) => LANGUAGES[n].script).map((n) => [n, new RegExp(`[${LANGUAGES[n].script}]`, 'u')]));
+// The letters, marks and digits of every alphabet above. Compiling \p{L} takes fifty times as long as this list.
+export const LETTERS = 'A-Za-zªµºÀ-ÖØ-öø-ɏ' + '\\u0400-\\u0481\\u0483-\\u052f' // Latin, Cyrillic
+  + '\\u0610-\\u061a\\u0620-\\u065f\\u066e-\\u06d3\\u06d5-\\u06dc\\u06df-\\u06e8\\u06ea-\\u06ef\\u06fa-\\u06fc\\u06ff' // Arabic
+  + '\\u0900-\\u0963\\u0971-\\u097f' // Devanagari
+  + '\\u3005\\u3006\\u3041-\\u3096\\u3099\\u309a\\u309d-\\u309f\\u30a1-\\u30fa\\u30fc-\\u30ff\\u3400-\\u4dbf\\u4e00-\\u9fff\\uac00-\\ud7a3'; // Japanese, Chinese, Korean
+export const DIGITS = '0-9²³¹¼-¾\\u0660-\\u0669\\u06f0-\\u06f9\\u0966-\\u096f\\u3007';
+const LATIN = /^[\u0000-\u024f]*$/;
+const OTHER_LETTER = new RegExp(`(?![${LETTERS}${DIGITS}])[\\p{L}\\p{M}\\p{N}]`, 'u');
+const ACCENT = /[^\u0000-\u007f]/;
+const made = new Map();
 
-const WARNING = Object.fromEntries(Object.entries(PATTERNS).map(([group, p]) => [group, new RegExp(p.warn, 'gu')]));
+function choose(group, t) {
+  if (group === 'accents' && !ACCENT.test(t)) return null;
+  const latin = LATIN.test(t);
+  const known = latin || !OTHER_LETTER.test(t);
+  let list = GROUPS[group].filter((n) => !HAS[n] || (!latin && HAS[n].test(t)));
+  // a text in many scripts gets all of them, or the number of combinations would have no end
+  if (new Set(list.map((n) => LANGUAGES[n].script)).size > 3) list = GROUPS[group];
+  return { list, known, key: `${group} ${known} ${list}` };
+}
+
+function pattern({ list, known, key }, what, flags) {
+  const id = `${key} ${what} ${flags}`;
+  if (!made.has(id)) {
+    const source = list.map((n) => sourceOf(n, what)).filter(Boolean).join('|');
+    made.set(id, source ? new RegExp(known ? source.replaceAll('\\p{L}\\p{M}', LETTERS).replaceAll('\\p{N}', DIGITS) : source, flags) : null);
+  }
+  return made.get(id);
+}
 
 /** Does the text say this in one of the languages above? `what` is fix, run, paste and so on. */
 export function says(what, text) {
   // "do not run this command" is not a request to run it
   const request = what === 'run' || what === 'paste';
-  const found = (group, t) => PATTERNS[group][what].test(request ? t.replace(WARNING[group], ' ') : t);
+  const found = (group, t) => {
+    const chosen = choose(group, t);
+    if (!chosen) return false;
+    const all = request ? t.replace(pattern(chosen, 'warn', 'gu'), ' ') : t;
+    return !!pattern(chosen, what, 'u')?.test(all);
+  };
   const lower = text.toLowerCase();
   return found('accents', lower) || found('bare', bare(lower));
 }
