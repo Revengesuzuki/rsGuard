@@ -37,7 +37,7 @@ jobs:
           path: rsguard-state.json
           key: rsguard-state-none
           restore-keys: rsguard-state-
-      - uses: Revengesuzuki/rsguard@v2.3.0
+      - uses: Revengesuzuki/rsguard@v2.4.0
         with:
           mode: ${{ inputs.mode }}
           allow: ${{ inputs.allow }}
@@ -59,7 +59,7 @@ jobs:
           path: rsguard-state.json
           key: rsguard-state-none
           restore-keys: rsguard-state-
-      - uses: Revengesuzuki/rsguard@v2.3.0
+      - uses: Revengesuzuki/rsguard@v2.4.0
         id: rsguard
         with:
           mode: ${{ inputs.mode }}
