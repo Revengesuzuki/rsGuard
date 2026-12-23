@@ -204,7 +204,27 @@ forks. All of this data had been used before, also while writing these rules, so
 
 No honest post got a new label. The new label on a pull request is right: it adds an install script that reads the token of the
 workflow. Three real issues of the wallet campaign, from another hour, get a label too. A check on hours that nobody has looked
-at comes before version 2.0.0.
+at follows below.
+
+## Check of version 2.0.0
+
+On 23 December 2026 beta 2 and 2.0.0 ran on 123 hours that no earlier check had used: 120 random hours from January to October
+2025, and the three hours from 21:00 to 24:00 UTC on 22 December 2026, after the rules of beta 2 were finished.
+
+| | |
+|---|---:|
+| Posts by people other than the repository owner | 992,835 |
+| of those, comments and reviews that rsGuard could hide | 591,746 |
+| **Hidden** | **0** |
+| Labelled for review | 30 |
+| Releases that are only reported | 7 |
+
+Of the 30 labelled posts, 11 send people to a fake support chat and one tries to run code in a workflow. Three put invisible text
+into a file name. The other 15 look honest, about one in 66,000 posts. No fake fix was found in these hours, so they say nothing
+about how many attacks 2.0.0 catches.
+
+Beta 2 also labelled 10 honest comments that link to a build of the same project in another repository. That was fixed after
+this check, so the 30 is a little better than a first look would show. Every other post got the same result from both.
 
 ## What to keep in mind
 
