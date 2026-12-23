@@ -182,7 +182,8 @@ repository. Replies that only link a `fix.zip` get a label for review.
 <br>
 
 Fake security alerts with a link that gives an app access to your GitHub account, replies that send you to a "support" chat
-on a free web host, and issues that tell you to move the money of a leaked wallet.
+on a free web host, and issues that tell you to move the money of a leaked wallet. Offers of side income that want to
+continue in a private call get a label too. Some of them ask you to sit in job interviews for somebody else.
 </details>
 
 <details>
@@ -212,7 +213,7 @@ add code that reads tokens during an install, a build or a test. This is an alar
 already, so look at its log and change the secrets it could read.
 </details>
 
-All 50 rules, with their points and where each trick has been seen, are in [docs/rules.md](docs/rules.md).
+All 51 rules, with their points and where each trick has been seen, are in [docs/rules.md](docs/rules.md).
 
 ## When it gets one wrong
 

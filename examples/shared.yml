@@ -1,6 +1,6 @@
 # Copy to .github/workflows/rsguard.yml
 # Does the same as protect.yml, but the steps are in
-# https://github.com/Revengesuzuki/rsGuard/blob/v2.0.1/.github/workflows/guard.yml
+# https://github.com/Revengesuzuki/rsGuard/blob/v2.1.0/.github/workflows/guard.yml
 # Use it together with shared-sweep.yml.
 name: rsGuard
 on:
@@ -24,8 +24,8 @@ jobs:
       issues: write
       pull-requests: write
       discussions: write
-    # Safer: replace v2.0.1 with the full commit SHA of the release, followed by "# v2.0.1".
-    uses: Revengesuzuki/rsguard/.github/workflows/guard.yml@v2.0.1
+    # Safer: replace v2.1.0 with the full commit SHA of the release, followed by "# v2.1.0".
+    uses: Revengesuzuki/rsguard/.github/workflows/guard.yml@v2.1.0
     with:
       # "report" changes nothing and only writes a summary of each run
       mode: protect

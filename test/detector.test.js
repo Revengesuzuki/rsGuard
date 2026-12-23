@@ -313,6 +313,21 @@ test('a false alarm about a wallet is reported, talk about wallets is not', () =
     'Transfer the funds within one block, the private key stays in the enclave.',
   ]) assert.equal(verdict(analyze(body, { ...ctx, isOpening: true })), 'clean', body);
 });
+test('an offer of side income to a stranger is reported, ordinary job talk is not', () => {
+  const offer = "Let's Collaborate!\n\nHi @maintainer, I'm a software engineer and I looked through your GitHub profile. It is a remote, part-time opportunity with potential side income. ";
+  const r = analyze(`${offer}Book a call: https://calendly.com/someone/30min`, { ...ctx, isOpening: true });
+  assert.deepEqual([ids(r), verdict(r)], [['side-job'], 'suspicious']);
+  assert.equal(verdict(analyze(`${offer}Mail me: someone@gmail.com`, ctx)), 'suspicious', 'as a comment');
+  assert.equal(verdict(analyze('@maintainer Your experience with C# fits a part-time collaboration on a related project. Write to someone@proton.me', ctx)), 'suspicious', 'without a greeting');
+  for (const body of [
+    offer,
+    `> ${offer.replaceAll('\n', '\n> ')}Mail me: someone@gmail.com\n\nGot this one too.`,
+    'Hi, is your project looking for contributors? I have some free time. someone@gmail.com',
+    'Hello! The part-time role filter returns full-time jobs. Your work on this is great. Log: https://cal.com/docs',
+    '@maintainer the part-time role is missing in your project, see the screenshot.',
+    'We are looking for a contributor in a part-time role, see https://acme.example/jobs or write to jobs@acme.example.',
+  ]) assert.equal(verdict(analyze(body, { ...ctx, isOpening: true })), 'clean', body);
+});
 test('an issue that only complains about a command is not called malware', () => {
   const lure = un('i¦ex (i¦rm ("{0}cache.{1}inva¦lid" -f "sys","s."))');
   const complaint = analyze(`Pasting this\n\n${lure}\n\ndoes not run on powershell. Just gives an error. Stop giving me it as a solution.`, { ...ctx, isOpening: true });

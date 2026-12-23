@@ -61,6 +61,7 @@ export const RULES = [
   // no points, these two only appear in the report
   r('agent-text', 0, 'content', 'files', 'research', 'Outsider changes written instructions for AI assistants'),
   r('target-trigger', 0, 'content', 'files', 'github', 'Outsider starts a workflow with pull_request_target, which can reach secrets'),
+  r('side-job', 40, 'content', 'account', 'github', 'Offers side income to a stranger and moves the talk to a private call or mailbox'),
   r('support-chat', 40, 'content', 'account', 'github', 'Sends you to a "support" chat on a free web host'),
   r('mass-mention', 10, 'content', 'lure', 'github', 'Many people mentioned next to an outside link'),
   r('fix-claim', 15, 'context', 'lure', 'github', 'Claims that the fix worked'),

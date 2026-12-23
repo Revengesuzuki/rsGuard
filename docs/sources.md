@@ -18,6 +18,7 @@ Public reports behind the rules, checked on 22 December 2026.
 | Loader pushed out of view in a pull request, or hidden in a font file | [StepSecurity, 2026](https://www.stepsecurity.io/blog/polinrider-malware-open-source-pull-requests) |
 | Pull requests that weaken workflows | [Corgea, Dec 2026](https://corgea.com/research/github-actions-workflow-weakening-pull-requests-leoone18-december-2026) |
 | "Contact our support agent" on a free web host | Found in [GH Archive](https://www.gharchive.org/), Nov and Dec 2025 |
+| Side income for a "collaboration", or for sitting in somebody else's interviews | Found in [GH Archive](https://www.gharchive.org/), Jan to Nov 2026. |
 | Orders to AI assistants in issues | [Datadog](https://datadoghq.com/blog/engineering/stopping-hackerbot-claw-with-bewaire), [Microsoft, Jun 2026](https://microsoft.com/en-us/security/blog/2026/06/05/securing-ci-cd-in-agentic-world-claude-code-github-action-case) |
 | Windows system tools: mshta, finger, nslookup | [Kaspersky](https://www.kaspersky.com/blog/clickfix-attack-variations/55340/) |
 | Remote share mapped and run | [The Hacker News, Mar 2026](https://thehackernews.com/2026/03/investigating-new-click-fix-variant.html?m=0) |
