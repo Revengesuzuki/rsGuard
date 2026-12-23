@@ -1,7 +1,7 @@
 import { INSTALLERS } from './installers.js';
 import { says } from './languages.js';
 import { FILE_HOSTS, SHORTENERS, RULE } from './rules.js';
-import { clean, decodeBlobs, decodeEntities, decodeTags, foldLookalikes, hiddenDataLength, unfold, withoutTags } from './normalize.js';
+import { clean, decodeBlobs, decodeEntities, decodeTags, foldLookalikes, hiddenDataLength, plainLinks, unfold, withoutTags } from './normalize.js';
 import { steppedDownloads } from './steps.js';
 
 const MAX_INPUT = 140_000; // the longest GitHub text is a release note, 125,000 characters
@@ -65,14 +65,20 @@ const PATCHED = /\b(?:patched|fixed|repaired|hot-?fix(?:ed)?|cracked)\s{1,3}(?:[
 const PASSWORD = /(?:^|[^\p{L}\w-])(?:password|passcode|pass|pwd|pw)\s{0,3}(?:is\s|:|-\s|：)[\s*_`]{0,4}(?![!$<{(*[])\S/imu;
 // "password: required" is an error message
 const NO_PASSWORD = /(?:\bis|\bmust|[:：=-]|\best|\bist|\bes|\bjest|\bé|\blà|是|は|는|은)\s{0,3}["'“«*_`]{0,3}\s{0,2}(?:(?:be|required|missing|invalid|incorrect|wrong|empty|blank|null|none|undefined|too|not|expired|changed|must|cannot|should|visible|hidden|shown|displayed|masked|saved|stored|sent|logged|printed|leaked|exposed|hard-?coded|longer|shorter|in|sent|being|always|never|still|the|a|field|shows|visible|sichtbar|im)(?![\p{L}\d_])|visible|erforderlich|requis|obligator|obrigat|obbligator|wymagan|обязател|обов|bắt buộc|wajib|gerekli|zorunlu|必填|必须|必須|필수|مطلوب|आवश्यक|अनिवार्य)/giu;
+// "PASS: Lint check." is a test result, when there are more lines like it
+const TEST_LINE = /^[ \t]{0,8}(?:[-*]\s{1,3})?(?:PASS|FAIL)(?:ED)?:\s/gm;
+const PASSED = /^([ \t]{0,8}(?:[-*]\s{1,3})?)PASS(?:ED)?:(?=\s{1,3}[A-Za-z-]{2,20}\s)|\bpass(?:ed)?:(?=\s{0,3}\d{1,6}\s{0,3}[|,;/]\s{0,3}fail)/gim;
 // a password for a test account is no password for an archive
 const LOGIN = /\b(?:log-?ins?|sign-?in|user(?:name)?|e-?mail|admin|(?:test|demo)\s{1,3}(?:account|user)|usuari[oa]|usuário|utilisateur|benutzer\p{L}{0,8}|utente|kullanıcı\p{L}{0,5}|giriş|użytkownik\p{L}{0,3}|akun)(?![\p{L}\d])|логин|логін|пользовател|користувач|用户|用戶|账[号户]|帳[號戶]|登[录錄入]|ユーザー|ログイン|アカウント|계정|사용자|로그인|아이디|المستخدم|यूज़र|यूजर|tài khoản/iu;
+// "here is a disk image, authenticate with the password x"
+const LOGIN_WITH = /\b(?:authenticate|log\s?in|sign\s?in)\s{1,3}(?:with|using)\s{1,3}(?:the\s{1,3})?(?:password|passcode)\b/i;
 const ARCHIVE = /\.(?:zip|rar|7z|exe|msi|iso|dmg|jar|apk)\b/i;
-const FIX_ARCHIVE = /(?:^|[^a-z])(?:hot)?(?:fix|patch|update|repair|solution|solved|workaround)(?:e[ds]|er)?(?:[^a-z][^/]{0,80})?\.(?:zip|rar|7z|exe|msi)$/i;
+const FIX_ARCHIVE = /(?:^|[^a-z])(?:hot)?(?:fix|patch|update|repair|solution|solved|workaround)(?:e[ds]|er)?(?:[^a-z][^/]{0,80})?\.(?:zip|rar|7z|exe|msi|apk)$/i;
 // logs, examples and fonts are not offered as a fix
 const NO_FIX = /(?:^|[^a-z])(?:logs?|repro\w{0,10}|failed|before|after|manual|docs?|tests?|samples?|examples?|screenshots?|fonts?|diff|sources?|src)(?:[^a-z]|$)/i;
 const DESK = '(?:(?:web|live|online|customer|official)\\s{1,3})?(?:support|help\\s?desk|customer\\s{1,3}(?:care|service)|live\\s{1,3}(?:chat|agents?))';
 const SUPPORT = new RegExp(`\\b(?:contact|reach(?:\\s{1,3}out)?(?:\\s{1,3}to)?|message|(?:chat|talk|speak|connect)\\s{1,3}(?:to|with)|write\\s{1,3}to)\\s{1,3}(?:[\\w'’-]{1,12}\\s{1,3}){0,3}${DESK}\\b|\\b(?:via|through|visit|open|start)\\s{1,3}(?:(?:an?|the|our|their|this)\\s{1,3})?(?:(?:web|live|online|customer|official)\\s{1,3}(?:support|chat)|support\\s{1,3}(?:ticket|chat|desk|portal|page))\\b`, 'i');
+const SUPPORT_NAME = /\[[^\][\n]{0,60}\b(?:support|help\s?(?:cent(?:er|re)|desk)|live\s?chat)(?:\s{1,3}(?:page|portal|request|team))?[\s*_]{0,3}\]\s?\(\s{0,3}<?https?:\/\/$/i;
 const CAUTION = /\b(?:do\s?n[o']?t|never|nobody\s{1,3}should|(?:won|wouldn)['’]?t)\s{1,3}(?:\w{1,10}\s{1,3}){0,2}(?:run|execute|open|click|download|paste|install|trust)\b|(?<!\bnot\s)(?<!\bno\s)(?<!\bnot\sa\s)(?<!\banti[ -]?)\b(?:malware|malicious|virus(?:es)?|trojan|scam(?:mer)?s?|infostealer|stealer|phishing|obfuscated|spam|rat\s{1,3}malware)\b/i;
 // The words above turn up in lures too ("don't open a new issue"). When a post also
 // sells a command, the warning has to be about that command.
@@ -245,6 +251,17 @@ function addresses(plain) {
   return urls;
 }
 
+/** A long gap with a piece of the command behind it, out of view on the page. */
+function pushedAside(seg) {
+  const [, ...behind] = seg.replace(/^[ \t]*\|.*$/gm, '').split(/(?<=\S)[ \t]{60,}(?=\S)/);
+  return behind.some((part) => {
+    const line = part.split('\n', 1)[0];
+    // A console fills its lines with spaces, so a copy of one has gaps in front of the next prompt
+    if (/^PS [a-z]:\\[^>\n]{0,200}>/i.test(line)) return PS_RUN.test(line) && (PS_FETCH.test(line) || /[;|]/.test(line));
+    return PS_FETCH.test(line) || PS_RUN.test(line) || /https?:|[;|&$]/i.test(line);
+  });
+}
+
 function commandSignals(raw, isSafe, depth = 0) {
   const hits = new Set();
   // a ` or \ at the end continues the command on the next line
@@ -298,7 +315,7 @@ function commandSignals(raw, isSafe, depth = 0) {
   // https://known-site.example@other.example/ goes to the second one
   if ((fetches || SH_FETCH.test(plain)) && hits.size && splitHost(plain).some((a) => /^[\w-]+(?:\.[\w-]+)+[^@]*@/.test(a))) hits.add('hidden-address');
   if (hits.size && STEALTH.test(plain)) hits.add('stealth-flags');
-  if (hits.has('ps-download-run') && /\S[ \t]{60,}\S/.test(seg.replace(/^[ \t]*\|.*$/gm, ''))) hits.add('off-screen');
+  if (hits.has('ps-download-run') && pushedAside(seg)) hits.add('off-screen');
   return hits;
 }
 
@@ -321,7 +338,8 @@ const isAttachment = (u) => u.hostname === 'github.com' && /^\/(?:user-attachmen
 
 // Logs are full of "password:". It only means something right next to the link.
 /** 'archive', 'login' for the password of a test account, or null. */
-function passwordNearLink(prose, links) {
+function passwordNearLink(text, links) {
+  const prose = (text.match(TEST_LINE)?.length ?? 0) > 1 || /\bfail(?:ed)?:/i.test(text) ? text.replace(PASSED, '$1') : text;
   let found = null;
   for (const u of links) {
     const at = prose.indexOf(u.hostname);
@@ -331,7 +349,7 @@ function passwordNearLink(prose, links) {
     const bare = near.replace(/https?:\/\/\S{0,500}/g, ' \u0001 ');
     const word = PASSWORD.exec(bare)?.index ?? bare.length;
     const before = bare.slice(Math.max(0, word - 60), word + 12).split(/[\u0001\n]/).pop();
-    if (ARCHIVE.test(near) || !(LOGIN.test(before) || (PASSWORD.exec(bare) === null && LOGIN.test(bare)))) return 'archive';
+    if (ARCHIVE.test(near) || !(LOGIN_WITH.test(prose) || LOGIN.test(before) || (PASSWORD.exec(bare) === null && LOGIN.test(bare)))) return 'archive';
     found = 'login';
   }
   return found;
@@ -345,25 +363,32 @@ function patchedNear(prose, u) {
   return PATCHED.test(near) || says('patched', near);
 }
 
+/** [Live support](https://some-name.web.app/), the start page of a free site and not a page of somebody's docs */
+function namedSupport(prose, u) {
+  if (u.pathname !== '/' || /\.git(?:hub|lab)\.io$/i.test(u.hostname)) return false;
+  const at = prose.indexOf(u.hostname);
+  return at >= 0 && SUPPORT_NAME.test(prose.slice(Math.max(0, at - 100), at));
+}
+
 /** "Contact our support agent" right next to the address, and not a quote of it. */
 function supportNear(prose, u) {
   const at = prose.indexOf(u.hostname);
   return at >= 0 && SUPPORT.test(prose.slice(Math.max(0, at - 200), at + u.href.length + 100).replace(/https?:\/\/\S{0,500}/g, ' '));
 }
 
-/** A fix.zip on a file host, or in the releases of somebody else's repository. */
+/** A fix.zip on a file host, attached to the comment, or in the releases of somebody else's repository. */
 function isFixArchive(u, repo, isHost) {
   let path = u.pathname.replace(/\/(?:file|download|view)?\/?$/i, '');
   try { path = decodeURIComponent(path); } catch { /* keep it as it is */ }
-  const name = path.split('/').pop();
-  if (!FIX_ARCHIVE.test(name) || NO_FIX.test(name)) return false;
+  // some name the repository fix.apk and the file something else
+  if (!path.split('/').some((name) => FIX_ARCHIVE.test(name) && !NO_FIX.test(name)) || !ARCHIVE.test(path.split('/').pop())) return false;
   if (isHost(u)) return true;
   if (repo && u.pathname.toLowerCase().startsWith(`/${repo}/`)) return false;
   // archive/refs/heads/fix-login.zip is the code of a branch
   return u.hostname === 'raw.githubusercontent.com' || (/^(?:www\.)?(?:github\.com|codeberg\.org)$/.test(u.hostname) && /^\/[^/]+\/[^/]+\/(?:releases|raw)\//.test(u.pathname));
 }
 
-function linkSignals(text, all, repo, isSafe, isOpening) {
+function linkSignals(text, all, repo, isSafe, isOpening, accountAgeDays) {
   const hits = new Set();
   // people attach logs and screenshots all the time
   const outside = all.filter((u) => !isAttachment(u));
@@ -388,9 +413,11 @@ function linkSignals(text, all, repo, isSafe, isOpening) {
   if (password === 'login' && (claimsFix(own) || PATCHED.test(own) || says('patched', own))) hits.add('patched-build');
   if (isOpening && outside.some((u) => isShort(u) && patchedNear(own.replace(/\bworking\s{1,3}version\b/gi, 'patched version'), u))) hits.add('patched-build');
   // "I ran into this too, try the attached helper": no password, no sales phrase, only fix.zip
-  if (!isOpening && outside.some((u) => isFixArchive(u, repo, isHost))) hits.add('fix-archive');
+  // Attached to the comment, it can also be the test build of somebody who has helped here for years
+  const settled = typeof accountAgeDays === 'number' && accountAgeDays >= 60;
+  if (!isOpening && all.some((u) => isFixArchive(u, repo, isAttachment(u) ? () => !settled && own.includes(u.pathname) : isHost))) hits.add('fix-archive');
   const owner = repo?.split('/')[0];
-  if (outside.some((u) => FREE_HOSTING.test(u.hostname) && u.hostname !== `${owner}.github.io` && supportNear(own, u))) hits.add('support-chat');
+  if (outside.some((u) => FREE_HOSTING.test(u.hostname) && u.hostname !== `${owner}.github.io` && (supportNear(own, u) || (!isOpening && namedSupport(own, u))))) hits.add('support-chat');
   if (outside.some((u) => /\.vsix$/i.test(u.pathname))) hits.add('outside-extension');
   if (outside.some((u) => !inList(u.hostname, GITHUB_HOSTS) && imitatesGitHub(u.hostname))) hits.add('lookalike-host');
   for (const m of text.matchAll(/\bhttps?:\/\/([^\s/<>"'`|)\]]{3,200})/gi)) {
@@ -501,7 +528,7 @@ export function analyze(body, ctx = {}) {
   const comments = [];
   // HTML comments are invisible on the page, but AI assistants do read them
   const shown = raw.replace(/<!--([\s\S]*?)(?:-->|$)/g, (_, c) => { comments.push(c.slice(0, 20_000)); return ''; });
-  const text = decodeEntities(clean(shown));
+  const { text, disguised } = plainLinks(decodeEntities(clean(shown)));
   const repo = (ctx.repo ?? '').toLowerCase();
   const isSafe = trustCheck({ ...ctx, repo });
 
@@ -518,7 +545,8 @@ export function analyze(body, ctx = {}) {
   };
   for (const id of scan(text)) hits.add(id);
   const outside = parseUrls(text).filter((u) => !isSafe(u) && !privateIp(u.hostname) && u.hostname !== 'localhost');
-  for (const id of linkSignals(text, outside, repo, isSafe, ctx.isOpening)) hits.add(id);
+  for (const id of linkSignals(text, outside, repo, isSafe, ctx.isOpening, ctx.accountAgeDays)) hits.add(id);
+  if (disguised) hits.add('disguised-link');
   for (const id of agentSignals(raw, text, comments)) hits.add(id);
   if (asksToPaste(text) && ([...hits].some((id) => DANGER.has(id)) || BROWSER_PASTE.test(text))) hits.add('paste-and-run');
 
@@ -534,7 +562,8 @@ export function analyze(body, ctx = {}) {
 
   if (asksToRun(text)) hits.add('run-request');
   if (claimsFix(text) || sameHere(text)) hits.add('fix-claim');
-  if (URGENT.test(text) || says('alert', text)) hits.add('urgent-alert');
+  // npm and other tools print "critical security vulnerability" into every log
+  if (URGENT.test(prose) || says('alert', prose)) hits.add('urgent-alert');
   // a new account is only interesting when the post is trying to sell something
   if (ctx.previousBody != null && (ctx.editDelaySeconds ?? 0) >= 3600
     && !scan(clean(String(ctx.previousBody).slice(0, MAX_INPUT))).some((id) => DANGER.has(id))) hits.add('edited-in');
@@ -566,7 +595,7 @@ export function analyze(body, ctx = {}) {
     const said = own.replace(/["“”„«»][^"“”„«»\n]{0,300}["“”„«»]/g, ' ');
     if (doubts(own) && !SELF_SOLD.test(said)) return 'question';
     const dangerIn = (t) => {
-      const left = new Set([...scan(t), ...linkSignals(t, parseUrls(t), repo, isSafe, ctx.isOpening)]);
+      const left = new Set([...scan(t), ...linkSignals(t, parseUrls(t), repo, isSafe, ctx.isOpening, ctx.accountAgeDays)]);
       return danger.some((id) => left.has(id));
     };
     if (danger.length && unquoted !== text && !dangerIn(unquoted)) {
