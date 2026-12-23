@@ -1,5 +1,12 @@
 # Changelog
 
+## 2.1.0
+
+New:
+
+- `side-job` labels posts that offer side income to a stranger and move the talk to a private call or mailbox. Some of them look
+  for people who sit in job interviews for somebody else. In 160 random hours of 2026 there were 111 such posts, and 2.0 saw none.
+
 ## 2.0.1
 
 Fixed:
