@@ -39,8 +39,8 @@ jobs:
           path: rsguard-state.json
           key: rsguard-state-none
           restore-keys: rsguard-state-
-      # Safer: replace v2.0.0-beta.2 with the full commit SHA of the release.
-      - uses: Revengesuzuki/rsguard@v2.0.0-beta.2
+      # Safer: replace v2.0.0 with the full commit SHA of the release, followed by "# v2.0.0".
+      - uses: Revengesuzuki/rsguard@v2.0.0
         with:
           mode: report
           state-file: rsguard-state.json
