@@ -949,6 +949,33 @@ test('a sweep goes on where the last one had to stop', async () => {
   assert.deepEqual(names, ['label', 'warn'], 'the bad file is on the last page of the last one, and said once');
   assert.ok(JSON.parse(readFileSync(file, 'utf8')).pulls.every(([, p]) => p.next === null));
 });
+test('a sweep does not hide a post again when GitHub does not say whether a maintainer unhid it', async () => {
+  const at = (events) => run({ event: 'schedule', inputs: protect, rest: { comments: [post('IC_1')] }, thread: { events }, broken: (name) => (name === 'reactionGroups' ? 403 : 0) });
+  assert.deepEqual((await at([labelled(HOUR / 2), removed(HOUR / 3)])).names, []);
+  assert.deepEqual((await at([labelled(HOUR / 2)])).names, ['label', 'hide', 'warn'], 'nobody deleted a warning');
+});
+test('an error that GitHub sends with status 200 does not make a sweep complete', async () => {
+  for (const [type, complete] of [['RATE_LIMITED', false], [undefined, false], ['FORBIDDEN', true]]) {
+    const { file, ...o } = withState();
+    writeFileSync(file, JSON.stringify({ version, last: Date.now() - 45 * HOUR, pulls: [] }));
+    await run({ event: 'schedule', ...o, broken: (name) => (name === 'query' ? { code: 200, headers: {}, text: JSON.stringify({ errors: [{ type, message: 'x' }] }) } : 0) });
+    assert.equal(Date.now() - JSON.parse(readFileSync(file, 'utf8')).last < 60_000, complete, String(type));
+  }
+});
+test('a README that cannot be read is asked for once', async () => {
+  let asked = 0;
+  const comments = ['IC_1', 'IC_2', 'IC_3'].map((id) => post(id));
+  const r = await run({ event: 'schedule', inputs: protect, rest: { comments }, broken: (name, n) => { if (!name.endsWith('/readme')) return 0; asked = n; return 502; } });
+  assert.ok(asked > 0 && asked <= 4, `${asked} requests`);
+  assert.ok(!r.names.includes('hide'));
+});
+test('a pull request with many files can be checked as a whole after a comment', async () => {
+  const files = Array.from({ length: 350 }, (_, i) => ({ filename: `f${i}`, patch: '+x' }));
+  const pull = { ...post('PR_8', { body: 'Small cleanup' }), number: 8, title: 'y', head: { sha: HEAD, ref: 'x' }, base: { ref: 'main', sha: HEAD } };
+  const payload = { action: 'created', issue: { number: 8, node_id: 'PR_8', pull_request: {}, created_at: iso(HOUR), user: { login: 'reporter' } }, comment: post('IC_1', { body: 'please fix this' }) };
+  const r = await run({ payload, pull, inputs: { 'whole-thread': 'true' }, rest: { files }, broken: (name) => (/issues\/8$/.test(name) ? { code: 200, headers: {}, text: JSON.stringify({ ...pull, pull_request: {} }) } : /(?:issues|pulls)\/8\/comments$/.test(name) ? { code: 200, headers: {}, text: '[]' } : 0) });
+  assert.equal(result(r), 'not-flagged', r.summary);
+});
 test('a late sweep looks back to the one before it', async () => {
   const at = { created_at: iso(40 * HOUR), updated_at: iso(40 * HOUR) };
   const { file, ...o } = withState();
@@ -1117,7 +1144,7 @@ test('the setup check finds what is broken', async () => {
     'last run failed': [setup(good, { runs: { 'rsguard.yml': [['issues', 'failure']] } }), /ended with failure/],
     'old sweep': [setup(good, { runs: { 'rsguard-sweep.yml': [['schedule', 'success', 100]] } }), /last sweep was 4 days ago/],
     'blocked by GitHub': [setup({ ...good, 'pr.yml': example('pull-requests') }, { runs: { 'pr.yml': [['pull_request_target', 'startup_failure']] } }), /blocks `pr.yml`/],
-    'two versions': [setup({ ...good, 'rsguard.yml': good['rsguard.yml'].replaceAll('v2.0.0', 'v1.0.0') }), /different versions/],
+    'two versions': [setup({ ...good, 'rsguard.yml': good['rsguard.yml'].replaceAll('v2.0.1', 'v1.0.0') }), /different versions/],
     'nothing is stored': [setup({ ...good, 'rsguard-sweep.yml': good['rsguard-sweep.yml'].replace(/actions\/cache\S*/g, 'actions/other@x') }), /starts from nothing/],
   };
   for (const [name, [list, text]] of Object.entries(broken)) {

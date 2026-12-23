@@ -48,6 +48,8 @@ async function act(r, o) {
   const undone = ['none (a maintainer made it visible again)'];
   const known = [want.hide ? undone[0] : 'none (already reported)'];
 
+  // Perhaps a maintainer unhid it. Better one sweep later than against their will.
+  if (o.sweep && want.hide && !said && !('editedAt' in post) && past.unwanted) return ['none (GitHub did not say whether it was visible before)'];
   if (want.hide && post.hidden) {
     // Hidden by whom? Only when it was us there may be something left to do.
     if (!said && (!o.reply || past.undone || !past.everLabelled || r.score < o.warnAt)) return ['none (already hidden)'];
@@ -164,7 +166,7 @@ async function main() {
     } else {
       const item = itemFromEvent(event, payload);
       items = item ? [item] : [];
-      if (item && event === 'issue_comment' && payload.issue?.pull_request && item.userType !== 'Bot') {
+      if (item && event === 'issue_comment' && !yes('whole-thread') && payload.issue?.pull_request && item.userType !== 'Bot') {
         const pull = await pullItems(gh, repo, item.number, { isRead: (n, version) => nextPage?.(n, version) === null });
         items.push(...pull.items);
         missed.push(...pull.missed);
