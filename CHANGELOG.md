@@ -1,5 +1,24 @@
 # Changelog
 
+## 2.2.0
+
+Fixed, three honest comments that 2.1 would have hidden:
+
+- A copy of a PowerShell window. Its lines are filled up with spaces, and rsGuard took that for a command pushed out of view.
+- A test report with lines such as `PASS: Lint check`, because `PASS` counted as the password of a download.
+- A shared disk image together with the password to log in to it.
+
+Alarm words such as "critical security vulnerability" no longer count inside a code block, because `npm` prints them into logs.
+
+New, all of them only ask for a review:
+
+- `fix-archive` sees a `fix.zip` that an account younger than 60 days attached to its comment, a `fix.apk`, and a repository
+  that is itself called `fix.apk`.
+- `disguised-link` finds addresses written with codes, such as `//files%2Eexample%2Ecom`. The other rules now read them too.
+- `support-chat` also looks at the name of a link, such as `[Live support](https://some-name.web.app)`.
+
+One wave of fake fixes from July 2026 used all three tricks for downloads. 2.1 labelled 19 of 96 such comments, 2.2 all of them.
+
 ## 2.1.0
 
 New:

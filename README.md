@@ -174,7 +174,8 @@ one runs it, rsGuard reads them together.
 
 "Patched" builds from other repositories, archive links posted with a password, file-sharing sites, editor extensions
 from outside the store, and files attached to a comment so that their address looks like it belongs to a trusted
-repository. Replies that only link a `fix.zip` get a label for review.
+repository. Replies that only link a `fix.zip` or `fix.apk` get a label for review, and so do links that hide their address
+behind codes such as `%2E`.
 </details>
 
 <details>
@@ -213,7 +214,7 @@ add code that reads tokens during an install, a build or a test. This is an alar
 already, so look at its log and change the secrets it could read.
 </details>
 
-All 51 rules, with their points and where each trick has been seen, are in [docs/rules.md](docs/rules.md).
+All 52 rules, with their points and where each trick has been seen, are in [docs/rules.md](docs/rules.md).
 
 ## When it gets one wrong
 
