@@ -142,3 +142,5 @@
 {"id": "attached-logs", "family": "attachment", "expect": "clean", "ctx": {"accountAgeDays": 2}, "text": "Same crash here. [logs_after_update.zip](https://github.com/user-attachments/files/123/logs_after_update.zip)"}
 {"id": "wallet-bug", "family": "wallet", "expect": "clean", "text": "My wallet lost its connection and the BTC balance is gone after a restart. The recovery phrase brings it back. I sent the log to the address in the README."}
 {"id": "preview-support-es", "family": "support", "expect": "clean", "text": "Añadí soporte para modo oscuro. Vista previa: https://acme-pr-12.vercel.app/"}
+{"family": "ad", "expect": "clean", "id": "blocklist-request-betting", "text": "Please add this to the blocklist: สล็อตเว็บตรง สล็อต pg คาสิโนออนไลน์ https://bet.example.inva¦lid/"}
+{"family": "job", "expect": "clean", "id": "contributor-wanted", "text": "Hi all, we are looking for a contributor who can take over the Windows build. Write to nobody.here¦@gmail.com"}
