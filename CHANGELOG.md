@@ -1,5 +1,23 @@
 # Changelog
 
+## 2.0.0
+
+The first stable version of 2.0. What is new since 1.3.4 is listed under the two test versions below.
+
+To switch from 1.x, copy both workflow files again. The permissions are the same. If you only change the version number, rsGuard
+works with your old files too, but it reads more in every run and checks pull requests only as often as your old schedule says.
+
+Fixed since beta 2:
+
+- When GitHub asked rsGuard to slow down, it could take a member with a private membership for a stranger. This also affects 1.x.
+- `whole-thread: true` had no effect in a workflow that starts with `pull_request_target`.
+- With a personal token and without `bot-login`, 2.0 posted a second warning. It now knows its own comments with any token.
+- Some long posts took seconds to read and could stop a sweep. This also affects 1.x.
+- A build from another repository of the same owner no longer counts as a patched build from a stranger.
+- Labels and settings such as `True` work in any letter case.
+
+The fixes since beta 2 and pull requests from forks were only tested against a simulated GitHub, not on the real one.
+
 ## 2.0.0-beta.2
 
 New:

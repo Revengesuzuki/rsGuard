@@ -6,15 +6,15 @@
 [![MIT license](https://img.shields.io/badge/license-MIT-a8443a)](LICENSE)
 
 Open an issue in a popular repository and you may get a reply within a minute: same error here, this command fixed it.
-Run the command and you have installed malware. A researcher counted
+Run the command and you have installed malware. A researcher counted at least
 [50 of these replies across 45 repositories](https://www.bleepingcomputer.com/news/security/fake-fixes-in-openai-codex-claude-code-github-issues-push-malware/)
 in December 2026.
 
 rsGuard catches the reply, hides it in your repository and tells readers not to run it. It works from fixed rules, so it
 needs no AI service, no API key and no server.
 
-On 725,352 real posts from 120 randomly chosen days, version 1.0.0 hid two. Both were attacks. Later versions were
-compared with it on fresh samples.
+On 725,352 real posts from 120 randomly chosen days, version 1.0.0 hid two. Both were attacks. Version
+2.0.0 ran on 992,835 other posts and hid none.
 [How that was measured](docs/accuracy.md)
 
 ## One fake fix, taken apart
@@ -79,10 +79,11 @@ warning in the thread.
 3. If you do not want to wait for the sweep, add [`examples/pull-requests.yml`](examples/pull-requests.yml). It checks a pull
    request as soon as it gets a commit. It uses `pull_request_target`, which GitHub blocks in public repositories until you
    allow it for this one file under **Settings > Actions > Policies**. Until then every commit shows a
-   failed run. It never checks out the code of the pull request.
+   failed run. After you have allowed it, the next commit starts it. It never checks out the code of the pull request.
 
    To keep your own files short, use [`shared.yml`](examples/shared.yml) and [`shared-sweep.yml`](examples/shared-sweep.yml)
-   instead. They do the same with steps that live in this repository.
+   instead. They do the same with steps that live in this repository. If your repository requires lockfiles or full commit
+   SHAs for actions, use the longer files.
 4. Check the setup. Copy [`examples/check.yml`](examples/check.yml), and run **rsGuard check** from the **Actions** tab. It
    says what works, what is broken and what it cannot see.
 
@@ -124,7 +125,8 @@ Report mode needs `read` only. rsGuard never checks out or runs code from your r
 #### Updates
 
 The examples name an exact version, so nothing changes in your repository until you change it. To hear about new versions,
-save this as `.github/dependabot.yml`. Dependabot then opens a pull request for each release.
+save this as `.github/dependabot.yml`. Dependabot then opens a pull request for a new version, usually a few days after the
+release. It waits for security releases too, so also watch this repository: **Watch > Custom > Releases**.
 
 ```yaml
 version: 2
@@ -145,7 +147,7 @@ It runs on github.com and gist.github.com. It stores nothing and sends nothing.
 
 ### Command line
 
-With Node.js 20 or newer:
+With Node.js 22 or newer:
 
 ```bash
 git clone https://github.com/Revengesuzuki/rsguard && cd rsguard
@@ -236,7 +238,7 @@ Then please [report it](https://github.com/Revengesuzuki/rsguard/issues/new/choo
 - **Only comments and reviews can be hidden.** Issue, pull request and discussion text gets the label and the warning.
   Release notes and commit comments are only reported.
 - **Some checks wait for the next sweep:** pull request text and files, reviews and commit comments. It is planned every
-  15 minutes, but GitHub often starts it hours late. The next one then goes back to where the last one stopped. A push to
+  15 minutes, but GitHub often starts it hours late or skips a run. The next one then goes back to where the last one stopped. A push to
   your default branch starts it too, and after a quiet hour a new comment gets the newest 20 pull requests checked. Bad
   code that is pushed and removed again in between is missed. In a public repository GitHub turns scheduled workflows off
   after 60 days without activity, until you turn the sweep on again in the **Actions** tab.
