@@ -68,6 +68,7 @@ export class GitHub {
       // GitHub also says 403 when it wants us to slow down, and then only the headers or the text tell
       e.slowDown = res.status === 429 || (res.status === 403 && (res.headers.get('x-ratelimit-remaining') === '0' || e.retryAfter != null
         || /rate limit/i.test(await res.text().catch(() => ''))));
+      if (e.slowDown) e.message += ' (too many requests)';
       // asking on would only make GitHub block us for longer
       if (method === 'GET' && !(e.retryAfter <= 30) && e.slowDown) this.limited = true;
       throw e;
@@ -227,6 +228,7 @@ export class GitHub {
         try { id = (await this.request('POST', `/repos/${repo}/labels`, { name, color: 'b60205', description })).node_id; } catch (x) {
           if (x.status !== 422) throw x; // another run was faster
           id = await find();
+          if (!id) throw new Error(`GitHub does not accept "${name}" as the name of a label`);
         }
       }
       this.labels.set(name, id);
