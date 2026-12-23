@@ -1,6 +1,6 @@
 # Changelog
 
-## 2.0.1 (not released yet)
+## 2.0.1
 
 Fixed:
 

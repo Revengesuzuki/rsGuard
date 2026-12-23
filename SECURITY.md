@@ -9,8 +9,8 @@ rsGuard has one maintainer, so an answer can take a few days.
 Releases cannot be changed after they are published. To check one yourself, use the GitHub command line tool:
 
 ```bash
-gh release verify v2.0.0 --repo Revengesuzuki/rsguard
-gh release verify-asset v2.0.0 rsguard-extension.zip --repo Revengesuzuki/rsguard
+gh release verify --repo Revengesuzuki/rsguard
+gh release verify-asset rsguard-extension.zip --repo Revengesuzuki/rsguard
 ```
 
 How rsGuard treats posts:
