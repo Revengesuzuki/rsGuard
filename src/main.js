@@ -5,10 +5,11 @@ import { check, report } from './check.js';
 import { confirm, remember } from './comments.js';
 import { HIDEABLE, decide } from './decide.js';
 import { GitHub } from './github.js';
-import { State, fingerprint, history, oldFingerprints, postKey, recall } from './memory.js';
+import { State, fingerprint, history, oldFingerprints, postKey, recall, sameLabel } from './memory.js';
 import { inspectAll, itemFromEvent, newestPulls, pullItems, recentItems, unreadFiles, wholeThread } from './scan.js';
 
 const input = (name) => (process.env[`INPUT_${name.toUpperCase()}`] ?? '').trim();
+const yes = (name) => input(name).toLowerCase() === 'true';
 const number = (name, min, max) => {
   const n = Number(input(name));
   if (input(name) === '' || !Number.isFinite(n) || n < min || n > max) throw new Error(`Input "${name}" must be a number from ${min} to ${max}`);
@@ -34,7 +35,7 @@ async function act(r, o) {
   if (!want.label) return ['none (only reported)'];
   const thread = await gh.thread(o.repo, item).catch((e) => { if (e.gone) return null; throw e; });
   if (!thread) return ['none (thread not found)'];
-  if (o.ignoreLabel && thread.labels.includes(o.ignoreLabel)) return [`none (${o.ignoreLabel} label)`];
+  if (o.ignoreLabel && thread.labels.some((l) => sameLabel(l, o.ignoreLabel))) return [`none (${o.ignoreLabel} label)`];
   const post = await gh.state(item.nodeId).catch((e) => { if (e.gone) return { deleted: true }; gh.problems.add(`state of a post (${e.message})`); return {}; });
   if (post.deleted) return ['none (deleted in the meantime)'];
 
@@ -75,7 +76,7 @@ async function act(r, o) {
   const hide = async () => { if (want.hide && (post.hidden || await step('hidden', () => gh.minimize(item.nodeId)))) steps.add('h'); };
   // Nothing on GitHub tells who hid a post. When this run is stopped halfway, the next one knows by the label that it was us.
   if (!o.reply) await hide();
-  const has = (name) => !name || thread.labels.includes(name);
+  const has = (name) => !name || thread.labels.some((l) => sameLabel(l, name));
   const mark = want.label === 'label' ? 'l' : 'r';
   // The stronger label says it all. Without a comment the label is what the next sweep goes by, so it must not claim too much.
   if (!steps.has('l') && !steps.has(mark) && !(want.hide && !steps.has('h') && !o.reply)) {
@@ -125,7 +126,7 @@ async function main() {
     return;
   }
   const o = {
-    gh, repo, label: input('label'), reviewLabel: input('review-label'), ignoreLabel: input('ignore-label'), reply: input('reply') === 'true',
+    gh, repo, label: input('label'), reviewLabel: input('review-label'), ignoreLabel: input('ignore-label'), reply: yes('reply'),
     us: {
       botLogin: input('bot-login').replace(/\[bot\]$/, ''),
       // tokens of an app start with ghs_
@@ -158,7 +159,8 @@ async function main() {
     const payload = JSON.parse(readFileSync(process.env.GITHUB_EVENT_PATH, 'utf8'));
     if (event === 'pull_request_target') {
       // read through the API, the code of the pull request is never checked out
-      ({ items, missed } = await pullItems(gh, repo, payload.pull_request.number, { filePages: 30, reviews: false }));
+      ({ items, missed } = yes('whole-thread') ? await wholeThread(gh, repo, payload)
+        : await pullItems(gh, repo, payload.pull_request.number, { filePages: 30, reviews: false }));
     } else {
       const item = itemFromEvent(event, payload);
       items = item ? [item] : [];
@@ -167,7 +169,7 @@ async function main() {
         items.push(...pull.items);
         missed.push(...pull.missed);
       }
-      if (input('whole-thread') === 'true') {
+      if (yes('whole-thread')) {
         const rest = await wholeThread(gh, repo, payload);
         items.push(...rest.items.filter((i) => !items.some((x) => x.nodeId === i.nodeId && !x.files === !i.files)));
         missed.push(...rest.missed);
@@ -236,7 +238,7 @@ async function main() {
   }
 
   await confirm(o).catch((e) => errors.push(e.message));
-  if (mode === 'protect' && input('alert-issue') === 'true') {
+  if (mode === 'protect' && yes('alert-issue')) {
     try {
       const did = await alert(o, rows);
       if (did) console.log(did);

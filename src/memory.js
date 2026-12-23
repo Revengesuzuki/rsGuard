@@ -58,9 +58,12 @@ export const writeMarker = (kind, entries) => `<!-- rsguard2 ${kind}${entries.sl
 /** Is this us? A person can have the same name as a bot. */
 export const isUs = (actor, { botLogin, isBot }) => actor?.login?.replace(/\[bot\]$/, '') === botLogin && (!isBot || actor.__typename === 'Bot');
 
+/** GitHub keeps the case of a label but does not tell two of them apart by it. */
+export const sameLabel = (a, b) => (a ?? '').toLowerCase() === (b ?? '').toLowerCase();
+
 /** Everything our comments in this thread say. Anyone can copy such a comment, so check who wrote it. */
 export function recall(thread, us) {
-  const own = thread.comments.filter((c) => isUs(c.author, us))
+  const own = thread.comments.filter((c) => c.viewerDidAuthor || isUs(c.author, us))
     .map((c) => ({ id: c.id, open: !c.isMinimized, ...readMarker(c.body) })).filter((c) => c.kind);
   return {
     own,
@@ -81,7 +84,7 @@ export function history(item, { thread, post, labelName, memory, us }) {
   // when GitHub does not say when the post was edited, it may have been just now
   const edited = 'editedAt' in post ? post.editedAt : Infinity;
   const changed = Math.max(edited, Date.parse(item.createdAt) || 0, ...(item.title === undefined ? [] : thread.events.renamed));
-  const ours = thread.events.labelled.filter((e) => e.name === labelName && isUs(e.by, us));
+  const ours = thread.events.labelled.filter((e) => sameLabel(e.name, labelName) && isUs(e.by, us));
   return {
     everLabelled: ours.length > 0,
     labelled: ours.some((e) => e.at > changed),

@@ -65,8 +65,11 @@ export class GitHub {
       e.status = res.status;
       const after = Number(res.headers.get('retry-after') ?? NaN);
       if (Number.isFinite(after)) e.retryAfter = after;
+      // GitHub also says 403 when it wants us to slow down, and then only the headers or the text tell
+      e.slowDown = res.status === 429 || (res.status === 403 && (res.headers.get('x-ratelimit-remaining') === '0' || e.retryAfter != null
+        || /rate limit/i.test(await res.text().catch(() => ''))));
       // asking on would only make GitHub block us for longer
-      if (method === 'GET' && !(e.retryAfter <= 30) && (res.status === 429 || (res.status === 403 && res.headers.get('x-ratelimit-remaining') === '0'))) this.limited = true;
+      if (method === 'GET' && !(e.retryAfter <= 30) && e.slowDown) this.limited = true;
       throw e;
     }
     if (max) return readUpTo(res, max);
@@ -116,7 +119,7 @@ export class GitHub {
         inside = ['admin', 'write'].includes(p.permission) || ['maintain', 'triage'].includes(p.role_name);
       } catch (e) {
         // 404 is a stranger, 403 a token that may not ask
-        if (this.limited || ![403, 404].includes(e.status)) {
+        if (this.limited || e.slowDown || ![403, 404].includes(e.status)) {
           this.problems.add(`rights of an author (${e.message.replace(/\/collaborators\/\S+/, '/collaborators')})`);
           inside = null;
         }
@@ -181,7 +184,7 @@ export class GitHub {
   async readThread(id) {
     const who = '{login __typename}';
     // the newest first: a very long thread is not read to the end
-    const page = `comments(last:100,before:$before){pageInfo{hasPreviousPage startCursor} nodes{id body isMinimized author${who}}}`;
+    const page = `comments(last:100,before:$before){pageInfo{hasPreviousPage startCursor} nodes{id body isMinimized viewerDidAuthor author${who}}}`;
     // One list for each kind of event. In a common one a stranger could push ours out by posting and deleting comments.
     const deleted = `deleted:timelineItems(last:100,before:$before,itemTypes:[COMMENT_DELETED_EVENT]){pageInfo{hasPreviousPage startCursor} nodes{... on CommentDeletedEvent{createdAt actor${who} deletedCommentAuthor${who}}}}`;
     const events = `labelled:timelineItems(last:100,itemTypes:[LABELED_EVENT]){nodes{... on LabeledEvent{createdAt actor${who} label{name}}}}
