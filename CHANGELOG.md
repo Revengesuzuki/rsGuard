@@ -4,8 +4,8 @@
 
 All of these only ask for a review:
 
-- New rule `shady-ad`: ads for betting, sex and sites that sell personal data, in eight languages. From an account older than 60 days
-  it takes several of their typical words. Requests for a filter list and complaints are left alone.
+- New rule `shady-ad`: ads for betting, sex and sites that sell personal data, in eight languages. It needs
+  several of their typical words, and more of them from an account older than 60 days. Requests for a filter list and complaints are left alone.
 - `side-job` also finds the offer that asks for "a contributor to help with my business" and names only a mail address.
 - `workflow-code` also looks at slash commands in comments.
 
