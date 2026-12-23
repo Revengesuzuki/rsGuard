@@ -60,6 +60,8 @@ Action:
 Fixed:
 
 - HTML comments are found the way GitHub's Markdown does it.
+- `side-job` and `support-chat` leave more honest posts alone: somebody who asks for a job, a call to all contributors, and a
+  contributor's own demo or preview with a support page in it.
 - An empty password in a piece of code, such as `password: ''`, no longer hides a comment that also links a program.
 
 ## 2.2.0
