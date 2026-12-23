@@ -63,6 +63,23 @@ export function withoutTags(text) {
       .replace(TAG, (tag) => (LINE_TAG.test(tag) ? '\n' : '')) : i % 3 === 1 ? part : '')).join('');
 }
 
+/**
+ * [fix.zip](//www%2Eexample%2Ecom:00443/x) opens www.example.com. Write such links out in full, or no rule sees an address.
+ * `disguised` is true when a letter, a digit or a dot of a host was written as a number.
+ */
+export function plainLinks(text) {
+  let disguised = false;
+  const out = text
+    .replace(/(\]\(\s{0,3}<?|\bhref\s{0,3}=\s{0,3}["']?|^ {0,3}\[[^\]\n]{1,80}\]:\s{0,3}<?)\/\/(?=[\w%])/gim, '$1https://')
+    .replace(/\b(https?:\/\/)([^\s\/?#<>()[\]"'`]{0,250}%[2-7][0-9a-f][^\s\/?#<>()[\]"'`]{0,250})/gi, (all, scheme, host) => {
+      const plain = host.replace(/%(2[de]|3\d|[46][1-9a-f]|[57][0-9a])/gi, (_, code) => String.fromCharCode(parseInt(code, 16)));
+      if (plain === host) return all;
+      disguised = true;
+      return scheme + plain;
+    });
+  return { text: out, disguised };
+}
+
 function atob8(s) {
   if (s.length % 4 === 1) return '';
   try { return atob(s); } catch { return ''; }

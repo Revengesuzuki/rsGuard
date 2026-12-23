@@ -138,3 +138,5 @@
 {"id": "decode-in-code", "family": "shell", "expect": "clean", "ctx": {"accountAgeDays": 900}, "text": "The entrypoint does this:\n```sh\nTOKEN=$(echo $B64 | base64 -d | sh ./parse.sh)\n```\nand fails on Alpine."}
 {"id": "job-offer-warning", "family": "job", "expect": "clean", "text": "I got the same mail about a part-time opportunity with side income from this account. Looks like spam, can somebody remove it?"}
 {"id": "job-contributor-wanted", "family": "job", "expect": "clean", "text": "Hi all, I like your project and would love to be a regular contributor. Is there a chat, or should I write to the address in the README?"}
+{"id": "test-report-pass", "family": "log", "expect": "clean", "text": "- PASS: Lint check.\n- PASS: Unit tests.\n- Build (for testing this PR): https://ci.example.org/builds/1/output/tool.exe\n- FAIL: Translation check."}
+{"id": "attached-logs", "family": "attachment", "expect": "clean", "ctx": {"accountAgeDays": 2}, "text": "Same crash here. [logs_after_update.zip](https://github.com/user-attachments/files/123/logs_after_update.zip)"}
