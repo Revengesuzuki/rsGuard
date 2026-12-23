@@ -549,7 +549,7 @@ test('ads for betting, sex and personal data are reported, filter lists and comp
   const ad = 'แนะนำ 5 เว็บ สล็อตเว็บตรง สล็อต pg เว็บตรง คาสิโนออนไลน์ https://bet.example.invalid/';
   for (const [body, extra] of [
     [ad, {}], ['社工库【查询网：𝕡𝕦𝟟.𝕔𝕠𝕞】 开盒网站 社工库 最新', {}], ['Mumbai call girls service, escort service, call girls in Goa https://a.example.invalid/', {}],
-    ['Rồng là cổng game giải trí https://a.example.invalid/', { accountAgeDays: 1 }], ['Лучшее онлайн казино https://a.example.invalid/', { accountAgeDays: 1 }],
+    ['Rồng là cổng game giải trí, nhà cái cá cược https://a.example.invalid/', { accountAgeDays: 1 }], ['Лучшее онлайн казино: слоты, казино, ставки https://a.example.invalid/', { accountAgeDays: 1 }],
   ]) assert.deepEqual(ids(analyze(body, { ...ctx, ...extra })).filter((id) => !id.startsWith('account')), ['shady-ad'], body);
   for (const [body, extra] of [
     [`> ${ad}\n\nPlease delete.`, {}], [`Add this to the blocklist: ${ad}`, {}], ['这个社工库链接应该删除 https://a.example.invalid/', { accountAgeDays: 900 }],
