@@ -30,7 +30,7 @@ jobs:
       issues: write
       pull-requests: write
     steps:
-      # Safer: replace v2.0.1 with the full commit SHA of the release, followed by "# v2.0.1".
-      - uses: Revengesuzuki/rsguard@v2.0.1
+      # Safer: replace v2.1.0 with the full commit SHA of the release, followed by "# v2.1.0".
+      - uses: Revengesuzuki/rsguard@v2.1.0
         with:
           mode: protect
