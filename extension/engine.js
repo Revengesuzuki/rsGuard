@@ -402,8 +402,8 @@ function withoutTags(text) {
   if (!/<\/?[a-z]/i.test(text)) return text;
   return text.split(/((?:^|\n)[ \t>]{0,12}(`{3,}|~{3,})[^\n]{0,200}\n[\s\S]*?(?:\n[ \t>]{0,12}\2|$)|(?<!`)`[^`\n]{1,2000}`(?!`))/)
     .map((part, i) => (i % 3 === 0 ? part
-      // a <pre> is a code block, so keep its lines together
-      .replace(/<pre(?:\s[^<>]{0,500})?>([\s\S]{0,20000}?)<\/pre>/gi, (_, code) => `\n~~~\n${code}\n~~~\n`)
+      // a <pre> is a code block, so keep its lines together. Stop at the next one, or many open ones take forever.
+      .replace(/<pre(?:\s[^<>]{0,500})?>((?:(?!<pre[\s>])[\s\S]){0,20000}?)<\/pre>/gi, (_, code) => `\n~~~\n${code}\n~~~\n`)
       .replace(TAG, (tag) => (LINE_TAG.test(tag) ? '\n' : '')) : i % 3 === 1 ? part : '')).join('');
 }
 
@@ -1249,8 +1249,11 @@ function linkSignals(text, all, repo, isSafe, isOpening) {
   if (password === 'archive') hits.add('archive-password');
   // Maintainers offer test builds too, so this one only asks for a second look
   const releases = (u) => /^(?:www\.)?(?:github|gitlab)\.com$/.test(u.hostname) && /\/releases(?:\/|$)/.test(u.pathname);
+  // Projects often publish their builds in a second repository. Nobody else can publish a release there.
+  const ownRelease = (u) => !!repo && u.hostname === 'github.com' && u.pathname.toLowerCase().startsWith(`/${repo.split('/')[0]}/`)
+    && /^\/[^/]+\/[^/]+\/releases\/(?:tag|download)\//.test(u.pathname);
   const own = prose.replace(/^[ \t]{0,3}>.*$/gm, ' ');
-  if (!isOpening && all.some((u) => (isAttachment(u) ? isBinary(u) : isBinary(u) || isHost(u) || isShort(u) || releases(u)) && patchedNear(own, u))) hits.add('patched-build');
+  if (!isOpening && all.some((u) => !ownRelease(u) && (isAttachment(u) ? isBinary(u) : isBinary(u) || isHost(u) || isShort(u) || releases(u)) && patchedNear(own, u))) hits.add('patched-build');
   if (password === 'login' && (claimsFix(own) || PATCHED.test(own) || says('patched', own))) hits.add('patched-build');
   if (isOpening && outside.some((u) => isShort(u) && patchedNear(own.replace(/\bworking\s{1,3}version\b/gi, 'patched version'), u))) hits.add('patched-build');
   // "I ran into this too, try the attached helper": no password, no sales phrase, only fix.zip
