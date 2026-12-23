@@ -300,6 +300,28 @@ A wide text search over the first run showed two ads that `coin-recovery` missed
 2.2.0 hid 23 comments in both runs. 22 offer cracked programs with a password. One was honest: code with an empty password
 next to a link. That is fixed in 2.3.0.
 
+### Honest posts
+
+Later the same day `side-job`, `coin-recovery`, `support-chat` and `odd-archive` ran on 481 hours that no check had used, from
+September 2024 to October 2026. The rules were corrected after the first 178 hours. Every new kind of labelled post was read:
+
+| | First part | Second part |
+|---|---:|---:|
+| Posts | 942,410 | 1,530,439 |
+| `side-job` | 68 | 235 |
+| `support-chat` | 9 | 26 |
+| `coin-recovery` | 3 | 7 |
+| `odd-archive` | 0 | 0 |
+| Honest posts among them | 0 | 0 |
+
+Each post was also judged as if its account were one day old. One honest comment got a label that way: a test build on a host
+that gives every file a random name. Texts written for this check showed more weak spots. Labels went to a warning about a recovery
+scam, somebody who asks for a job, a contributor's own demo with a chat in it and a saved game with a plain description. All of
+these are corrected and in `corpus/benign.jsonl`. In the stored posts the corrected rules lost none of the lures that they
+found before. A stranger who links a real support page on a free web host still gets a label.
+
+### Comments
+
 HTML comments are now found the way GitHub's Markdown does it. This was compared with cmark-gfm, the parser that GitHub publishes,
 on about 2 million texts put together at random from comment marks, code, lists, quotes and tags. In none of them did rsGuard take
 visible text for a comment. Where the two may disagree, it reads a comment as text. On 3,743 real posts with a comment in them,
