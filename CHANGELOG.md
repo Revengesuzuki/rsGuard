@@ -1,5 +1,14 @@
 # Changelog
 
+## 2.0.1 (not released yet)
+
+Fixed:
+
+- A sweep could hide a comment again that a maintainer had made visible, when GitHub did not answer a question about it.
+- Some errors of GitHub were not counted, so a sweep that missed discussions or reviews could still count as complete.
+- `whole-thread: true` always gave `unchecked` for a comment on a pull request with more than 300 files.
+- When the README cannot be read, rsGuard asks for it once per run and no longer for each flagged post.
+
 ## 2.0.0
 
 The first stable version of 2.0. What is new since 1.3.4 is listed under the two test versions below.
