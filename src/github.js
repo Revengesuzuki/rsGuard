@@ -82,7 +82,11 @@ export class GitHub {
   async graphql(query, variables, once = false) {
     const r = await this.request('POST', GRAPHQL, { query, variables }, once);
     // GraphQL errors come back with status 200
-    if (r.errors?.length) throw Object.assign(new Error(`GitHub GraphQL failed: ${r.errors[0].type ?? 'ERROR'} ${String(r.errors[0].message ?? '').slice(0, 200)}`), { gone: r.errors[0].type === 'NOT_FOUND' });
+    if (r.errors?.length) throw Object.assign(new Error(`GitHub GraphQL failed: ${r.errors[0].type ?? 'ERROR'} ${String(r.errors[0].message ?? '').slice(0, 200)}`), {
+      gone: r.errors[0].type === 'NOT_FOUND',
+      // these pass by themselves, a missing permission does not
+      temporary: [undefined, 'RATE_LIMITED', 'INTERNAL'].includes(r.errors[0].type),
+    });
     return r.data;
   }
 

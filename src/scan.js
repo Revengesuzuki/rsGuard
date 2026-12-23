@@ -41,7 +41,8 @@ export function itemFromEvent(name, p) {
 
 // read at most once per run, and only when a post looks off
 async function learnedAddresses(opts) {
-  opts.learned ??= opts.gh ? installAddresses(await opts.gh.readme(opts.repo)) : [];
+  // keeps a failure too, or every flagged post would wait for the same broken answer
+  opts.learned ??= opts.gh ? opts.gh.readme(opts.repo).then(installAddresses) : [];
   return opts.learned;
 }
 

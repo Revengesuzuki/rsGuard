@@ -88,6 +88,8 @@ export function history(item, { thread, post, labelName, memory, us }) {
   return {
     everLabelled: ours.length > 0,
     labelled: ours.some((e) => e.at > changed),
+    // did a maintainer ever delete a warning of ours here? For when the time of the last edit is unknown.
+    unwanted: !memory.own.some((c) => c.kind === 'warning') && thread.events.deleted.some((e) => isUs(e.author, us) && !isUs(e.by, us)),
     // while our warning is still there, the deleted comment was about something else
     undone: !memory.own.some((c) => c.kind === 'warning') && thread.events.deleted.some((e) => isUs(e.author, us) && !isUs(e.by, us) && e.at > changed),
   };
