@@ -330,6 +330,7 @@ const RULES = [
   r('agent-text', 0, 'content', 'files', 'research', 'Outsider changes written instructions for AI assistants'),
   r('target-trigger', 0, 'content', 'files', 'github', 'Outsider starts a workflow with pull_request_target, which can reach secrets'),
   r('side-job', 40, 'content', 'account', 'github', 'Offers side income to a stranger and moves the talk to a private call or mailbox'),
+  r('shady-ad', 40, 'content', 'account', 'github', 'Advertises betting, sex or personal data of others'),
   r('coin-recovery', 40, 'content', 'account', 'github', 'Advertises somebody who gets lost or stolen coins back'),
   r('support-chat', 40, 'content', 'account', 'github', 'Sends you to a "support" chat on a free web host'),
   r('mass-mention', 10, 'content', 'lure', 'github', 'Many people mentioned next to an outside link'),
@@ -858,6 +859,8 @@ function unfold(input) {
 //   harmless  "not a virus"
 //   support   a support page, team or chat. Counts next to a link to a free web host
 //   help      the whole text of such a link, such as [Support](...)
+//   script    the letters of a language that is not written in Latin. Each phrase needs one of them, because rsGuard skips the
+//             language in a text without them. A test checks that.
 const LANGUAGES = {
   tr: {
     fix: ['düzeldi', 'çözüldü', 'çözdü', 'çözdüm', 'çözülür', 'çözülecek', 'düzelir', 'düzelecek', 'işe yaradı', '(sorun|hata|problem)~ … (gitti|giderildi|kayboldu|kalmadı)', '(bende|benim)~ … (çalıştı|oldu)', '(sorunu|hatayı|problemi)~ … (çözer|çözüyor|çözecek|çözen|düzeltir|düzeltiyor|düzeltecek|gideriyor|giderir)', '(çözmek|düzeltmek|gidermek) için'],
@@ -978,6 +981,7 @@ const LANGUAGES = {
     harmless: ['(to nie|bez|nie ma|żaden) (wirus|malware|trojan)~'],
   },
   ru: {
+    script: '\\p{Script=Cyrillic}',
     fix: ['помог', 'помогло', 'помогла', 'сработало', 'заработало', 'решено', 'решило', '(решил|исправил|решает|исправляет)~ … (проблем|ошибк)~', '(проблема|ошибка) … (решена|решилась|исчезла|пропала|ушла|исправлена)'],
     same: ['(такая|та) же (проблема|ошибка)'], doubt: ['(это|он|она|там) … (безопасно|вирус|скам|правда|троян)'],
     run: ['выполните', 'выполни', 'выполнить', 'запустите', 'запусти', 'запустить', 'введите', 'введи', 'используйте', 'откройте'],
@@ -994,6 +998,7 @@ const LANGUAGES = {
     harmless: ['(не|нет) (вирус|троян|вредонос)~', '(вирус|троян)~ нет', 'без вирусов'],
   },
   uk: {
+    script: '\\p{Script=Cyrillic}',
     fix: ['допомогло', 'допоміг', 'спрацювало', 'запрацювало', 'вирішено', 'вирішило', '(проблема|помилка) … (вирішена|зникла|виправлена)'],
     same: ['така ж (проблема|помилка)'], doubt: ['(це|він|там) … (безпечно|вірус|скам|троян)'],
     run: ['виконайте', 'виконати', 'запустіть', 'запустити', 'введіть', 'використайте', 'відкрийте'],
@@ -1043,6 +1048,7 @@ const LANGUAGES = {
     harmless: ['không (phải|có) (là )?(virus|mã độc)'],
   },
   ar: {
+    script: '\\p{Script=Arabic}',
     fix: ['(تم|لقد) (حل|إصلاح) (المشكلة|الخطأ)', '(حل|حلت|أصلح) … المشكلة', '(نجح|اشتغل|نفع) معي', '(حلها|حله|حلتها)'],
     same: ['نفس (المشكلة|الخطأ)'], doubt: ['هل … (آمن|فيروس|موثوق|احتيال|ضار)~'],
     run: ['شغل', 'شغّل', 'قم بتشغيل', 'نفذ', 'نفّذ', 'اكتب', 'أدخل', 'استخدم', 'افتح'],
@@ -1059,6 +1065,7 @@ const LANGUAGES = {
     harmless: ['(ليس|لا يوجد|بدون) فيروس~'],
   },
   hi: {
+    script: '\\p{Script=Devanagari}',
     fix: ['(समस्या|प्रॉब्लम|एरर) … (हल|ठीक) (हो|हु)~', 'ठीक हो (गया|गई)', 'मेरे लिए काम (किया|कर)'],
     same: ['यही (समस्या|एरर|प्रॉब्लम)'], doubt: ['(क्या|यह|ये) … (सुरक्षित|वायरस|असली|सेफ)'],
     run: ['चलाएं', 'चलाएँ', 'चलाओ', 'रन करें', 'रन करो', 'डालें', 'टाइप करें', 'दर्ज करें', 'खोलें'],
@@ -1076,6 +1083,7 @@ const LANGUAGES = {
   },
   // these are written without spaces between words
   zh: {
+    script: '\\p{Script=Han}',
     dense: true,
     fix: ['(解决|解決|修复|修復)了(?!(吗|嗎|没))', '已(解决|解決|修复|修復)', '(修|就)好了', '搞定了', '(对|對)我(有用|有效)', '(亲测|親測)(有效|可用)', '(可以|能|即可)(解决|解決|修复|修復)'],
     same: ['(同样|同樣|一样|一樣)的?(问题|問題|错误|錯誤)'], doubt: ['(安全|可信|病毒|木马|木馬|骗局|騙局|官方的?)(吗|嗎|么)', '(是不是|是否)(安全|病毒|木马|木馬|骗局|騙局)'],
@@ -1094,6 +1102,7 @@ const LANGUAGES = {
     harmless: ['(不是|没有|沒有|无|無) ?(恶意|惡意|病毒|木马|木馬)'],
   },
   ja: {
+    script: '\\p{Script=Han}\\p{Script=Hiragana}\\p{Script=Katakana}',
     dense: true,
     fix: ['(直|治)(った|りました)', '解決(しました|した|できました|します|できます)', 'うまくいきました', '(動く|直る)ようになりました'],
     same: ['同じ(問題|エラー|症状|現象)'], doubt: ['(安全|ウイルス|マルウェア|詐欺|公式)(です|でしょう|なの)?か'],
@@ -1111,6 +1120,7 @@ const LANGUAGES = {
     harmless: ['(ウイルス|マルウェア)(では|じゃ)(ない|ありません|なく)'],
   },
   ko: {
+    script: '\\p{Script=Hangul}',
     dense: true,
     fix: ['해결(됐|되었|됨|했|됩니다|되네|돼요)', '고쳐졌', '고쳤', '잘 (됩니다|되네요|돼요)'],
     same: ['(같은|동일한) (문제|오류|에러|증상)'], doubt: ['(안전한가|안전한 ?거|바이러스인가|악성코드인가|믿어도)'],
@@ -1165,24 +1175,53 @@ function compile(language) {
   };
 }
 
-function build() {
-  const groups = { accents: {}, bare: {} };
-  for (const language of Object.values(LANGUAGES)) {
-    const group = groups[language.accents ? 'accents' : 'bare'];
-    for (const [key, source] of Object.entries(compile(language))) if (source) (group[key] ??= []).push(source);
-  }
-  for (const group of Object.values(groups)) for (const key of Object.keys(group)) group[key] = new RegExp(group[key].join('|'), 'u');
-  return groups;
-}
-const PATTERNS = build();
+// Compiling all of this takes a third of a second, which a reader would notice in the browser. So each pattern is made when it is
+// needed, and only for the languages whose letters are in the text. The others could not match anyway.
+const SOURCES = {};
+const sourceOf = (name, what) => (SOURCES[name] ??= compile(LANGUAGES[name]))[what];
+const names = Object.keys(LANGUAGES);
+const GROUPS = { accents: names.filter((n) => LANGUAGES[n].accents), bare: names.filter((n) => !LANGUAGES[n].accents) };
+const HAS = Object.fromEntries(names.filter((n) => LANGUAGES[n].script).map((n) => [n, new RegExp(`[${LANGUAGES[n].script}]`, 'u')]));
+// The letters, marks and digits of every alphabet above. Compiling \p{L} takes fifty times as long as this list.
+const LETTERS = 'A-Za-zªµºÀ-ÖØ-öø-ɏ' + '\\u0400-\\u0481\\u0483-\\u052f' // Latin, Cyrillic
+  + '\\u0610-\\u061a\\u0620-\\u065f\\u066e-\\u06d3\\u06d5-\\u06dc\\u06df-\\u06e8\\u06ea-\\u06ef\\u06fa-\\u06fc\\u06ff' // Arabic
+  + '\\u0900-\\u0963\\u0971-\\u097f' // Devanagari
+  + '\\u3005\\u3006\\u3041-\\u3096\\u3099\\u309a\\u309d-\\u309f\\u30a1-\\u30fa\\u30fc-\\u30ff\\u3400-\\u4dbf\\u4e00-\\u9fff\\uac00-\\ud7a3'; // Japanese, Chinese, Korean
+const DIGITS = '0-9²³¹¼-¾\\u0660-\\u0669\\u06f0-\\u06f9\\u0966-\\u096f\\u3007';
+const LATIN = /^[\u0000-\u024f]*$/;
+const OTHER_LETTER = new RegExp(`(?![${LETTERS}${DIGITS}])[\\p{L}\\p{M}\\p{N}]`, 'u');
+const ACCENT = /[^\u0000-\u007f]/;
+const made = new Map();
 
-const WARNING = Object.fromEntries(Object.entries(PATTERNS).map(([group, p]) => [group, new RegExp(p.warn, 'gu')]));
+function choose(group, t) {
+  if (group === 'accents' && !ACCENT.test(t)) return null;
+  const latin = LATIN.test(t);
+  const known = latin || !OTHER_LETTER.test(t);
+  let list = GROUPS[group].filter((n) => !HAS[n] || (!latin && HAS[n].test(t)));
+  // a text in many scripts gets all of them, or the number of combinations would have no end
+  if (new Set(list.map((n) => LANGUAGES[n].script)).size > 3) list = GROUPS[group];
+  return { list, known, key: `${group} ${known} ${list}` };
+}
+
+function pattern({ list, known, key }, what, flags) {
+  const id = `${key} ${what} ${flags}`;
+  if (!made.has(id)) {
+    const source = list.map((n) => sourceOf(n, what)).filter(Boolean).join('|');
+    made.set(id, source ? new RegExp(known ? source.replaceAll('\\p{L}\\p{M}', LETTERS).replaceAll('\\p{N}', DIGITS) : source, flags) : null);
+  }
+  return made.get(id);
+}
 
 /** Does the text say this in one of the languages above? `what` is fix, run, paste and so on. */
 function says(what, text) {
   // "do not run this command" is not a request to run it
   const request = what === 'run' || what === 'paste';
-  const found = (group, t) => PATTERNS[group][what].test(request ? t.replace(WARNING[group], ' ') : t);
+  const found = (group, t) => {
+    const chosen = choose(group, t);
+    if (!chosen) return false;
+    const all = request ? t.replace(pattern(chosen, 'warn', 'gu'), ' ') : t;
+    return !!pattern(chosen, what, 'u')?.test(all);
+  };
   const lower = text.toLowerCase();
   return found('accents', lower) || found('bare', bare(lower));
 }
@@ -1399,7 +1438,7 @@ const PACKED_ENV = /(?:^|[\s;&|(`])(?:env|printenv)\b[^\n`|]{0,200}\|\s{0,3}(?:g
 // Nobody sees an HTML comment, but workflows and AI assistants get it with the rest of the text
 const COMMENT_SECRET = /\/proc\/(?:self|\d+|\*)\/environ|\bprintenv\b|\bps\s{1,3}(?:aux\w{0,4}|-\w{0,3}e\w{0,3})\b|https?:\/\/(?:[\w-]{1,60}\.){0,4}(?:webhook\.site|requestbin\.\w+|interact\.sh|oast\.\w+|ntfy\.sh|pipedream\.net|trycloudflare\.com)\b/i;
 const REF_CODE = /\$\(|\$\{IFS|[|;&`]\s{0,3}(?:(?:ba|z)?sh|curl|wget|env|echo)\b|`\s{0,3}(?:(?:ba|z)?sh|curl|wget|env|printenv|cat|id|whoami|echo)\b/i;
-const BODY_CODE = /\$\{IFS\}[^\n]{0,200}(?:curl|wget|(?:ba)?sh)\b|\$\((?:curl|wget)\b[^\n]{0,300}(?:\$\(|`)\s{0,3}(?:env|printenv|cat|id|whoami)\b|["'][;)]{1,2}\s{0,3}(?:curl|wget)\s[^\n]{0,300}\$\{?(?:GITHUB_TOKEN|\w{0,30}_(?:TOKEN|SECRET|KEY))\b[^\n]{0,40}#|^\s{0,3}["'][;)]{0,2}\s{0,3}(?:;|&&|\|)\s{0,3}(?:curl|wget|env|printenv)\b/im;
+const BODY_CODE = /\$\{IFS\}[^\n]{0,200}(?:curl|wget|(?:ba)?sh)\b|\$\((?:curl|wget)\b[^\n]{0,300}(?:\$\(|`)\s{0,3}(?:env|printenv|cat|id|whoami)\b|["'][;)]{1,2}\s{0,3}(?:curl|wget)\s[^\n]{0,300}\$\{?(?:GITHUB_TOKEN|\w{0,30}_(?:TOKEN|SECRET|KEY))\b[^\n]{0,40}#|^\s{0,3}["'][;)]{0,2}\s{0,3}(?:;|&&|\|)\s{0,3}(?:curl|wget|env|printenv)\b|^\s{0,3}\/[a-z][\w-]{0,30}(?:[ \t][^\n"'`]{0,80})?["']\)?\s{0,3}(?:;|&&|\|\|?)\s{0,3}(?:echo|printf|curl|wget|env|printenv|eval|cat|id|whoami|(?:ba|z)?sh|python3?|node)\b/im;
 // $(... | bash) outside a code block does nothing for a reader, only for a script that pastes the text in.
 // The first part must not cross another $, or a long row of them gets slow.
 const BODY_PIPE = /\$\(\s{0,3}(?:(?:echo|printf)\s[^\n|$]{1,100000}\|\s{0,3}(?:base64\s{1,3}(?:-d|-D|--decode)|xxd\s{1,3}-r)|(?:curl|wget)\s)[^\n|$]{0,300}\|\s{0,3}(?:sudo\s{1,3})?(?:ba|z)?sh\b[^\n)]{0,40}\)/i;
@@ -1416,7 +1455,28 @@ const APPROACH = /\byour\s{1,3}(?:\w{1,12}\s{1,3})?(?:github|profile|work|repos\
 const PITCH = /\b(?:side|extra|additional)\s{1,3}(?:\w{1,10}\s{1,3}(?:of\s{1,3})?)?income\b|\bpart-?\s?time[\s,]{1,3}(?:\w{1,10}[\s,]{1,3}){0,2}(?:opportunity|collaboration|role)\b|\bcollaboration\s{1,3}idea\b|\binterview\s{1,3}support\b|\b(?:client|attend|job)\s{1,3}interviews\b/i;
 // somebody who asks for work
 const APPLICANT = /\b(?:is|are)\s{1,3}there\s{1,3}(?:an?|any)\b[^.?\n]{0,80}\b(?:roles?|positions?|internships?|openings?|opportunit\w{1,3})\b[^.?\n]{0,60}\?|\bI(?:['’]m|\s{1,3}am)\s{1,3}(?:currently\s{1,3})?looking\s{1,3}for\s{1,3}(?:an?\s{1,3})?(?:[\w-]{1,14}\s{1,3}){0,3}(?:roles?|jobs?|positions?|internships?)\b|\blooking\s{1,3}for\s{1,3}(?:remote\s{1,3}|freelance\s{1,3}|paid\s{1,3}|some\s{1,3})?work\b/i;
+// the same offer without a word about money: "I'm looking for a contributor to help with my business"
+const HELPER = /\b(?:looking\s{1,3}for|seeking|need)\s{1,3}(?:an?\s{1,3})?(?:[\w-]{1,14}[\s,]{1,3}){0,4}(?:partner|contributor|collaborator)\b/i;
+const MY_BUSINESS = /\b(?:help(?:ing)?|grow|for|with|in|assist)\s{1,3}(?:\w{1,10}\s{1,3}){0,2}my\s{1,3}(?:\w{1,10}\s{1,3})?business\b/i;
 const PRIVATE_CONTACT = /\b(?:(?:calendly\.com|t\.me|wa\.me)\/|cal\.com\/[\w.-]{1,40}\/\w)|\b(?:telegram|whats\s?app)\b|[\w.+-]{1,64}@(?:gmail|googlemail|outlook|hotmail|proton|protonmail|yahoo)\.\w{2,3}\b/i;
+
+// Betting, sex and "find anybody's address" sites, in the words that only their ads use. An honest post can have one of them, so it
+// takes two from a new account and three from an old one.
+const SHADY = new RegExp([
+  'สล็อต\\s?(?:เว็บตรง|pg|แตก|ออนไลน์)|(?:บาคาร่า|คาสิโน|ไฮโล|แทงบอล|หวย)(?:ไทย)?ออนไลน์|เว็บพนัน|เว็บแทง',
+  'nhà cái|cổng game|game bài đổi thưởng|slot\\s?gacor|(?:situs|agen|bandar)\\s(?:judi|slot|togel)|judi online',
+  'deneme bonusu|canlı bahis|kaçak iddaa|bahis siteleri|онлайн[ -]казино|казино онлайн',
+  '社工库|开盒网|娱乐城|博彩(?:平台|网站)|线上赌场|网赌被黑|网络赌博被黑|海角社区|福[-·\\s]?利[-·\\s]?动[-·\\s]?漫|约炮',
+  '먹튀\\s?검증|(?:토토|카지노|바카라)\\s?사이트|(?:no deposit|free spins) bonus|\\b(?:escort|call girls?) (?:service|agency|in)\\b',
+].join('|'), 'giu');
+// common words of such ads, only counted next to one of the above
+const GAMBLING = /สล็อต|บาคาร่า|คาสิโน|เดิมพัน|cá (?:cược|độ)|game giải trí|đặt cược|\b(?:casinos?|slots?|jackpot|gacor|taruhan|togel|bahis)\b|казино|слот|ставк|фриспин|赌博|赌场|博彩|投注|娱乐平台|카지노|도박|베팅/giu;
+// words of people who fight such ads: filter lists, spam detectors, a hacked site
+const TIDY = new RegExp([
+  '\\b(?:block|deny|black|filter|allow)[\\s-]?lists?\\b|\\bblock(?:ed|ing|er)?\\b|\\bspam\\b|\\babuse\\b|\\bphishing\\b|\\bmalware\\b|\\bhacked\\b|\\bdatasets?\\b',
+  '\\b(?:classif(?:y|ier|ication)|detect(?:s|ed|or|ion|ing)?|moderation)\\b|垃圾(?:评论|信息|广告)|屏蔽|黑名单|举报|拦截|数据集|洗钱|反诈',
+  '\\b(?:deteksi|klasifikasi|(?:mem|di|pem)blokir(?:an)?|diretas|skripsi)\\b|phát hiện|bộ lọc|chặn|\\b(?:engelle|tespit|filtre|sınıfland)|차단|분류|탐지|필터|스팸|блокир|фильтр|классифи|спам|ตรวจจับ|บล็อก|สแปม',
+].join('|'), 'iu');
 
 // "I lost my savings, a hacker got them back, write to him on WhatsApp". The FBI warns of these.
 const COIN = /\b(?:bitcoins?|btc|crypto(?:s|currenc\w{1,3})?|usdt|eth(?:ereum)?|tether)\b/i;
@@ -1748,7 +1808,16 @@ function linkSignals(text, all, repo, isSafe, isOpening, accountAgeDays, title) 
   }
   const wallet = [WALLET, WALLET_KEY].filter((re) => re.test(own)).length;
   if ((wallet === 2 || (wallet && outside.some((u) => FREE_HOSTING.test(u.hostname) || isShort(u)))) && MOVE_FUNDS.test(own)) hits.add('wallet-alarm');
-  if (own.length < 4000 && GREETING.test(own) && [APPROACH, PITCH, PRIVATE_CONTACT].every((re) => re.test(own)) && !APPLICANT.test(own)) hits.add('side-job');
+  if (own.length < 4000 && GREETING.test(own) && PRIVATE_CONTACT.test(own)
+    && ((APPROACH.test(own) && PITCH.test(own)) || (HELPER.test(own) && MY_BUSINESS.test(own)))
+    && !APPLICANT.test(own)) hits.add('side-job');
+  const ads = `${title ?? ''}\n${own}`;
+  if (!TIDY.test(ads) && (outside.length || /[\w-]{2,40}\s?\.\s?(?:com|net|top|cc|vip|xyz|online|win|one)\b/i.test(ads))) {
+    const count = (re) => [...ads.matchAll(re)].length;
+    const sure = count(SHADY);
+    const isNew = typeof accountAgeDays === 'number' && accountAgeDays < 60;
+    if (sure >= (isNew ? 2 : 3) || (sure && isNew && sure + count(GAMBLING) >= 4)) hits.add('shady-ad');
+  }
   if (own.length < 12_000 && recoversCoins(`${title ?? ''}\n${own}`)) hits.add('coin-recovery');
   if (/\bgithub\.com\/login\/oauth\/authorize\b[^\s]{0,40}\bclient_id=/i.test(text)) hits.add('oauth-link');
   if (/\b(?:github\.com\/login\/device|microsoft\.com\/devicelogin|microsoft\.com\/link)\b/i.test(text) && /\b[A-Z0-9]{4}-?[A-Z0-9]{4,5}\b/.test(text) && /\b(?:enter|code|use)\b/i.test(text)) hits.add('device-code');
