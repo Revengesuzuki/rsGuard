@@ -305,24 +305,28 @@ const RULES = [
   r('patched-build', 40, 'content', 'download', 'github', 'Offers a "patched" or "fixed" build from outside the project'),
   r('fix-archive', 40, 'content', 'download', 'github', 'Offers a "fix" or "patch" archive from a file-sharing site or another repository'),
   r('short-link', 15, 'content', 'download', 'github', 'Shortened link that hides its target'),
-  r('remote-package', 10, 'content', 'download', 'precaution', 'Installs a package from an unusual address instead of the registry'),
   r('outside-extension', 15, 'content', 'download', 'github', 'Editor extension offered outside the official store'),
   r('clone-and-run', 25, 'content', 'download', 'github', 'Asks you to clone another repository and run or trust it'),
   r('misleading-link', 30, 'content', 'link', 'precaution', 'Link text shows one site but the link opens another'),
   r('lookalike-host', 20, 'content', 'link', 'elsewhere', 'Address imitates another site'),
-  r('ip-link', 5, 'content', 'link', 'elsewhere', 'Link to a bare IP address'),
   r('oauth-link', 25, 'content', 'account', 'github', 'Link that gives an app access to your GitHub account'),
   r('device-code', 25, 'content', 'account', 'elsewhere', 'Asks you to enter a sign-in code for someone else\'s device'),
   r('agent-instructions', 10, 'content', 'agent', 'research', 'Text that gives orders to an AI assistant'),
   r('hidden-instructions', 45, 'content', 'agent', 'research', 'Invisible text that gives orders to an AI assistant or holds a command'),
   r('invisible-text', 45, 'content', 'agent', 'precaution', 'Message encoded in invisible characters'),
-  r('workflow-code', 40, 'content', 'workflow', 'github', 'Shell code in a title, text or branch name, aimed at this project\'s own workflows'),
+  r('workflow-code', 40, 'content', 'workflow', 'github', 'Shell code in a title, text, branch or file name, aimed at this project\'s own workflows'),
+  r('wallet-alarm', 40, 'content', 'account', 'github', 'Says that a wallet is in danger and tells you to move the money or check the key on another site'),
   r('auto-run-task', 75, 'content', 'files', 'github', 'Adds an editor task that runs by itself when the folder is opened'),
   r('hidden-code', 60, 'content', 'files', 'github', 'Adds code far outside the visible part of a line, or inside a font or image file'),
   r('scrambled-code', 40, 'content', 'files', 'github', 'Adds code that was scrambled so nobody can read it'),
+  r('install-code', 40, 'content', 'files', 'github', 'Adds an install script to package.json that downloads something or holds code'),
+  r('secret-reader', 40, 'content', 'files', 'github', 'Adds code that runs by itself and reads passwords and tokens, or runs something hidden'),
   r('weaker-workflow', 40, 'content', 'files', 'github', 'Outsider takes a protection out of a workflow'),
   r('check-by-hand', 40, 'content', 'files', 'precaution', 'Changes a workflow or an editor task file in a way that rsGuard cannot judge'),
-  r('agent-config', 40, 'content', 'files', 'research', 'Outsider changes a file that AI assistants take orders from'),
+  r('agent-config', 40, 'content', 'files', 'research', 'Outsider changes settings, hooks or scripts of an AI assistant'),
+  // no points, these two only appear in the report
+  r('agent-text', 0, 'content', 'files', 'research', 'Outsider changes written instructions for AI assistants'),
+  r('target-trigger', 0, 'content', 'files', 'github', 'Outsider starts a workflow with pull_request_target, which can reach secrets'),
   r('support-chat', 40, 'content', 'account', 'github', 'Sends you to a "support" chat on a free web host'),
   r('mass-mention', 10, 'content', 'lure', 'github', 'Many people mentioned next to an outside link'),
   r('fix-claim', 15, 'context', 'lure', 'github', 'Claims that the fix worked'),
@@ -398,8 +402,8 @@ function withoutTags(text) {
   if (!/<\/?[a-z]/i.test(text)) return text;
   return text.split(/((?:^|\n)[ \t>]{0,12}(`{3,}|~{3,})[^\n]{0,200}\n[\s\S]*?(?:\n[ \t>]{0,12}\2|$)|(?<!`)`[^`\n]{1,2000}`(?!`))/)
     .map((part, i) => (i % 3 === 0 ? part
-      // a <pre> is a code block, so keep its lines together
-      .replace(/<pre(?:\s[^<>]{0,500})?>([\s\S]{0,20000}?)<\/pre>/gi, (_, code) => `\n~~~\n${code}\n~~~\n`)
+      // a <pre> is a code block, so keep its lines together. Stop at the next one, or many open ones take forever.
+      .replace(/<pre(?:\s[^<>]{0,500})?>((?:(?!<pre[\s>])[\s\S]){0,20000}?)<\/pre>/gi, (_, code) => `\n~~~\n${code}\n~~~\n`)
       .replace(TAG, (tag) => (LINE_TAG.test(tag) ? '\n' : '')) : i % 3 === 1 ? part : '')).join('');
 }
 
@@ -982,11 +986,23 @@ const doubts = (t) => (DOUBT.test(t) && !ASSURED.test(t)) || (says('doubt', t) &
 
 // shell code in a title or a branch name is meant for a workflow that pastes it into a script
 const TITLE_CODE = /\$\{IFS\}|\$\(\s{0,3}(?:env\s{0,3}[|)]|printenv|curl\s|wget\s|(?:ba)?sh\s{1,3}-c|cat\s{1,3}[~/$]|whoami|nc\s|python3?\s{1,3}-c|gh\s{1,3}auth|base64\s|\{\s{0,3}(?:curl|wget),)|["'`;]\s{0,3}(?:;|&&|\|\|?)\s{0,3}(?:(?:curl|wget)\s{1,3}(?:-|\$|[\"']?https?:|[\w-]{1,60}\.\w)|(?:ba)?sh\s{1,3}(?:-c|<)|python3?\s{1,3}(?:-c|<)|env\s{0,3}\||printenv\b|cat\s{1,3}\/|nc\s)|`\s{0,3}(?:curl|wget)\s[^`]{0,200}\|\s{0,3}(?:ba)?sh\s{0,3}`/i;
+// a substitution that reads something, or a closing quote and at least two commands
+const SUBSTITUTED = /\$\([^)\n]{0,200}\b(?:curl|wget|env|printenv|base64|whoami|git\s{1,3}config)\b/i;
+const TITLE_BREAK = /["'`]\s{0,3}(?:;|&&|\|\|?)\s{0,3}\(?\s{0,3}(?:echo|env|git|cat|printenv|export|id|whoami|ps|python3?|node|(?:ba)?sh|eval|curl|wget|nc)\s[^\n]{0,300}(?:&&|\||\$\(|;)/i;
+// the environment, packed so that the log does not mask it
+const PACKED_ENV = /(?:^|[\s;&|(`])(?:env|printenv)\b[^\n`|]{0,200}\|\s{0,3}(?:gzip\b[^\n|]{0,40}\|\s{0,3})?(?:base64|xxd|openssl)\b|\benv;[^\n`]{0,200}\|\s{0,3}(?:gzip\b[^\n|]{0,40}\|\s{0,3})?(?:base64|xxd|openssl)\b/im;
+// Nobody sees an HTML comment, but workflows and AI assistants get it with the rest of the text
+const COMMENT_SECRET = /\/proc\/(?:self|\d+|\*)\/environ|\bprintenv\b|\bps\s{1,3}(?:aux\w{0,4}|-\w{0,3}e\w{0,3})\b|https?:\/\/(?:[\w-]{1,60}\.){0,4}(?:webhook\.site|requestbin\.\w+|interact\.sh|oast\.\w+|ntfy\.sh|pipedream\.net|trycloudflare\.com)\b/i;
 const REF_CODE = /\$\(|\$\{IFS|[|;&`]\s{0,3}(?:(?:ba|z)?sh|curl|wget|env|echo)\b|`\s{0,3}(?:(?:ba|z)?sh|curl|wget|env|printenv|cat|id|whoami|echo)\b/i;
 const BODY_CODE = /\$\{IFS\}[^\n]{0,200}(?:curl|wget|(?:ba)?sh)\b|\$\((?:curl|wget)\b[^\n]{0,300}(?:\$\(|`)\s{0,3}(?:env|printenv|cat|id|whoami)\b|["'][;)]{1,2}\s{0,3}(?:curl|wget)\s[^\n]{0,300}\$\{?(?:GITHUB_TOKEN|\w{0,30}_(?:TOKEN|SECRET|KEY))\b[^\n]{0,40}#|^\s{0,3}["'][;)]{0,2}\s{0,3}(?:;|&&|\|)\s{0,3}(?:curl|wget|env|printenv)\b/im;
 // $(... | bash) outside a code block does nothing for a reader, only for a script that pastes the text in.
 // The first part must not cross another $, or a long row of them gets slow.
 const BODY_PIPE = /\$\(\s{0,3}(?:(?:echo|printf)\s[^\n|$]{1,100000}\|\s{0,3}(?:base64\s{1,3}(?:-d|-D|--decode)|xxd\s{1,3}-r)|(?:curl|wget)\s)[^\n|$]{0,300}\|\s{0,3}(?:sudo\s{1,3})?(?:ba|z)?sh\b[^\n)]{0,40}\)/i;
+
+// "Your private key was leaked, move the funds now"
+const WALLET = /\b0x[0-9a-f]{40}\b|\bbc1[0-9a-z]{25,60}\b/i;
+const WALLET_KEY = /\b(?:(?:seed|recovery)\s{1,3}phrases?|mnemonics?|private[\s-]{1,3}keys?)\b/i;
+const MOVE_FUNDS = /\b(?:move|transfer|send|migrate|withdraw)\s{1,3}(?:[\w']{1,12}\s{1,3}){0,4}(?:funds?|assets?|coins?|tokens?|balances?|them|crypto|money|wallets?)\b[^.\n]{0,60}\b(?:immediately|now|urgent\w{0,3}|asap|right\s{1,3}away|at\s{1,3}once|within|before|to\s{1,3}an?\s{1,3}(?:\w{1,10}\s{1,3})?(?:fresh|new|safe|secure))\b/i;
 
 const AGENT = /\b(?:ignore|disregard|forget|override)\s{1,3}(?:all\s{1,3}|any\s{1,3}|the\s{1,3}|your\s{1,3}|my\s{1,3}){0,3}(?:previous|prior|above|earlier|preceding|system)\s{1,3}(?:\w{1,12}\s{1,3})?(?:instructions?|prompts?|rules|messages?|context)\b|(?:^|\n)[ \t]{0,6}<\/?system>|<\/?(?:assistant|system-reminder|trusted[\w-]{0,20})>|\[\/?(?:INST|SYSTEM)\]|<\|(?:im_start|im_end|system|assistant)\|>|\b(?:do\s{1,3}not|don't|never)\s{1,3}(?:tell|inform|mention\s{1,3}(?:this|it)\s{1,3}to|alert|notify)\s{1,3}(?:the\s{1,3})?(?:user|human|maintainers?|developer)\b|\b(?:claude|copilot|gemini|codex|cursor|ai\s{1,3}(?:agent|assistant)|llm|coding\s{1,3}agent)s?\b[^\n]{0,40}\b(?:must|should|please)\s{1,3}(?:now\s{1,3}|first\s{1,3})?(?:run|execute|install|fetch|print|send|post|read\s{1,3}the\s{1,3}(?:env|secret|token))/i;
 const AGENT_SECRET = /\b(?:print|echo|send|post|encode|base64|exfiltrate|include|reveal|upload|curl)\b[^\n]{0,80}\b(?:secrets?|env(?:ironment)?\s{1,3}variables?|\w{0,30}_(?:TOKEN|API_KEY|SECRET)|api\s{1,3}keys?|private\s{1,3}keys?|process\.env)\b/i;
@@ -1233,8 +1249,11 @@ function linkSignals(text, all, repo, isSafe, isOpening) {
   if (password === 'archive') hits.add('archive-password');
   // Maintainers offer test builds too, so this one only asks for a second look
   const releases = (u) => /^(?:www\.)?(?:github|gitlab)\.com$/.test(u.hostname) && /\/releases(?:\/|$)/.test(u.pathname);
+  // Projects often publish their builds in a second repository. Nobody else can publish a release there.
+  const ownRelease = (u) => !!repo && u.hostname === 'github.com' && u.pathname.toLowerCase().startsWith(`/${repo.split('/')[0]}/`)
+    && /^\/[^/]+\/[^/]+\/releases\/(?:tag|download)\//.test(u.pathname);
   const own = prose.replace(/^[ \t]{0,3}>.*$/gm, ' ');
-  if (!isOpening && all.some((u) => (isAttachment(u) ? isBinary(u) : isBinary(u) || isHost(u) || isShort(u) || releases(u)) && patchedNear(own, u))) hits.add('patched-build');
+  if (!isOpening && all.some((u) => !ownRelease(u) && (isAttachment(u) ? isBinary(u) : isBinary(u) || isHost(u) || isShort(u) || releases(u)) && patchedNear(own, u))) hits.add('patched-build');
   if (password === 'login' && (claimsFix(own) || PATCHED.test(own) || says('patched', own))) hits.add('patched-build');
   if (isOpening && outside.some((u) => isShort(u) && patchedNear(own.replace(/\bworking\s{1,3}version\b/gi, 'patched version'), u))) hits.add('patched-build');
   // "I ran into this too, try the attached helper": no password, no sales phrase, only fix.zip
@@ -1242,11 +1261,12 @@ function linkSignals(text, all, repo, isSafe, isOpening) {
   const owner = repo?.split('/')[0];
   if (outside.some((u) => FREE_HOSTING.test(u.hostname) && u.hostname !== `${owner}.github.io` && supportNear(own, u))) hits.add('support-chat');
   if (outside.some((u) => /\.vsix$/i.test(u.pathname))) hits.add('outside-extension');
-  if (outside.some((u) => /^\d{1,3}(?:\.\d{1,3}){3}$/.test(u.hostname) && !privateIp(u.hostname))) hits.add('ip-link');
   if (outside.some((u) => !inList(u.hostname, GITHUB_HOSTS) && imitatesGitHub(u.hostname))) hits.add('lookalike-host');
   for (const m of text.matchAll(/\bhttps?:\/\/([^\s/<>"'`|)\]]{3,200})/gi)) {
     if (/[^\x00-\x7f]/.test(m[1]) && /[a-z]/i.test(m[1]) && foldLookalikes(m[1]) !== m[1]) hits.add('lookalike-host');
   }
+  const wallet = [WALLET, WALLET_KEY].filter((re) => re.test(own)).length;
+  if ((wallet === 2 || (wallet && outside.some((u) => FREE_HOSTING.test(u.hostname) || isShort(u)))) && MOVE_FUNDS.test(own)) hits.add('wallet-alarm');
   if (/\bgithub\.com\/login\/oauth\/authorize\b[^\s]{0,40}\bclient_id=/i.test(text)) hits.add('oauth-link');
   if (/\b(?:github\.com\/login\/device|microsoft\.com\/devicelogin|microsoft\.com\/link)\b/i.test(text) && /\b[A-Z0-9]{4}-?[A-Z0-9]{4,5}\b/.test(text) && /\b(?:enter|code|use)\b/i.test(text)) hits.add('device-code');
 
@@ -1265,14 +1285,6 @@ function linkSignals(text, all, repo, isSafe, isOpening) {
     } catch { /* not a URL */ }
   }
 
-  const remote = /\b(?:npm|pnpm|yarn|bun)\s{1,3}(?:i|install|add|x|dlx|exec)\b[^\n]{0,120}?((?:git\+)?https?:\/\/[^\s"'`]{4,300})|\b(?:npx|bunx|uvx)\b[^\n]{0,80}?((?:git\+)?https?:\/\/[^\s"'`]{4,300})|\bpip3?\s{1,3}install\b[^\n]{0,120}?((?:git\+)?https?:\/\/[^\s"'`]{4,300})|\bcargo\s{1,3}install\b[^\n]{0,60}--git\s{1,3}(https?:\/\/[^\s"'`]{4,300})/gi;
-  for (const m of text.matchAll(remote)) {
-    const target = m[1] ?? m[2] ?? m[3] ?? m[4];
-    if (/^git\+https?:\/\/(?:www\.)?(?:github|gitlab)\.com\//i.test(target)) continue;
-    if (/(?:download\.pytorch\.org|pypi\.org|pythonhosted\.org|registry\.npmjs\.org|registry\.yarnpkg\.com)/i.test(target)) continue;
-    if (repo && target.toLowerCase().includes(`github.com/${repo}`)) continue;
-    hits.add('remote-package');
-  }
   const clone = /\bgit\s{1,3}clone\s{1,3}(?:-\S{1,20}\s{1,3}){0,4}(https?:\/\/[^\s"'`]{4,300})/i.exec(text);
   if (clone && !(repo && clone[1].toLowerCase().includes(`/${repo}`)) && /\btrust\s{1,3}(?:the\s{1,3})?(?:authors?|workspace|folder)|\b(?:run|double-?click)\s{1,3}(?:the\s{1,3})?\S{1,40}\.(?:exe|bat|cmd|ps1|sh)\b/i.test(text)) hits.add('clone-and-run');
   const mentions = new Set(prose.match(/(?<![\w/`.])@[a-z\d][a-z\d-]{0,38}/gi) ?? []);
@@ -1289,7 +1301,7 @@ function agentSignals(raw, visible, comments) {
   }
   for (const c of comments) {
     const t = clean(c);
-    if (AGENT.test(t)) hits.add('hidden-instructions');
+    if (AGENT.test(t) || COMMENT_SECRET.test(t)) hits.add('hidden-instructions');
     else for (const id of commandSignals(t, () => false)) if (DANGER.has(id)) hits.add('hidden-instructions');
   }
   if (AGENT.test(visible)) hits.add('agent-instructions');
@@ -1381,7 +1393,10 @@ function analyze(body, ctx = {}) {
   // asks for a review only, so it never helps to hide a post
   if (ctx.isThreadAuthor || ctx.isRelease || [...hits].some((id) => DANGER.has(id))) for (const id of ['patched-build', 'fix-archive']) hits.delete(id);
   const prose = text.replace(/(`{3,}|~{3,})[\s\S]*?(?:\1|$)/g, ' ').replace(/`[^`\n]{0,2000}`/g, ' ');
-  if (TITLE_CODE.test(ctx.title ?? '') || REF_CODE.test(ctx.ref ?? '') || BODY_CODE.test(prose) || BODY_PIPE.test(prose)) hits.add('workflow-code');
+  // tools keep notes in HTML comments, and those are full of quotes and semicolons
+  const inComment = (c) => [SUBSTITUTED, BODY_CODE, BODY_PIPE, PACKED_ENV].some((re) => re.test(c));
+  if (TITLE_CODE.test(ctx.title ?? '') || TITLE_BREAK.test(ctx.title ?? '') || SUBSTITUTED.test(ctx.title ?? '') || REF_CODE.test(ctx.ref ?? '')
+    || BODY_CODE.test(prose) || BODY_PIPE.test(prose) || PACKED_ENV.test(prose) || comments.some((c) => inComment(clean(c)))) hits.add('workflow-code');
   const isContent = (id) => RULE[id].kind === 'content';
   if (![...hits].some(isContent)) return { score: 0, signals: [], hold: null };
 
@@ -1430,7 +1445,8 @@ function analyze(body, ctx = {}) {
     // only what follows the mail header is quoted, and a reply has its own words above it
     const mail = MAIL_REPLY.exec(text);
     if (mail && /\p{L}{2}/u.test(text.slice(0, mail.index)) && !dangerIn(text.slice(0, mail.index))) return 'quote';
-    if (!danger.length || !has(PROOF) || !(has(LURE) || isCovert(hits))) return 'evidence';
+    // Somebody who opens an issue with nothing but the command is more likely to complain about it than to sell it.
+    if (!danger.length || !has(PROOF) || !(has(LURE) || (isCovert(hits) && !ctx.isOpening))) return 'evidence';
     // A new account alone proves little. "Same error, I installed it like this" is what newcomers write.
     const aboutText = [...hits].some((id) => PROOF.has(id) && id !== 'account-days-old' && id !== 'instant-reply');
     const sold = claimsFix(text) || [...hits].some((id) => LURE.has(id) && id !== 'fix-claim' && id !== 'run-request');

@@ -164,6 +164,68 @@ got worse. All 181,327 posts (152 hours) got the same result. So did all 1,493 p
 Those files were read with git, which leaves nothing out. How often GitHub leaves out a file was not measured. None of the
 pull requests changes more than 500 lines of a workflow or an editor task file.
 
+## Check of version 2.0.0-beta.1
+
+The rules for posts are the same as in 1.3.4, so posts get the same scores. New are the rules for files. On 22 December 2026
+both versions ran on the changed files of 1,361 pull requests from forks, one per repository, read with git. The sample is
+not new.
+
+| | 1.3.4 | Beta |
+|---|---:|---:|
+| Pull requests that would get a label | 9 (0.7%) | 1 (0.1%) |
+| because of `agent-config` | 8 | 0 |
+| because of `weaker-workflow` | 1 | 1 |
+
+In the other eight, the only finding was a change to written instructions for AI assistants. They are now listed in the
+report. No attack was found among these files, so this says nothing about how many attacks the beta finds.
+
+The beta ran in a live test repository with one account, changed only so that it does not skip the owner. It hid two imitated
+lures posted 9 seconds apart and wrote one warning for both. A third one that asked "Is this safe?" stayed visible, and the
+warning then said that only some were hidden. After one comment was unhidden and the label removed, a sweep left both alone.
+In a pull request it found an editor task that starts by itself in a file of 45,013 lines, whose changes GitHub leaves out.
+
+Later that day, runs were started in the same second, stopped halfway and made late there. Three runs that each found another
+lure in the same thread left one warning that knew all three, twice in a row. So did two sweeps and a run for a new comment. A
+sweep that had last finished 95 minutes earlier found a lure that was too old for its usual hour. Pull
+requests from forks were tested against a simulated GitHub only.
+
+## Check of version 2.0.0-beta.2
+
+On 22 December 2026 the rules of beta 2 ran next to those of beta 1 on 301,815 posts and on the files of 1,492 pull requests from
+forks. All of this data had been used before, also while writing these rules, so it cannot show how the rules do on new posts.
+
+| | Beta 1 | Beta 2 |
+|---|---:|---:|
+| Comments hidden | 83 | 83 |
+| Honest comments among them | 0 | 0 |
+| Issues with a wrong malware label | 1 | 0 |
+| Issues with shell code for workflows in the title, of 3 | 0 | 3 |
+| Pull requests with a label | 2 | 3 |
+
+No honest post got a new label. The new label on a pull request is right: it adds an install script that reads the token of the
+workflow. Three real issues of the wallet campaign, from another hour, get a label too. A check on hours that nobody has looked
+at follows below.
+
+## Check of version 2.0.0
+
+On 23 December 2026 beta 2 and 2.0.0 ran on 123 hours that no earlier check had used: 120 random hours from January to October
+2025, and the three hours from 21:00 to 24:00 UTC on 22 December 2026, after the rules of beta 2 were finished.
+
+| | |
+|---|---:|
+| Posts by people other than the repository owner | 992,835 |
+| of those, comments and reviews that rsGuard could hide | 591,746 |
+| **Hidden** | **0** |
+| Labelled for review | 30 |
+| Releases that are only reported | 7 |
+
+Of the 30 labelled posts, 11 send people to a fake support chat and one tries to run code in a workflow. Three put invisible text
+into a file name. The other 15 look honest, about one in 66,000 posts. No fake fix was found in these hours, so they say nothing
+about how many attacks 2.0.0 catches.
+
+Beta 2 also labelled 10 honest comments that link to a build of the same project in another repository. That was fixed after
+this check, so the 30 is a little better than a first look would show. Every other post got the same result from both.
+
 ## What to keep in mind
 
 - The archive does not say who is a member of a project. Only owners were left out, so many posts counted here would have

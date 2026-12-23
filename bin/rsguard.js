@@ -52,14 +52,15 @@ else if (command === 'rules') {
 } else if (command === 'scan' && /^[\w.-]+\/[\w.-]+$/.test(target ?? '') && Number(v.hours) > 0) {
   const gh = new GitHub(process.env.GITHUB_TOKEN);
   const { items, missed } = await recentItems(gh, target, Number(v.hours));
-  const results = await inspectAll(items, { gh, repo: target, allow: v.allow });
+  const seen = items.filter((i) => !i.hidden);
+  const results = await inspectAll(seen, { gh, repo: target, allow: v.allow });
   missed.push(...unreadFiles(results));
-  const flagged = results.filter((r) => r.verdict !== 'clean').sort((a, b) => b.score - a.score);
+  const flagged = results.filter((r) => !['clean', 'noted'].includes(r.verdict)).sort((a, b) => b.score - a.score);
   if (v.json) {
-    console.log(JSON.stringify({ checked: items.length, missed, flagged: flagged.map((r) => ({ verdict: r.verdict, score: r.score, kind: r.item.kind, url: r.item.url, author: r.item.login, signals: r.signals })) }, null, 2));
+    console.log(JSON.stringify({ checked: seen.length, missed, flagged: flagged.map((r) => ({ verdict: r.verdict, score: r.score, kind: r.item.kind, url: r.item.url, author: r.item.login, signals: r.signals })) }, null, 2));
   } else {
     for (const r of flagged) console.log(`${r.verdict} (${r.score}) ${r.item.kind} ${r.item.url}\n${why(r)}`);
-    console.log(`Checked ${items.length} posts, flagged ${flagged.length}.`);
+    console.log(`Checked ${seen.length} posts, flagged ${flagged.length}.`);
     for (const m of missed) console.log(`Not checked: ${m}`);
   }
   process.exitCode = flagged.length ? 1 : missed.length ? 2 : 0;

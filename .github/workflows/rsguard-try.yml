@@ -22,8 +22,8 @@ jobs:
       pull-requests: read
       discussions: read
     steps:
-      # Safer: replace v1.3.4 with the full commit SHA of the release.
-      - uses: Revengesuzuki/rsguard@v1.3.4
+      # Safer: replace v2.0.0 with the full commit SHA of the release, followed by "# v2.0.0".
+      - uses: Revengesuzuki/rsguard@v2.0.0
         with:
           mode: report
           sweep-hours: ${{ inputs.hours }}

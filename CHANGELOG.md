@@ -1,5 +1,92 @@
 # Changelog
 
+## 2.0.0
+
+The first stable version of 2.0. What is new since 1.3.4 is listed under the two test versions below.
+
+To switch from 1.x, copy both workflow files again. The permissions are the same. If you only change the version number, rsGuard
+works with your old files too, but it reads more in every run and checks pull requests only as often as your old schedule says.
+
+Fixed since beta 2:
+
+- When GitHub asked rsGuard to slow down, it could take a member with a private membership for a stranger. This also affects 1.x.
+- `whole-thread: true` had no effect in a workflow that starts with `pull_request_target`.
+- With a personal token and without `bot-login`, 2.0 posted a second warning. It now knows its own comments with any token.
+- Some long posts took seconds to read and could stop a sweep. This also affects 1.x.
+- A build from another repository of the same owner no longer counts as a patched build from a stranger.
+- Labels and settings such as `True` work in any letter case.
+
+The fixes since beta 2 and pull requests from forks were only tested against a simulated GitHub, not on the real one.
+
+## 2.0.0-beta.2
+
+New:
+
+- An alarm for attacks on your workflows: shell code in a title that `workflow-code` did not know yet, and in HTML comments.
+- `wallet-alarm` labels posts that say a wallet was leaked and tell you to move the money.
+- `install-code` and `secret-reader` label pull requests that add code which runs during an install, a build or a test and reads
+  tokens, downloads something or runs something hidden. `workflow-code` also looks at file names.
+- `alert-issue: true` keeps one open issue for the maintainers with everything rsGuard did. It is off by default.
+- The output `result` says `flagged`, `not-flagged` or `unchecked`. With `whole-thread: true` it covers the whole issue or pull
+  request. [`examples/before-ai.yml`](examples/before-ai.yml) uses both to stop an AI assistant before it reads a lure.
+- `mode: check` looks at your setup and says what works, what is broken and what it cannot see.
+- Two short workflow files that use a shared workflow of this repository: [`examples/shared.yml`](examples/shared.yml) and
+  [`examples/shared-sweep.yml`](examples/shared-sweep.yml).
+
+Changed:
+
+- An issue that holds nothing but a dangerous command asks for a review and no longer counts as malware. The one real case was a
+  person who complained about it.
+- Removed the rules `ip-link` and `remote-package`. In 181,327 posts they never changed a result.
+
+Fixed:
+
+- The next sweep also finishes the work of a run that was stopped halfway. The label now comes before hiding.
+- A sweep that had to stop early no longer counts as complete.
+
+The alert issue, the result for a later step, the setup check, the shared workflow, late and interrupted sweeps and runs at the
+same time were tried in the live test repository. Pull requests from forks were
+not: that needs a second person, so they are only tested against a simulated GitHub.
+
+## 2.0.0-beta.1
+
+Test version. Stay on 1.3.4 unless you want to try it. It ran in a live test repository with one account: hiding,
+warning, labels, the new memory and reading a large file worked there. Late and interrupted sweeps, two runs at once and pull
+requests from forks were only tested against a simulated GitHub. All fixes of 1.3.4 are included.
+
+Memory:
+
+- Changed: hiding, warning and labelling are separate decisions, and rsGuard remembers which of them it has done. When one
+  fails, the next sweep does that one.
+- Changed: rsGuard no longer leaves reactions. It keeps one entry for each post in its own comment. When a maintainer has
+  deleted the warning, it finds that in the history of the issue or pull request. Comments and reactions of version 1 are
+  still understood.
+- Fixed: two runs at the same time could post two warnings or forget a post that a maintainer had made visible again.
+- Fixed: rsGuard finds its own comment in threads with more than 150 comments.
+- Changed: when some dangerous posts in a thread are hidden and others stay visible, the warning says so.
+
+Sweep:
+
+- Changed: it is planned every 15 minutes and also runs after a push to the default branch. When GitHub starts it late, it
+  goes back to the last complete one, up to 7 days.
+- Changed: it reads the files of a pull request again only after a new commit, and goes on where the last run had to stop. A
+  sweep that you start by hand reads everything again.
+- New: when no sweep has run for an hour, a new post also gets the newest 20 pull requests checked.
+- Changed: a sweep stops reading files when fewer than 300 requests are left in the hour. Adding a label needs none of them.
+
+Pull requests:
+
+- New: when GitHub leaves out the changes of a risky file, rsGuard fetches the file and reads it, up to 3 MB. It never runs it.
+- New: [`examples/pull-requests.yml`](examples/pull-requests.yml) checks a pull request right after each commit. It is
+  optional, because GitHub blocks `pull_request_target` in public repositories by default.
+- Changed: `agent-config` labels only settings, hooks and scripts of AI assistants, and instructions that also let something
+  run. Other written instructions such as `AGENTS.md` are listed in the report. The price: a trick written there in plain
+  words gets no label.
+- Changed: a pull request that adds `pull_request_target` to a workflow is listed in the report and gets no label for that.
+
+To switch from 1.x, copy both workflow files again. The permissions are the same. With `reply: false`, the label is the only
+memory: remove it and rsGuard leaves the thread's old posts alone.
+
 ## 1.3.4
 
 Security release. Please update. The rules are the same as in 1.3.3.

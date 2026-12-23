@@ -6,6 +6,9 @@ Public reports behind the rules, checked on 22 December 2026.
 |---|---|
 | PowerShell "fix" in comments, address built from pieces | [BleepingComputer, Dec 2026](https://www.bleepingcomputer.com/news/security/fake-fixes-in-openai-codex-claude-code-github-issues-push-malware/) |
 | Shell code in branch names and titles that attacks workflows | [Datadog](https://datadoghq.com/blog/engineering/stopping-hackerbot-claw-with-bewaire) |
+| Shell code in issue titles that prints the secrets of a workflow | [OpenSourceMalware, Dec 2026](https://opensourcemalware.com/blog/80-second-kraken) |
+| "Your key was leaked, move your funds" | [OpenSourceMalware, Nov 2026](https://opensourcemalware.com/blog/walletguard-phishing-campaign) |
+| Pull requests that read tokens during a build or an install | [StepSecurity, Dec 2026](https://www.stepsecurity.io/blog/massimotest2028-pull-request-ci-attack), [SafeDep, 2026](https://safedep.io/prt-scan-github-actions-exfiltration-campaign/) |
 | Archive link with a password | [Gen, 2024](https://www.gendigital.com/blog/news/innovation/lumma-stealer-github) |
 | Fake security issue, then "press Win+R and paste" | [BleepingComputer, Sep 2024](https://www.bleepingcomputer.com/news/security/clever-github-scanner-campaign-abusing-repos-to-push-malware/) |
 | Fake VS Code alerts in Discussions | [BleepingComputer, Mar 2026](https://www.bleepingcomputer.com/news/security/fake-vs-code-alerts-on-github-spread-malware-to-developers/amp/) |
