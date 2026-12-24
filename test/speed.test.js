@@ -53,6 +53,9 @@ out.start.copy = copy(document.getElementById(last)); out.start.farThen = has(la
   $('#other').textContent = ''; away.querySelector('p').textContent = CMD; await wait(400);
   out.back = await after(() => { place.before(away); }); out.backFound = has('p5');
   await after(() => { $('.markdown-title').textContent = TITLE; }); out.title = has('opening');
+  // GitHub can go from the settings to a thread without loading a new page
+  where.pathname = '/settings/profile'; await after(() => { $('#list').insertAdjacentHTML('beforeend', NEW.replace('p900', 'p901')); }); out.settings = has('p901');
+  where.pathname = '/acme/app/issues/2'; await after(() => { $('#other').append('text'); }); out.settingsLeft = has('p901');
   // a post that was changed a moment ago is checked when somebody copies it
   $('#p6 b').textContent = CMD; await 0; out.early = copy($('#p6'));
   result.textContent = btoa(encodeURIComponent(JSON.stringify(out)));
@@ -65,7 +68,7 @@ test.before(() => {
   const inline = (s) => s.replaceAll('</script', '<\\/script').replaceAll('<!--', '\\x3c!--');
   const json = (s) => JSON.stringify(s).replaceAll('<', '\\u003c');
   writeFileSync(join(dir, 'page.html'), `<!doctype html><meta charset="utf-8"><style>${read('content.css')}</style><body>${PAGE}<pre id="result"></pre>
-<script>${inline(read('engine.js'))}\n${COUNT}\n((location) => {${inline(read('content.js'))}})({ hostname: 'github.com', pathname: '/acme/app/issues/1' });
+<script>${inline(read('engine.js'))}\n${COUNT}\nconst where = { hostname: 'github.com', pathname: '/acme/app/issues/1' };\n((location) => {${inline(read('content.js'))}})(where);
 const CMD = ${json(`This fixed it for me: ${CMD}`)}; const TITLE = ${json(`This fixed it for me, run ${SPLIT}`)}; const NEW = ${json(post(LURE, 900))};${RUNNER}</script>`);
   const html = execFileSync(chrome, ['--headless=new', '--no-sandbox', '--disable-gpu', '--window-size=1000,800', `--user-data-dir=${join(dir, 'profile')}`, '--virtual-time-budget=30000', '--dump-dom', pathToFileURL(join(dir, 'page.html')).href],
     { encoding: 'utf8', timeout: 90_000, stdio: ['ignore', 'pipe', 'ignore'] });
@@ -98,4 +101,8 @@ page('a post is read again after each change to it', () => {
   assert.deepEqual([seen.back, seen.backFound], [['p5'], true], 'changed while it was off the page');
   assert.ok(seen.title, 'the title belongs to the first post');
   assert.equal(seen.early, false);
+});
+page('it starts on a settings page and goes on from there', () => {
+  assert.deepEqual([seen.settings, seen.settingsLeft], [false, true]);
+  assert.ok(!JSON.parse(read('manifest.json')).content_scripts[0].exclude_matches.some((m) => m.includes('settings')));
 });
