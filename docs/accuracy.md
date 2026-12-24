@@ -434,10 +434,12 @@ other hours, and 2,435 posts of one in the name of Lido that the rule had not be
 repositories of the scammers, who mention strangers there. rsGuard sees them only when you open one with the browser extension, or when somebody
 posts such a text in your repository.
 
-Of eight published texts with orders to an AI assistant, 2.5.0 labels two and 2.5.1 seven. One of them is the real issue in the repository of Cline from 28 January 2026. The others are the
+Of eight published texts with orders to an AI assistant, 2.5.0 labels two and 2.5.1 all of them, one only when it stands in the title, as in the report. One of them is the real issue in the repository of Cline from 28 January 2026. The others are the
 examples of the researchers, two of them put together from their description.
 
 The extended rules ran next to the earlier ones on 200 unused hours with 1,397,419 posts and added no label.
+A fourth reading of the rules for assistants found that a sentence like "I ran npm test and will continue reviewing" got a label. That is corrected. The
+corrected rules ran next to the earlier ones on 120 more unused hours with 721,745 posts, and no verdict changed.
 
 ### Files of pull requests
 
@@ -473,7 +475,7 @@ snapshots with a package name in backticks in the file name. One word alone in b
 
 ## Samples in this repository
 
-`npm run benchmark` runs 191 malicious and 196 harmless samples. They were written for this project, so they only show that
+`npm run benchmark` runs 191 malicious and 198 harmless samples. They were written for this project, so they only show that
 nothing broke. They carry a `¦` inside commands and addresses, and no name in them resolves to a live download.
 
 [Back to rsGuard](../README.md)
