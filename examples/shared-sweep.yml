@@ -1,6 +1,6 @@
 # Copy to .github/workflows/rsguard-sweep.yml
 # Does the same as protect-sweep.yml, but the steps are in
-# https://github.com/Revengesuzuki/rsGuard/blob/v2.5.0/.github/workflows/guard.yml
+# https://github.com/Revengesuzuki/rsGuard/blob/v2.5.1/.github/workflows/guard.yml
 # It is a separate file because GitHub turns off a workflow with a schedule after
 # 60 days without activity. The check of new posts goes on when that happens.
 name: rsGuard sweep
@@ -20,8 +20,8 @@ jobs:
       issues: write
       pull-requests: write
       discussions: write
-    # Safer: replace v2.5.0 with the full commit SHA of the release, followed by "# v2.5.0".
-    uses: Revengesuzuki/rsguard/.github/workflows/guard.yml@v2.5.0
+    # Safer: replace v2.5.1 with the full commit SHA of the release, followed by "# v2.5.1".
+    uses: Revengesuzuki/rsguard/.github/workflows/guard.yml@v2.5.1
     with:
       # "report" changes nothing and only writes a summary of each run
       mode: protect
