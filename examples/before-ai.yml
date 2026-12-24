@@ -21,13 +21,16 @@ jobs:
     outputs:
       result: ${{ steps.rsguard.outputs.result }}
     steps:
-      # Safer: replace v2.4.1 with the full commit SHA of the release, followed by "# v2.4.1".
-      - uses: Revengesuzuki/rsguard@v2.4.1
+      # Safer: replace v2.5.0 with the full commit SHA of the release, followed by "# v2.5.0".
+      - uses: Revengesuzuki/rsguard@v2.5.0
         id: rsguard
         with:
           mode: report
           # the assistant reads the whole thread, so check all of it
           whole-thread: true
+          # After a false alarm, read the thread and add the label "rsguard-ignore". It approves what was posted before,
+          # and the next comment starts the assistant again. Without this line one flagged post keeps the thread closed.
+          maintainer-approval: true
 
   assistant:
     needs: rsguard
