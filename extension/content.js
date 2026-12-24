@@ -366,6 +366,8 @@
   let timer = 0;
   function scan(rest) {
     timer = 0;
+    // No posts there. But GitHub can go on to a thread without loading a new page, so this script has to be there already.
+    if (location.hostname === 'github.com' && location.pathname.startsWith('/settings/')) return;
     // A long thread would hold the page up for a second. What the reader can see is checked at once, the rest in short turns.
     // A tab in the background gets few turns, and nobody is waiting there.
     const end = document.hidden ? Infinity : performance.now() + 12;

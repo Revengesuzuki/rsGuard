@@ -1,14 +1,14 @@
 {
   "manifest_version": 3,
   "name": "rsGuard for GitHub",
-  "version": "2.4.0",
-  "version_name": "2.4.0",
+  "version": "2.4.1",
+  "version_name": "2.4.1",
   "description": "Warns you before you copy a malicious \"fix\" from a GitHub comment.",
   "icons": { "48": "icon48.png", "128": "icon128.png" },
   "content_scripts": [
     {
       "matches": ["https://github.com/*", "https://gist.github.com/*"],
-      "exclude_matches": ["https://github.com/login*", "https://github.com/settings/*"],
+      "exclude_matches": ["https://github.com/login*"],
       "js": ["engine.js", "content.js"],
       "css": ["content.css"],
       "run_at": "document_idle"
