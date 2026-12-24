@@ -1,3 +1,7 @@
+# rsGuard. Copyright (C) 2026 Revengesuzuki
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Additional terms: see NOTICE
+
 # The shared part of examples/shared.yml and examples/shared-sweep.yml. It runs in the repository that calls it, with the
 # permissions that the caller gives, and never in this one.
 name: rsGuard guard

@@ -1,3 +1,6 @@
+// rsGuard. Copyright (C) 2026 Revengesuzuki
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Additional terms: see NOTICE
 export const FILE_HOSTS = [
   'mediafire.com', 'mega.nz', 'mega.io', 'mega.co.nz', 'gofile.io', 'dropbox.com', 'dropboxusercontent.com',
   'drive.google.com', 'drive.usercontent.google.com', 'onedrive.live.com', '1drv.ms', 'cdn.discordapp.com',

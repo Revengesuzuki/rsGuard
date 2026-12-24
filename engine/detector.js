@@ -1,3 +1,6 @@
+// rsGuard. Copyright (C) 2026 Revengesuzuki
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Additional terms: see NOTICE
 import { splitComments } from './comments.js';
 import { INSTALLERS } from './installers.js';
 import { says } from './languages.js';

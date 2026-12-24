@@ -1,3 +1,6 @@
+// rsGuard. Copyright (C) 2026 Revengesuzuki
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Additional terms: see NOTICE
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';

@@ -414,4 +414,9 @@ If you changed `hide-at`, check it: the default went from 70 to 60 because rules
 
 First public version: GitHub Action, browser extension and command line tool with shared rules.
 
+## License
+
+From 2.5.1 on, rsGuard is under the GPL, version 3 or later, with the additional terms in [NOTICE](NOTICE). 2.5.0 and all versions before it stay
+under the MIT license they were released with.
+
 [Back to rsGuard](README.md)

@@ -1,3 +1,6 @@
+// rsGuard. Copyright (C) 2026 Revengesuzuki
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Additional terms: see NOTICE
 const API = process.env.GITHUB_API_URL || 'https://api.github.com';
 const GRAPHQL = process.env.GITHUB_GRAPHQL_URL || `${API}/graphql`;
 const RETRY = [500, 1500]; // milliseconds

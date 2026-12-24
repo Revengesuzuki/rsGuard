@@ -1,3 +1,7 @@
+// rsGuard. Copyright (C) 2026 Revengesuzuki
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Additional terms: see NOTICE
+
 // Runs the real content script in Chrome and in Firefox, on markup as GitHub sends it. A browser that is not there is skipped,
 // unless NEED names it. test/firefox.test.js has what only real keys and a real mouse can show.
 import test from 'node:test';

@@ -1,3 +1,6 @@
+/* rsGuard. Copyright (C) 2026 Revengesuzuki
+   SPDX-License-Identifier: GPL-3.0-or-later
+   Additional terms: see NOTICE */
 .rsguard-banner {
   --rg-line: #e3ddd6; --rg-back: #faf8f5; --rg-text: #1f211d; --rg-soft: #5c5f58; --rg-mark: #a8443a; --rg-tag: #f3dcd8; --rg-tag-text: #8a3229;
   box-sizing: border-box; margin: 0 0 16px; padding: 14px 16px; border: 1px solid var(--rg-line); border-left: 3px solid var(--rg-mark); border-radius: 6px;
