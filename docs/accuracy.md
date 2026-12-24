@@ -390,6 +390,35 @@ a list of changes, long texts in which words such as "tokens", "claim" and "you 
 the second run is only a link to GitHub's own bug bounty on another site. That site is now allowed, and the name of a link no longer counts
 as an alert. Both changes came after the runs and can only take labels away. Texts like these are in `corpus/benign.jsonl`. No post in these hours changed because of the new words of `urgent-alert`.
 
+## Check of version 2.5.1
+
+The last corrections of 2.5.0 came after its check, so the released code ran again on 24 December 2026, on 200 hours that no check had
+used: 1,346,437 posts, none of them with a label from the new rules or the new words.
+
+The rules of 2.5.1 then ran next to 2.5.0 on other unused hours. After the first 300 hours `unknown-script` was added, after the
+next 400 hours three mistakes were corrected, and 199 other hours followed:
+
+| | First run | Second run | Third run |
+|---|---:|---:|---:|
+| Posts | 1,896,995 | 2,745,147 | 1,307,270 |
+| `phone-scam` | 1 | 7 | 1 |
+| `archive-password` in a long text | 0 | 0 | 1 |
+| `agent-secret`, `hidden-instructions` | 0 | 3 | 0 |
+| `unknown-script` | not there yet | 2 | 6 |
+| Honest posts among them | 0 | 5 | 6 |
+
+Four of the `phone-scam` posts are ads with the number of a false support desk. The other five answer such an invoice by mail and
+quote it, so the label is on the right thread. The long text offers a browser as a download with a password.
+
+Three mistakes of the second run were a program that prints tokens and two issues of a template that asks people to leave secrets out. They
+are corrected. All eight `unknown-script` posts are honest. Most name the installer of the project itself. The archive has no README, and rsGuard trusts
+the commands in it, so fewer would get the label in real use. One had a known installer next to a harmless download, which is corrected.
+The rule stays, because without it a lure in a language that rsGuard does not know passes from any old account. It is
+the weakest of the new ones, about one honest label in 500,000 posts, and never helps to hide a comment.
+
+`agent-secret`, the new parts of `secret-reader` and the links in HTML have not met a real case. The archive has no files of pull requests, so false alarms of the
+file rules could not be measured at all.
+
 ## What to keep in mind
 
 - The archive does not say who is a member of a project. Only owners were left out, so many posts counted here would have
@@ -403,7 +432,7 @@ as an alert. Both changes came after the runs and can only take labels away. Tex
 
 ## Samples in this repository
 
-`npm run benchmark` runs 175 malicious and 175 harmless samples. They were written for this project, so they only show that
+`npm run benchmark` runs 183 malicious and 187 harmless samples. They were written for this project, so they only show that
 nothing broke. They carry a `¦` inside commands and addresses, and no name in them resolves to a live download.
 
 [Back to rsGuard](../README.md)

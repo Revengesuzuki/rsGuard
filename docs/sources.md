@@ -16,6 +16,7 @@ Public reports behind the rules, checked on 24 December 2026.
 | Fake login alerts that lead to a malicious OAuth app | [Abnormal, 2025](https://abnormal.ai/threat-intelligence/digest/fake-github-alerts-oauth-phishing-developer-accounts) |
 | "Unusual sign-in activity", with links to a copy of GitHub's pages | Found in [GH Archive](https://www.gharchive.org/), 15 Mar 2025 |
 | "You have won tokens", then a page that asks for your wallet | [OX Security, Mar 2026](https://www.ox.security/blog/openclaw-github-phishing-crypto-wallet-attack/) |
+| "You were charged for a subscription, call this number" | Found in [GH Archive](https://www.gharchive.org/), 2025 and Mar 2026 |
 | Editor tasks that run when a folder is opened | [Trend Micro, Apr 2026](https://www.trendmicro.com/en/research/26/d/void-dokkaebi-uses-fake-job-interview-lure-to-spread-malware-via-code-repositories.html) |
 | Loader pushed out of view in a pull request, or hidden in a font file | [StepSecurity, 2026](https://www.stepsecurity.io/blog/polinrider-malware-open-source-pull-requests) |
 | Pull requests that weaken workflows | [Corgea, Dec 2026](https://corgea.com/research/github-actions-workflow-weakening-pull-requests-leoone18-december-2026) |
