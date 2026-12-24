@@ -140,22 +140,31 @@ updates:
 ### Browser extension
 
 Download `rsguard-extension.zip` from the [latest release](https://github.com/Revengesuzuki/rsguard/releases/latest) and
-unpack it. In Chrome or Edge, open `chrome://extensions`, turn on **Developer mode**, click **Load unpacked** and pick the
-unpacked folder. It does not update itself.
+unpack it into a folder that you keep. The browser reads it from there at every start.
 
-It runs on github.com and gist.github.com. It stores nothing and sends nothing.
+1. In Chrome, open `chrome://extensions`. In Edge, open `edge://extensions`.
+2. Turn on **Developer mode**, click **Load unpacked** and pick the folder that has `manifest.json` in it.
+3. Reload the GitHub pages that are already open.
+4. Open [this page](docs/try-extension.md) to see whether it works. It shows a harmless lure and what to do when nothing happens.
+
+In Firefox 140 or newer, open `about:debugging#/runtime/this-firefox`, click **Load Temporary Add-on** and pick `manifest.json`.
+Firefox removes it when it closes, because the extension is not signed by Mozilla.
+
+It does not update itself. For a new version, replace the files in the folder and press the reload button of the extension. It runs on github.com and gist.github.com, stores nothing and sends nothing. It reads posts, the
+title of a thread, README files, commit messages and the files of a gist. In a post that looks like malware it blocks copying,
+and a link asks before it opens. In lists and search results it marks a title that looks like malware, and asks before you copy it.
 
 ### Command line
 
-With Node.js 22 or newer:
+With Git and Node.js 22 or newer, and nothing to install:
 
 ```bash
-git clone https://github.com/Revengesuzuki/rsguard && cd rsguard
-node bin/rsguard.js scan owner/name --hours 168
-node bin/rsguard.js check comment.txt
+npx github:Revengesuzuki/rsGuard scan owner/name --hours 168
+npx github:Revengesuzuki/rsGuard check comment.txt
 ```
 
-Set `GITHUB_TOKEN` to include discussions, reviews and commit comments.
+Set `GITHUB_TOKEN` to include discussions, reviews and commit comments. If you use the GitHub CLI, `gh auth token` prints one.
+Without a token GitHub allows 60 requests an hour, which is enough for a small repository.
 
 ## The tricks it knows
 
@@ -175,7 +184,7 @@ one runs it, rsGuard reads them together.
 "Patched" builds from other repositories, archive links posted with a password, file-sharing sites, editor extensions
 from outside the store, and files attached to a comment so that their address looks like it belongs to a trusted
 repository. Replies that only link a `fix.zip` or `fix.apk` get a label for review, and so do links that hide their address
-behind codes such as `%2E`.
+behind codes such as `%2E`, and archives from new accounts with a random name or a link that calls them something else.
 </details>
 
 <details>
@@ -184,7 +193,8 @@ behind codes such as `%2E`.
 
 Fake security alerts with a link that gives an app access to your GitHub account, replies that send you to a "support" chat
 on a free web host, and issues that tell you to move the money of a leaked wallet. Offers of side income that want to
-continue in a private call get a label too. Some of them ask you to sit in job interviews for somebody else.
+continue in a private call get a label too. Some of them ask you to sit in job interviews for somebody else. Ads for people who
+get lost or stolen coins back get one as well.
 </details>
 
 <details>
@@ -214,7 +224,7 @@ add code that reads tokens during an install, a build or a test. This is an alar
 already, so look at its log and change the secrets it could read.
 </details>
 
-All 52 rules, with their points and where each trick has been seen, are in [docs/rules.md](docs/rules.md).
+All 54 rules, with their points and where each trick has been seen, are in [docs/rules.md](docs/rules.md).
 
 ## When it gets one wrong
 

@@ -16,7 +16,12 @@ Add one line to `corpus/malicious.jsonl` or `corpus/benign.jsonl`:
 
 1. Change `engine/`.
 2. Run `npm run build:extension`, so the browser extension gets the same rules.
-3. Run `npm test` and `npm run benchmark`.
+3. Run `npm test` and `npm run benchmark`. The tests of the extension run in Chrome and in Firefox, and skip a
+   browser that is missing. Firefox also needs [geckodriver](https://github.com/mozilla/geckodriver/releases). For programs that
+   are not in your path, set `CHROME`, `FIREFOX` or `GECKODRIVER` to the full path.
+
+GitHub changes its pages now and then. **Actions > live check > Run workflow** opens a few of them without an account and says
+whether the extension still finds the posts. `node scripts/live-check.js` does the same on your computer.
 
 ## Correct a language
 

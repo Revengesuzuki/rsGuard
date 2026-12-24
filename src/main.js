@@ -9,7 +9,12 @@ import { State, fingerprint, history, oldFingerprints, postKey, recall, sameLabe
 import { inspectAll, itemFromEvent, newestPulls, pullItems, recentItems, unreadFiles, wholeThread } from './scan.js';
 
 const input = (name) => (process.env[`INPUT_${name.toUpperCase()}`] ?? '').trim();
-const yes = (name) => input(name).toLowerCase() === 'true';
+const yes = (name) => {
+  const v = input(name).toLowerCase();
+  // `reply: yes` would count as false without a word, and that takes a protection away
+  if (!['true', 'false', ''].includes(v)) throw new Error(`Input "${name}" must be "true" or "false"`);
+  return v === 'true';
+};
 const number = (name, min, max) => {
   const n = Number(input(name));
   if (input(name) === '' || !Number.isFinite(n) || n < min || n > max) throw new Error(`Input "${name}" must be a number from ${min} to ${max}`);
@@ -106,6 +111,17 @@ function forecast(r, o) {
   return { is: want.hide ? 'hide' : 'label', text: `protect mode would ${want.hide ? 'hide' : 'label'} this${want.warn && !want.hide && r.verdict !== 'malicious' ? ' and post a warning' : ''}` };
 }
 
+/** What to change when GitHub refused something. It also says 403 for too many requests, but that is marked. */
+function advice(messages, write, event) {
+  const any = (re) => messages.some((m) => re.test(m));
+  if (any(/returned 401\b/)) return 'GitHub does not accept the token. If you set the input "token", check whether that token has expired.';
+  if (!any(/FORBIDDEN|INSUFFICIENT_SCOPES|returned 403(?! \(too many)/)) return '';
+  const right = write ? 'write' : 'read';
+  if (/^(?:gh[pou]|github_pat)_/.test(input('token'))) return `The token in the input "token" needs ${right} access to the issues, pull requests and discussions of this repository, and read access to its contents.`;
+  return `The job that runs rsGuard probably lacks permissions. It needs \`permissions: {contents: read, issues: ${right}, pull-requests: ${right}, discussions: ${right}}\`.${
+    write && /^pull_request(?!_target)/.test(event) ? ' For a pull request from a fork GitHub gives this event a read-only token whatever the file says, so leave those to the sweep (examples/protect-sweep.yml).' : ''}`;
+}
+
 /** What a later step of the same job can go by. It never says "safe", only what was found. */
 let told = false;
 function tell(result, more = '') {
@@ -117,8 +133,9 @@ function tell(result, more = '') {
 async function main() {
   const repo = process.env.GITHUB_REPOSITORY;
   const event = process.env.GITHUB_EVENT_NAME;
-  const mode = input('mode');
+  const mode = input('mode').toLowerCase();
   if (!['report', 'protect', 'check'].includes(mode)) throw new Error('Input "mode" must be "report", "protect" or "check"');
+  if (!input('token')) throw new Error('Input "token" is empty. Remove the line to use the token of the workflow, or check the name of the secret. GitHub hands no secrets to runs for forks and Dependabot');
   const gh = new GitHub(input('token'));
   if (mode === 'check') {
     const found = await check(gh, repo, { label: input('label'), reviewLabel: input('review-label') });
@@ -137,6 +154,11 @@ async function main() {
     allow: input('allow').split(/[\s,]+/).filter(Boolean),
     warnAt: number('warn-at', 1, 100), hideAt: number('hide-at', 1, 100),
   };
+  // read them all now, a mistake must not show up halfway
+  const alerts = yes('alert-issue');
+  const whole = yes('whole-thread');
+  const notes = [];
+  if (o.warnAt > o.hideAt) notes.push(`"warn-at" (${o.warnAt}) is higher than "hide-at" (${o.hideAt}), so a post between the two is hidden or not mentioned at all.`);
   const start = Date.now();
   o.sweep = ['schedule', 'workflow_dispatch', 'push'].includes(event);
   const maxActions = number('max-actions', 1, 500);
@@ -159,23 +181,29 @@ async function main() {
     ({ items, missed, blind, skipped, unfinished } = await recentItems(gh, repo, hours, event === 'workflow_dispatch' ? nextPage && (() => 1) : nextPage));
   } else {
     const payload = JSON.parse(readFileSync(process.env.GITHUB_EVENT_PATH, 'utf8'));
-    if (event === 'pull_request_target') {
-      // read through the API, the code of the pull request is never checked out
-      ({ items, missed } = yes('whole-thread') ? await wholeThread(gh, repo, payload)
+    if (event === 'pull_request_target' || (event === 'pull_request' && payload.action !== 'closed')) {
+      // The event brings no files, so read them through the API. The code of the pull request is never checked out.
+      ({ items, missed } = whole ? await wholeThread(gh, repo, payload)
         : await pullItems(gh, repo, payload.pull_request.number, { filePages: 30, reviews: false }));
+      const own = itemFromEvent('pull_request', payload);
+      const text = items.find((i) => i.kind === 'pull-request');
+      if (text) text.previousBody = own?.previousBody;
+      else if (own?.nodeId) items.push(own); // the API did not answer, but the event brought the text along
     } else {
       const item = itemFromEvent(event, payload);
       items = item ? [item] : [];
-      if (item && event === 'issue_comment' && !yes('whole-thread') && payload.issue?.pull_request && item.userType !== 'Bot') {
+      if (item && event === 'issue_comment' && !whole && payload.issue?.pull_request && item.userType !== 'Bot') {
         const pull = await pullItems(gh, repo, item.number, { isRead: (n, version) => nextPage?.(n, version) === null });
         items.push(...pull.items);
         missed.push(...pull.missed);
       }
-      if (yes('whole-thread')) {
+      if (whole) {
         const rest = await wholeThread(gh, repo, payload);
         items.push(...rest.items.filter((i) => !items.some((x) => x.nodeId === i.nodeId && !x.files === !i.files)));
         missed.push(...rest.missed);
       }
+      const action = String(payload.action ?? '').replace(/[^\w-]/g, ' ');
+      if (!items.length) notes.push(`Nothing was checked, because rsGuard has nothing to read in the event \`${event}\`${action && ` with the action \`${action}\``}. The files in examples/ list the events that it needs.`);
       overdue = !!item && !!stateFile && start - o.state.last > 3_600_000;
     }
   }
@@ -240,7 +268,7 @@ async function main() {
   }
 
   await confirm(o).catch((e) => errors.push(e.message));
-  if (mode === 'protect' && yes('alert-issue')) {
+  if (mode === 'protect' && alerts) {
     try {
       const did = await alert(o, rows);
       if (did) console.log(did);
@@ -254,20 +282,34 @@ async function main() {
 
   // logs and summaries are public, so the post itself never goes in here
   const head = `Checked ${items.filter((i) => !i.hidden).length} post(s), flagged ${rows.length}.`;
-  const lines = ['## rsGuard', '', `${head} Mode: \`${mode}\`.`];
+  const lines = ['## rsGuard', '', `${head} Mode: \`${mode}\`.`, ...notes.flatMap((n) => ['', n])];
+  const line = (s) => String(s).replace(/[\r\n%]/g, ' ');
+  const help = advice([...missed, ...errors], mode === 'protect', event);
+  // GitHub drops a summary of more than 1 MiB as a whole
+  let room = 900_000;
+  const add = (list, text) => {
+    const kept = list.map(text).filter((l) => (room -= Buffer.byteLength(l) + 1) > 0);
+    lines.push(...kept);
+    if (kept.length < list.length) lines.push('', `${list.length - kept.length} more did not fit here. The log of this run has all flagged posts.`);
+  };
   if (skipped) lines.push('', `Skipped the files of ${skipped} pull request(s) without a new commit.`);
   if (o.sweep && hours > number('sweep-hours', 1, 720)) lines.push('', `The last complete sweep was a while ago, so this one looked back ${hours} hours.`);
   if (mode === 'report') lines.push('', `Protect mode would hide ${would.hide} and label ${would.label} of them.`);
-  if (missed.length) lines.push('', '**Not everything was checked:**', ...missed.map((m) => `- ${m}`));
+  if (missed.length) {
+    lines.push('', '**Not everything was checked:**');
+    add(missed, (m) => `- ${m.replace(/[\r\n]+/g, ' ')}`);
+  }
+  if (help) lines.push('', help);
   if (rows.length) {
     lines.push('', '| Post | Score | Verdict | Why | Action |', '|---|---|---|---|---|');
-    for (const { r, done } of rows) {
+    add(rows, ({ r, done }) => {
       const why = r.signals.map((s) => s.text).join('; ') + (HOLD[r.hold] ? `; ${HOLD[r.hold]}` : '');
-      lines.push(`| [${r.item.kind}](${r.item.url}) | ${r.score} | ${r.verdict} | ${why} | ${done} |`);
-    }
+      return `| [${r.item.kind}](${r.item.url}) | ${r.score} | ${r.verdict} | ${why} | ${done} |`;
+    });
   }
   if (noted.length) {
-    lines.push('', 'Worth knowing, but no reason for a label:', '', ...noted.map((r) => `- [pull request #${r.item.number}](${r.item.url}): ${r.signals.map((s) => s.text).join('; ')}`));
+    lines.push('', 'Worth knowing, but no reason for a label:', '');
+    add(noted, (r) => `- [pull request #${r.item.number}](${r.item.url}): ${r.signals.map((s) => s.text).join('; ')}`);
   }
   if (rows.some(({ r }) => r.signals.some((s) => s.id === 'workflow-code'))) {
     lines.push('', 'A title, text, branch or file name contains shell code. It only works if one of your workflows puts that text into a `run:` script, so pass it through `env:` instead.');
@@ -279,17 +321,18 @@ async function main() {
   if (badRelease) lines.push('', '**A release of this repository looks like malware.** Check who published it and change the passwords and tokens of that account.');
   if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, lines.join('\n') + '\n');
   console.log(head);
-  const line = (s) => String(s).replace(/[\r\n%]/g, ' ');
-  for (const m of missed) console.log(`::warning::rsGuard did not check all ${line(m)}`);
+  for (const n of notes) console.log(`::notice::${line(n)}`);
+  // GitHub shows the first 10 warnings of a step, so what was found comes first
   for (const { r, done } of rows) console.log(`::warning::${r.verdict} (${r.score}) ${line(r.item.url)} - ${r.signals.map((s) => s.id).join(', ')} - action: ${line(done)}`);
+  for (const m of missed) console.log(`::warning::rsGuard did not check all ${line(m)}`);
   if (process.env.GITHUB_OUTPUT) {
     const result = rows.length ? 'flagged' : missed.length || errors.length || unsure || (!items.length && !o.sweep) ? 'unchecked' : 'not-flagged';
     tell(result, `flagged=${rows.length}\nscore=${Math.max(0, ...rows.map(({ r }) => r.score))}\nstate-changed=${o.state.changed}\n`);
   }
   // these need a person, so do not end with a green check
   if (badRelease) throw new Error(`A release looks like malware: ${badRelease.r.item.url}`);
-  if (blind) throw new Error(`Nothing could be read. First: ${missed[0]}`);
-  if (errors.length) throw new Error(`${errors.length} action(s) failed. First: ${errors[0]}. Check the workflow permissions`);
+  if (blind) throw new Error(`Nothing could be read. First: ${missed[0]}. ${help}`.trim());
+  if (errors.length) throw new Error(`${errors.length} action(s) failed. First: ${errors[0]}. ${help}`.trim());
 }
 
 main().catch((e) => {

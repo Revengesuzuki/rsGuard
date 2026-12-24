@@ -13,3 +13,20 @@ jobs:
         with:
           persist-credentials: false
       - run: node --version && node --test && node scripts/benchmark.js
+
+  # The browser extension in Chrome and Firefox. Their menus and keys differ between the systems.
+  browsers:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    env:
+      NEED: chrome firefox # a missing browser is an error here and no reason to skip
+      HEADED: ${{ matrix.os != 'ubuntu-latest' && '1' || '' }} # with a window, Firefox shows the menu of the system
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: node --test test/extension.test.js test/firefox.test.js test/speed.test.js

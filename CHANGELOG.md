@@ -1,5 +1,55 @@
 # Changelog
 
+## 2.3.0
+
+Before you update, look at two settings. Both used to be wrong without a word, and now they stop the run with an error:
+
+- `reply`, `whole-thread` and `alert-issue` take only `true` or `false`. With `yes`, `no`, `on` or `off` the run stops. Until now
+  `reply: yes` counted as `false`.
+- An empty `token` stops the run. That happens when the name of the secret is wrong, or in runs for forks and Dependabot, which
+  get no secrets. Remove the line to use the token of the workflow.
+
+New rules, all of them only ask for a review:
+
+- `coin-recovery` labels ads for somebody who gets lost or stolen coins back. The FBI warns that such helpers take the
+  money of people who were robbed once already.
+- `odd-archive` labels an archive that an account younger than 60 days posts under a random name, or behind a link that calls
+  it something else.
+- `support-chat` knows support pages and chats in the 16 other languages, and more of the English texts.
+
+Browser extension:
+
+- It also reads titles, commit messages, all files of a gist and the folded part of long code. In lists and search results it
+  marks a title that looks like malware.
+- A link in a post that looks like malware asks before it opens, also on right click and drag.
+- Every copy button of such a post is blocked, "Copy Markdown" too.
+- Copying a marked title from a list asks first.
+- It also runs in Firefox 140 or newer, as a temporary add-on. The [README](README.md#browser-extension) says how.
+- [One page](docs/try-extension.md) shows a harmless lure, to see whether the extension works.
+- Long pages are faster, because it reads only the posts that changed.
+- Screen readers also announce a warning that is there when the page opens. After you allow a copy they read the right text.
+
+Command line:
+
+- `npx github:Revengesuzuki/rsGuard` runs it without cloning. `scan` takes the address of a repository, `GH_TOKEN` works too, and
+  `--version` prints the version.
+- It reads files that Windows PowerShell saved as UTF-16. Until now no rule saw a word of them.
+- Errors are one line that says what to do.
+
+Action:
+
+- When GitHub refuses something, the error names the permission or setting to change.
+- With the event `pull_request` the files are read too, no longer only the text.
+- Files that were read before a limit of the API stay in the result.
+- `mode: check` reads each job by itself and no longer takes the permissions of a neighbour for those of rsGuard.
+
+Fixed:
+
+- HTML comments are found the way GitHub's Markdown does it.
+- `side-job` and `support-chat` leave more honest posts alone: somebody who asks for a job, a call to all contributors, and a
+  contributor's own demo or preview with a support page in it.
+- An empty password in a piece of code, such as `password: ''`, no longer hides a comment that also links a program.
+
 ## 2.2.0
 
 Fixed, three honest comments that 2.1 would have hidden:

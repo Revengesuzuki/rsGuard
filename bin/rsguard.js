@@ -4,21 +4,22 @@ import { parseArgs } from 'node:util';
 import { analyze, verdict } from '../engine/detector.js';
 import { RULES } from '../engine/rules.js';
 import { GitHub } from '../src/github.js';
-import { inspectAll, recentItems, unreadFiles } from '../src/scan.js';
+import { decode, inspectAll, recentItems, unreadFiles } from '../src/scan.js';
 
 const HELP = `Usage:
   rsguard check <file>            check one text file ("-" reads standard input)
-  rsguard scan <owner/name>       check a repository's recent posts
+  rsguard scan <owner/name>       check a repository's recent posts (its address works too)
       --hours 168                 how far back to look (default 168)
   rsguard rules                   list every rule and its points
 
 Options:
   --json                          print JSON
   --allow host/path               trust an extra install address (repeatable)
+  --version                       print the version
 
 Exit code: 0 nothing found, 1 something flagged, 2 wrong usage or incomplete scan.
 rsguard never changes anything on GitHub, opens a link or runs a command.
-Set GITHUB_TOKEN to also scan discussions, reviews and commit comments.`;
+Set GITHUB_TOKEN (or GH_TOKEN) to also scan discussions, reviews and commit comments.`;
 
 const HOLD = {
   warning: 'it warns others',
@@ -29,32 +30,79 @@ const HOLD = {
   evidence: 'there is not enough evidence to hide it',
 };
 
-let args;
-try {
-  args = parseArgs({
-    allowPositionals: true,
-    options: { hours: { type: 'string', default: '168' }, json: { type: 'boolean' }, allow: { type: 'string', multiple: true, default: [] }, help: { type: 'boolean', short: 'h' } },
-  });
-} catch (e) { console.error(`${e.message}\n\n${HELP}`); process.exit(2); }
-const { values: v, positionals: [command, target] } = args;
+const MOST_HOURS = 87_600; // ten years
+
+class Usage extends Error {}
+/** Ends with exit code 2 and one line that says what to do, without the whole help text. */
+const wrong = (text) => { throw new Usage(text); };
 const why = (r) => [...r.signals.map((s) => `  +${s.points} ${s.text}`), ...(r.score >= 60 && r.hold ? [`  Would stay visible: ${HOLD[r.hold]}`] : [])].join('\n');
 
-if (v.help) console.log(HELP);
-else if (command === 'rules') {
-  console.log(v.json ? JSON.stringify(RULES, null, 2) : RULES.map((r) => `${String(r.points).padStart(3)}  ${r.id.padEnd(20)} ${r.text}`).join('\n'));
-} else if (command === 'check' && target) {
-  let text;
-  try { text = readFileSync(target === '-' ? 0 : target, 'utf8'); } catch (e) { console.error(`Cannot read ${target} (${e.code})`); process.exit(2); }
-  const r = analyze(text, { allow: v.allow });
-  const result = verdict(r);
-  console.log(v.json ? JSON.stringify({ verdict: result, ...r }, null, 2) : [`${result} (${r.score})`, why(r), r.bare && '  Contains a download-and-run command. Check who posted it and where it leads.'].filter(Boolean).join('\n'));
-  process.exitCode = result === 'clean' ? 0 : 1;
-} else if (command === 'scan' && /^[\w.-]+\/[\w.-]+$/.test(target ?? '') && Number(v.hours) > 0) {
-  const gh = new GitHub(process.env.GITHUB_TOKEN);
-  const { items, missed } = await recentItems(gh, target, Number(v.hours));
+function readText(target) {
+  let bytes;
+  try { bytes = readFileSync(target === '-' ? 0 : target); } catch (e) {
+    wrong(e.code === 'EISDIR' ? `${target} is a folder. Name one text file.` : `Cannot read ${target} (${e.code})`);
+  }
+  // Windows PowerShell writes UTF-16 with ">". Read as UTF-8, no rule would see a word of it.
+  const text = decode(bytes);
+  if (text === null) wrong(`${target === '-' ? 'The input' : target} is not a text file. Save it as UTF-8.`);
+  return text;
+}
+
+function repoOf(target) {
+  const [, repo] = /^(?:(?:https?:\/\/)?(?:www\.)?github\.com\/)?([\w.-]+\/[\w.-]+?)(?:\.git)?\/?$/i.exec(target) ?? [];
+  return repo ?? wrong(`"${target}" is not a repository. Write it as owner/name.`);
+}
+
+/** One question first, so that a typo or an old token does not end in eight lines about parts that could not be read. */
+async function mayRead(gh, repo) {
+  try { await gh.request('GET', `/repos/${repo}`); } catch (e) {
+    if (e.status === 404) wrong(`GitHub has no repository ${repo}${gh.token ? ', or your token may not read it' : '. A private one needs GITHUB_TOKEN'}.`);
+    if (e.status === 401) wrong('GitHub does not accept the token in GITHUB_TOKEN or GH_TOKEN. Set a new one, or remove it to scan without one.');
+    if (e.slowDown) wrong(gh.token ? 'GitHub allows no more requests with this token right now. Try again in an hour.' : 'GitHub allows 60 requests an hour without a token, and they are used up. Set GITHUB_TOKEN, or try again in an hour.');
+    if (!e.status) wrong(`GitHub could not be reached (${e.cause?.code ?? e.message}).`);
+  }
+}
+
+async function main() {
+  let args;
+  try {
+    args = parseArgs({
+      allowPositionals: true,
+      options: { hours: { type: 'string', default: '168' }, json: { type: 'boolean' }, allow: { type: 'string', multiple: true, default: [] }, help: { type: 'boolean', short: 'h' }, version: { type: 'boolean', short: 'v' } },
+    });
+  } catch (e) { wrong(`${e.message.split('. ')[0]}. See rsguard --help.`); }
+  const { values: v, positionals: [command, target, ...more] } = args;
+  const allow = v.allow.flatMap((x) => x.split(/[\s,]+/)).filter(Boolean);
+
+  if (v.help) return console.log(HELP);
+  if (v.version) return console.log(JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')).version);
+  if (!command) { console.error(HELP); process.exitCode = 2; return undefined; }
+  if (command === 'rules') {
+    return console.log(v.json ? JSON.stringify(RULES, null, 2) : RULES.map((r) => `${String(r.points).padStart(3)}  ${r.id.padEnd(20)} ${r.text}`).join('\n'));
+  }
+  if (!['check', 'scan'].includes(command)) wrong(`Unknown command "${command}". Use check, scan or rules.`);
+  if (!target) wrong(command === 'check' ? 'Name a text file: rsguard check comment.txt' : 'Name a repository: rsguard scan owner/name');
+  // silence about the second file would look like "clean"
+  if (more.length) wrong(`${command} takes one ${command === 'check' ? 'file' : 'repository'} at a time, so "${more[0]}" was not checked.`);
+
+  if (command === 'check') {
+    const r = analyze(readText(target), { allow });
+    const result = verdict(r);
+    console.log(v.json ? JSON.stringify({ verdict: result, ...r }, null, 2) : [`${result} (${r.score})`, why(r), r.bare && '  Contains a download-and-run command. Check who posted it and where it leads.'].filter(Boolean).join('\n'));
+    process.exitCode = result === 'clean' ? 0 : 1;
+    return undefined;
+  }
+
+  const repo = repoOf(target);
+  const hours = Number(v.hours);
+  if (!(hours > 0 && hours <= MOST_HOURS)) wrong(`--hours must be a number above 0 and up to ${MOST_HOURS}, not "${v.hours}".`);
+  const gh = new GitHub(process.env.GITHUB_TOKEN || process.env.GH_TOKEN);
+  await mayRead(gh, repo);
+  if (process.stderr.isTTY) console.error(`Reading ${repo}, this can take a few minutes.`);
+  const { items, missed } = await recentItems(gh, repo, hours);
   const seen = items.filter((i) => !i.hidden);
-  const results = await inspectAll(seen, { gh, repo: target, allow: v.allow });
-  missed.push(...unreadFiles(results));
+  const results = await inspectAll(seen, { gh, repo, allow });
+  missed.push(...unreadFiles(results), ...gh.problems);
   const flagged = results.filter((r) => !['clean', 'noted'].includes(r.verdict)).sort((a, b) => b.score - a.score);
   if (v.json) {
     console.log(JSON.stringify({ checked: seen.length, missed, flagged: flagged.map((r) => ({ verdict: r.verdict, score: r.score, kind: r.item.kind, url: r.item.url, author: r.item.login, signals: r.signals })) }, null, 2));
@@ -64,4 +112,10 @@ else if (command === 'rules') {
     for (const m of missed) console.log(`Not checked: ${m}`);
   }
   process.exitCode = flagged.length ? 1 : missed.length ? 2 : 0;
-} else { console.error(HELP); process.exitCode = 2; }
+  return undefined;
+}
+
+main().catch((e) => {
+  console.error(e instanceof Usage ? e.message : `rsguard stopped: ${e.message}`);
+  process.exitCode = 2;
+});

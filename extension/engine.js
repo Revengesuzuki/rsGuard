@@ -302,6 +302,7 @@ const RULES = [
   r('archive-password', 60, 'content', 'download', 'github', 'Download link posted together with a password'),
   r('file-host-link', 15, 'content', 'download', 'github', 'Link to a public file-sharing site'),
   r('binary-link', 5, 'content', 'download', 'github', 'Link to a program or archive outside this repository'),
+  r('odd-archive', 40, 'content', 'download', 'github', 'Archive from a new account with a random name, or a link that gives it another name'),
   r('patched-build', 40, 'content', 'download', 'github', 'Offers a "patched" or "fixed" build from outside the project'),
   r('fix-archive', 40, 'content', 'download', 'github', 'Offers a "fix" or "patch" archive from a file-sharing site, another repository or a new account'),
   r('short-link', 15, 'content', 'download', 'github', 'Shortened link that hides its target'),
@@ -329,6 +330,7 @@ const RULES = [
   r('agent-text', 0, 'content', 'files', 'research', 'Outsider changes written instructions for AI assistants'),
   r('target-trigger', 0, 'content', 'files', 'github', 'Outsider starts a workflow with pull_request_target, which can reach secrets'),
   r('side-job', 40, 'content', 'account', 'github', 'Offers side income to a stranger and moves the talk to a private call or mailbox'),
+  r('coin-recovery', 40, 'content', 'account', 'github', 'Advertises somebody who gets lost or stolen coins back'),
   r('support-chat', 40, 'content', 'account', 'github', 'Sends you to a "support" chat on a free web host'),
   r('mass-mention', 10, 'content', 'lure', 'github', 'Many people mentioned next to an outside link'),
   r('fix-claim', 15, 'context', 'lure', 'github', 'Claims that the fix worked'),
@@ -343,6 +345,347 @@ const RULES = [
   r('repeated-text', 20, 'context', 'author', 'github', 'The author posted almost the same text in several threads'),
 ];
 const RULE = Object.fromEntries(RULES.map((x) => [x.id, x]));
+
+// Finds the HTML comments in a post, the way GitHub's Markdown sees them. A <!-- in code,
+// after a backslash or without an end in the middle of a sentence is plain text there.
+// When in doubt a comment stays in the text, so nobody can make a command disappear from it.
+
+const TAG_HERE = /<(?:\/?[a-z][a-z0-9-]*(?:\s+[a-z_:][\w.:-]*(?:\s*=\s*(?:"[^"]*"|'[^']*'|[^\s"'=<>`]+))?)*\s*\/?|[a-z][a-z0-9+.-]{1,31}:[^\s<>]*)>/iy;
+const RAW_BLOCK = /^<(pre|script|style|textarea)(?=[\s>]|$)/i;
+const RAW_END = /<\/(?:pre|script|style|textarea)>/i;
+const HTML_BLOCK = /^<\/?(?:address|article|aside|base|basefont|blockquote|body|caption|center|col|colgroup|dd|details|dialog|dir|div|dl|dt|fieldset|figcaption|figure|footer|form|frame|frameset|h[1-6]|head|header|hr|html|iframe|legend|li|link|main|menu|menuitem|nav|noframes|ol|optgroup|option|p|param|search|section|summary|table|tbody|td|tfoot|th|thead|title|tr|track|ul)(?=\s|\/?>|$)/i;
+// <?xml ... ?>, <!DOCTYPE ...> and <![CDATA[ ... ]]>, with what ends them
+const DECLARED = [[/^<\?/, '?>'], [/^<!\[CDATA\[/, ']]>'], [/^<![a-z]/i, '>']];
+const declared = (text) => DECLARED.find(([re]) => re.test(text))?.[1];
+const MARKER = /^(?:[-*+]|(\d{1,9})[.)])(?=[ \t]|$)/;
+const RULER = /^(?:(?:\*[ \t]*){3,}|(?:-[ \t]*){3,}|(?:_[ \t]*){3,}|=+[ \t]*)$/;
+const BLOCK_START = /^(?:`{3,}[^`]*$|~{3,}|#{1,6}(?:[ \t]|$)|>|<!--|<\?|<![a-z]|<!\[CDATA\[)/i;
+const UNDERLINE = /^(?:=+|-+)[ \t]*$/;
+const TABLE_LINE = /^\|?[ \t]*:?-+:?[ \t]*(?:\|[ \t]*:?-+:?[ \t]*)*\|?[ \t]*$/;
+const COMMENT_END = /--!?>/;
+
+/** Spaces at `at`, with tabs up to the next multiple of four. */
+function indent(line, at, column) {
+  let col = column;
+  let i = at;
+  for (; line[i] === ' ' || line[i] === '\t'; i++) col += line[i] === '\t' ? 4 - (col % 4) : 1;
+  return { at: i, width: col - column };
+}
+
+function splitComments(body) {
+  const source = body.replace(/\r\n?/g, '\n');
+  if (!source.includes('<!--')) return { shown: source, comments: [] };
+  const comments = [];
+  const cuts = [];
+  let open = -1; // where a comment started that has no end yet
+  let fence = null;
+  let doubt = false;
+  let inTag = null; // '>' in a tag of raw HTML, or the quote around the value it is in
+  let html = null; // 'blank' ends at an empty line, a tag name at its closing tag, anything else at itself
+  let table = false;
+  let emptyItem = false;
+  let lists = []; // columns where the text of the open list items starts
+  let depth = 0;
+  let outlived = false;
+  let mixed = false;
+  let pieces = []; // the lines of the paragraph, without > and spaces in front
+
+  const cut = (from, to, inside) => { cuts.push([from, to]); comments.push(inside); };
+  const tagAt = (text, i) => { TAG_HERE.lastIndex = i; return TAG_HERE.exec(text)?.[0].length ?? 0; };
+
+  const onlyTag = (rest) => rest[0] === '<' && !!tagAt(rest, 0) && !rest.slice(tagAt(rest, 0)).trim() && !/^<[a-z][a-z0-9+.-]{1,31}:/i.test(rest);
+
+  /** HTML that goes to the page as it is. A comment without an end swallows what follows. */
+  function raw(from, to) {
+    for (let i = from; i < to;) {
+      if (inTag) {
+        // a tag can go on over several lines, and a <!-- in it is part of the tag
+        const m = (inTag === '>' ? /[>"']/ : new RegExp(inTag === '!' ? '>' : inTag)).exec(source.slice(i, to));
+        if (!m) return;
+        i += m.index + 1;
+        if (inTag === '!') inTag = null;
+        else if (inTag !== '>') inTag = '>';
+        else if (m[0] === '>') inTag = null;
+        else if (/=\s*$/.test(source.slice(Math.max(from, i - 21), i - 1))) inTag = m[0];
+        continue;
+      }
+      const next = source.indexOf('<', i);
+      if (next < 0 || next >= to) return;
+      if (/^<\/?[a-z]/i.test(source.slice(next, next + 3))) { inTag = '>'; i = next + 2; continue; }
+      if (!source.startsWith('<!--', next)) {
+        i = next + 1;
+        if (/[!?]/.test(source[i])) inTag = '!'; // a browser drops these up to the next >
+        continue;
+      }
+      const short = /^<!--(?:>|->)/.exec(source.slice(next, next + 6))?.[0].length;
+      if (short) { cuts.push([next, next + short]); i = next + short; continue; }
+      open = next;
+      i = close(next + 4, to);
+      if (i < 0 || doubt) return;
+    }
+  }
+  /** Ends the open comment on this line. Returns the place behind it, or -1. */
+  function close(from, to) {
+    const end = COMMENT_END.exec(source.slice(from, to));
+    if (!end) return -1;
+    const at = from + end.index;
+    cut(open, at + end[0].length, source.slice(open + 4, at));
+    open = -1;
+    doubt ||= end[0] === '--!>';
+    return at + end[0].length;
+  }
+
+  /** Text of a paragraph, a heading or a table cell. */
+  function inline(parts) {
+    const text = parts.map(([a, b]) => source.slice(a, b)).join('\n');
+    if (!text.includes('<!--')) return;
+    const starts = [];
+    let sum = 0;
+    for (const [a, b] of parts) { starts.push(sum); sum += b - a + 1; }
+    let line = 0;
+    const place = (i) => {
+      while (line + 1 < starts.length && starts[line + 1] <= i) line++;
+      while (starts[line] > i) line--;
+      return parts[line][0] + i - starts[line];
+    };
+    const unclosed = new Set();
+    const missing = new Set();
+    let ended = true;
+    let odd = false; // from here on GitHub and a browser may disagree
+    for (let i = 0; i < text.length;) {
+      const c = text[i];
+      if (c === '\\') i += 2;
+      else if (c === '`') {
+        let n = 1;
+        while (text[i + n] === '`') n++;
+        const end = unclosed.has(n) ? -1 : closingRun(text, i + n, n);
+        if (end < 0) unclosed.add(n);
+        i = end < 0 ? i + n : end;
+      } else if (c !== '<') i++;
+      else if (/^<!--(?:>|->)/.test(text.slice(i, i + 6))) i += 5;
+      else if (ended && text.startsWith('<!--', i)) {
+        const end = text.indexOf('-->', i + 4);
+        if (end < 0) { ended = false; i += 4; continue; }
+        const inside = text.slice(i + 4, end);
+        // <!-- a ---> is no comment in the middle of a sentence, and after a <? without an end GitHub reads <!-- in its own way
+        odd ||= !!missing.size || /-$|<!|--!>/.test(inside);
+        if (odd) comments.push(inside);
+        else cut(place(i), place(end + 2) + 1, inside);
+        i = end + 3;
+      } else {
+        const until = declared(text.slice(i, i + 9));
+        const end = until && !missing.has(until) ? text.indexOf(until, i + 2) : -1;
+        if (until && end < 0) missing.add(until);
+        i = end < 0 ? i + (tagAt(text, i) || 1) : end + until.length;
+      }
+    }
+  }
+  const endsHtml = (line) => (/^\w/.test(html) ? RAW_END.test(line) : line.includes(html));
+  const flush = () => { if (pieces.length) inline(pieces); pieces = []; };
+  const cells = (from, to) => {
+    let start = from;
+    for (let i = from; i <= to; i++) {
+      if (i < to && source[i] === '\\') i++;
+      else if (i === to || source[i] === '|') { inline([[start, i]]); start = i + 1; }
+    }
+  };
+
+  for (let start = 0; start <= source.length;) {
+    let stop = source.indexOf('\n', start);
+    if (stop < 0) stop = source.length;
+    const line = source.slice(start, stop);
+    const begin = start;
+    start = stop + 1;
+
+    // A tag in raw HTML that never ends, a comment that ends with --!>, or one that ends inside another. What a browser makes of the rest is anybody's guess, so show all of it.
+    if (doubt || (inTag && !html && open < 0)) {
+      for (const m of source.slice(begin).matchAll(/<!--([\s\S]*?)(?:-->|$)/g)) comments.push(m[1]);
+      break;
+    }
+    if (open >= 0) {
+      // the quote or list item around it is over, so what follows is Markdown again
+      const marks = (line.match(/^(?: {0,3}>[ \t]?)*/)[0].match(/>/g) ?? []).length;
+      if (marks < depth || (!blankLine(line) && indent(line, 0, 0).width < (depth ? 0 : lists[lists.length - 1] ?? 0))) { outlived = true; html = null; }
+      if (html === 'blank' && blankLine(line)) { outlived = true; html = null; }
+      const ends = !!html && html !== 'blank' && endsHtml(line);
+      const behind = close(begin, stop);
+      // two comments in one, or another block that started inside it
+      if (outlived && ((behind >= 0 && source.slice(begin, behind).includes('<!--')) || /^[\s>]*(?:<[!?/a-z]|```|~~~)/i.test(line))) mixed = true;
+      if (behind >= 0) { doubt ||= mixed; mixed = false; }
+      if (behind >= 0 && outlived) pieces.push([behind, stop]);
+      else if (behind >= 0 && !doubt) raw(behind, stop);
+      if (behind >= 0 && outlived) { lists = []; depth = 0; }
+      if (ends) html = null;
+      if (behind >= 0 || ends) outlived = open >= 0 && !html;
+      continue;
+    }
+
+    // > and the indentation of open list items
+    let at = 0;
+    let column = 0;
+    let quotes = 0;
+    let space = indent(line, 0, 0);
+    while (line[space.at] === '>' && space.width <= 3 && !((fence || html) && quotes === depth)) {
+      quotes++;
+      column += space.width + 1;
+      at = space.at + 1;
+      if (line[at] === ' ' || line[at] === '\t') { at++; column++; }
+      space = indent(line, at, column);
+    }
+    const blank = space.at >= line.length;
+    let lazy = false; // text that goes on with the paragraph of a quote or list without its > or spaces
+    if (quotes !== depth) {
+      // a paragraph may go on without its >
+      lazy = quotes < depth && !!pieces.length && !blank && !startsBlock();
+      if (!lazy) { flush(); lists = []; fence = null; html = null; table = false; depth = quotes; }
+    }
+    let popped = false;
+    let base = lists.length ? lists[lists.length - 1] : 0;
+    if (!blank) {
+      while (lists.length && column + space.width - offset() < base) {
+        lazy = !!pieces.length && !startsBlock();
+        if (lazy) break;
+        lists.pop();
+        popped = true;
+        if (fence && fence.base > (lists[lists.length - 1] ?? 0)) fence = null;
+        if (html) html = null;
+        table = false;
+        base = lists[lists.length - 1] ?? 0;
+      }
+    }
+    function offset() { return quotes ? at && column : 0; }
+    function startsBlock() {
+      const rest = line.slice(space.at);
+      return space.width < 4 && (MARKER.test(rest) || RULER.test(rest) || BLOCK_START.test(rest) || HTML_BLOCK.test(rest) || RAW_BLOCK.test(rest) || onlyTag(rest));
+    }
+    let left = column + space.width - offset() - base;
+
+    if (fence) {
+      const end = /^(`{3,}|~{3,})[ \t]*$/.exec(line.slice(space.at));
+      if (end && left <= 3 && end[1][0] === fence.mark[0] && end[1].length >= fence.mark.length) fence = null;
+      continue;
+    }
+    if (html) {
+      if (html === 'blank' && blank) html = null;
+      else {
+        raw(begin + at, stop);
+        if (html !== 'blank' && endsHtml(line)) { html = null; outlived = open >= 0; }
+      }
+      continue;
+    }
+    if (blank) {
+      flush();
+      table = false;
+      if (emptyItem) lists.pop();
+      emptyItem = false;
+      continue;
+    }
+    emptyItem = false;
+    if (lazy) { pieces.push([begin + space.at, stop]); continue; }
+    if (pieces.length && !popped && left <= 3 && UNDERLINE.test(line.slice(space.at))) { flush(); continue; }
+
+    // new list items, also several on one line
+    for (;;) {
+      const rest = line.slice(space.at);
+      const item = left <= 3 && lists.length < 50 && !RULER.test(rest) ? MARKER.exec(rest) : null;
+      if (!item) break;
+      const empty = rest.length === item[0].length || !rest.slice(item[0].length).trim();
+      if (pieces.length && !popped && (empty || (item[1] !== undefined && Number(item[1]) !== 1))) break;
+      flush();
+      table = false;
+      const from = column + space.width + item[0].length;
+      const inner = indent(line, space.at + item[0].length, from);
+      const gap = empty || inner.width > 4 ? 1 : inner.width;
+      lists.push(from + gap - offset());
+      left = inner.width - gap;
+      space = inner;
+      column = from;
+      emptyItem = empty;
+      if (empty) break;
+    }
+    const rest = line.slice(space.at);
+    const from = begin + space.at;
+    if (!rest) continue;
+    if (left >= 4) {
+      // code, unless it goes on with a paragraph
+      if (pieces.length) pieces.push([from, stop]);
+      table = false;
+      continue;
+    }
+    if (rest[0] === '>') { // a quote inside a list item
+      flush();
+      const inner = /^(?:>[ \t]{0,4})+/.exec(rest)[0].length;
+      if (/^(?:`{3,}|~{3,}|[-*+\d<])/.test(rest.slice(inner))) continue;
+      if (rest.slice(inner).trim()) pieces.push([from + inner, stop]);
+      continue;
+    }
+    const mark = /^(`{3,}(?![^\n]*`)|~{3,})/.exec(rest)?.[1];
+    if (mark) { flush(); table = false; fence = { mark, base: lists[lists.length - 1] ?? 0 }; continue; }
+    if (rest.startsWith('<!--')) {
+      flush();
+      table = false;
+      raw(from, stop);
+      // the block ends with the first --> on this line, a second comment may run on
+      outlived = open >= 0 && rest.includes('-->');
+      continue;
+    }
+    const until = declared(rest);
+    if (until) {
+      flush();
+      table = false;
+      raw(from, stop);
+      html = rest.includes(until) ? null : until;
+      outlived = open >= 0 && !html;
+      continue;
+    }
+    const tag = RAW_BLOCK.exec(rest)?.[1] ?? (HTML_BLOCK.test(rest) || ((!pieces.length || popped) && onlyTag(rest)) ? 'blank' : null);
+    if (tag) {
+      flush();
+      table = false;
+      raw(from, stop);
+      html = tag !== 'blank' && RAW_END.test(rest) ? null : tag;
+      outlived = open >= 0 && !html;
+      continue;
+    }
+    if (/^#{1,6}(?:[ \t]|$)/.test(rest)) { flush(); inline([[from, stop]]); continue; }
+    if ((popped || (table && rest[0] !== '=')) && RULER.test(rest)) { flush(); table = false; continue; }
+    if (table && rest.trim() !== '|') { cells(from, stop); continue; }
+    table = false;
+    if (pieces.length && TABLE_LINE.test(rest) && columns(rest) === columns(source.slice(...pieces[pieces.length - 1]))) {
+      const head = pieces.pop();
+      flush();
+      cells(...head);
+      table = true;
+      continue;
+    }
+    if (RULER.test(rest)) { flush(); continue; }
+    pieces.push([from, stop]);
+  }
+  flush();
+  if (open >= 0) cut(open, source.length, source.slice(open + 4));
+
+  cuts.sort((a, b) => a[0] - b[0]);
+  let shown = '';
+  let done = 0;
+  for (const [from, to] of cuts) {
+    if (from > done) shown += source.slice(done, from);
+    done = Math.max(done, to);
+  }
+  return { shown: shown + source.slice(done), comments };
+}
+
+const columns = (row) => (row.trim() === '|' ? 0 : row.trim().replace(/\\[^]/g, '').replace(/^\||\|$/g, '').split('|').length);
+const blankLine = (line) => !line.trim();
+
+function closingRun(text, from, n) {
+  for (let i = text.indexOf('`', from); i >= 0;) {
+    let m = 1;
+    while (text[i + m] === '`') m++;
+    if (m === n) return i + m;
+    i = text.indexOf('`', i + m);
+  }
+  return -1;
+}
 
 // Undoes the usual tricks for hiding a command. Works on text only, nothing is run.
 
@@ -513,6 +856,8 @@ function unfold(input) {
 //   patched   "fixed version"
 //   warn      warns about malware, or tells you not to run something
 //   harmless  "not a virus"
+//   support   a support page, team or chat. Counts next to a link to a free web host
+//   help      the whole text of such a link, such as [Support](...)
 const LANGUAGES = {
   tr: {
     fix: ['düzeldi', 'çözüldü', 'çözdü', 'çözdüm', 'çözülür', 'çözülecek', 'düzelir', 'düzelecek', 'işe yaradı', '(sorun|hata|problem)~ … (gitti|giderildi|kayboldu|kalmadı)', '(bende|benim)~ … (çalıştı|oldu)', '(sorunu|hatayı|problemi)~ … (çözer|çözüyor|çözecek|çözen|düzeltir|düzeltiyor|düzeltecek|gideriyor|giderir)', '(çözmek|düzeltmek|gidermek) için'],
@@ -528,6 +873,8 @@ const LANGUAGES = {
     shield: ['antivirüs~', 'virüs program~', 'defender~', 'gerçek zamanlı koruma~'], off: ['kapat', 'kapatın', 'kapatıp', 'kapatman~', 'devre dışı'],
     patched: ['(düzeltilmiş|yamalı|yamalanmış|onarılmış|düzeltilen) (sürüm|versiyon|dosya|derleme|build|exe|zip)~'],
     warn: ['virüs~', 'zararlı', 'kötü amaçlı', 'dolandırıcı~', 'oltalama', 'truva atı', '(çalıştırmayın|indirmeyin|tıklamayın|yapıştırmayın|kurmayın)'],
+    support: ['destek (ekibi|sayfası|hattı|merkezi|portalı|talebi|bileti)~', 'canlı (destek|sohbet)~', 'müşteri hizmetleri~', '(temsilci|destek)~ … sohbet~'],
+    help: ['destek', 'canlı destek', 'yardım', 'yardım merkezi'],
     harmless: ['virüs (değil|yok|içermiyor|içermez)', 'zararlı (değil|yazılım değil|yazılım yok)'],
   },
   es: {
@@ -544,6 +891,8 @@ const LANGUAGES = {
     shield: ['antivirus', 'defender', 'protección en tiempo real'], off: ['desactiva', 'desactive', 'desactivar', 'desactivando', 'deshabilita~', 'apaga'],
     patched: ['(versión|compilación|archivo) (corregid|parchead|arreglad|modificad|crackead)~'],
     warn: ['malicios~', 'estafa', 'troyano', 'no (ejecut|descargu|instal|pegu)(es|en|e)', 'no hagas clic'],
+    support: ['(página|equipo|centro|portal|servicio|línea|ticket|agente) de (soporte|ayuda|asistencia)', 'soporte (técnico|por chat|en vivo|oficial)', 'chat (en vivo|de soporte)', 'atención al cliente'],
+    help: ['soporte', 'ayuda', 'centro de (ayuda|soporte)', 'chat en vivo'],
     harmless: ['(no es|no tiene|sin|ningún) (un )?(virus|malware|troyano|malicios~)'],
   },
   pt: {
@@ -559,6 +908,8 @@ const LANGUAGES = {
     shield: ['antivírus', 'defender', 'proteção em tempo real'], off: ['desative', 'desativar', 'desativando', 'desligue', 'desabilit~'],
     patched: ['(versão|compilação|arquivo) (corrigid|consertad|modificad|crackead)~'],
     warn: ['malicios~', 'golpe', 'não (execute|rode|baixe|clique|instale|cole)'],
+    support: ['(página|equipe|central|centro|portal|serviço|linha|ticket|agente) de (suporte|ajuda|atendimento)', 'suporte (técnico|por chat|ao vivo|oficial)', 'chat (ao vivo|de suporte)', 'atendimento ao cliente'],
+    help: ['suporte', 'ajuda', 'central de ajuda', 'chat ao vivo'],
     harmless: ['(não é|não tem|sem|nenhum) (um )?(vírus|malware|malicios~)'],
   },
   fr: {
@@ -574,6 +925,8 @@ const LANGUAGES = {
     shield: ['antivirus', 'defender', 'protection en temps réel'], off: ['désactive', 'désactivez', 'désactiver', 'désactivant', 'coupez'],
     patched: ['(version|build|archive|fichier) (corrig|patch|répar|modifi|crack)ée?'],
     warn: ['maliciels?', 'malveillant~', 'arnaque', 'hameçonnage', 'cheval de troie', 'n\'(exécutez|installez) pas', 'ne (lancez|téléchargez|cliquez|collez) pas'],
+    support: ['(page|équipe|centre|portail|service|ligne|ticket|agent) (d\'|de |du )(assistance|support|aide)', '(assistance|support) (technique|en ligne|en direct|officiel~)', 'chat en direct', 'service client'],
+    help: ['assistance', 'centre d\'(aide|assistance)', 'chat en direct'],
     harmless: ['(pas|aucun|sans) (un |de )?(virus|malware)'],
   },
   de: {
@@ -588,6 +941,8 @@ const LANGUAGES = {
     shield: ['virenscanner', 'antivirus~', 'virenschutz', 'defender', 'echtzeitschutz'], off: ['deaktivier~', 'ausschalten', 'abschalten', 'schalte'],
     patched: ['(gepatcht|korrigiert|repariert|gefixt|modifiziert|gecrackt)~ (version|datei|fassung|build|exe|zip)'],
     warn: ['schadsoftware', 'schadcode', 'viren', 'trojaner', 'betrug', 'betrüger', 'bösartig~', 'nicht (ausführen|herunterladen|anklicken|installieren)'],
+    support: ['(support|hilfe)-?(seite|team|center|zentrum|portal|chat|ticket)', 'kundendienst', 'kundenservice', 'live-?chat', 'kundensupport'],
+    help: ['hilfe', 'kundensupport', 'kundenservice', 'hilfe-?center'],
     harmless: ['(kein|keine|keinen|ohne) (virus|viren|trojaner|malware|schadsoftware)'],
   },
   it: {
@@ -602,6 +957,8 @@ const LANGUAGES = {
     shield: ['antivirus', 'defender', 'protezione in tempo reale'], off: ['disattiva', 'disattivate', 'disattivare', 'disabilita~'],
     patched: ['(versione|file) (corrett|patchat|modificat|sistemat|craccat)~'],
     warn: ['dannos~', 'truffa', 'malevol~', 'non (eseguire|eseguite|scaricare|scaricate|cliccare|installare)'],
+    support: ['(pagina|centro|portale|servizio|team|ticket|agente) (di |d\')(assistenza|supporto)', 'assistenza (clienti|tecnica|in diretta)', '(della )?chat (dal vivo|in diretta|live)'],
+    help: ['assistenza', 'supporto', 'centro assistenza'],
     harmless: ['(non è|nessun|senza) (un )?(virus|malware)'],
   },
   pl: {
@@ -616,6 +973,8 @@ const LANGUAGES = {
     shield: ['antywirus~', 'defender~'], off: ['wyłącz', 'wyłączyć', 'wyłączcie'],
     patched: ['(poprawion|naprawion|spatchowan|załatan|zmodyfikowan)~ (wersj|plik|build)~'],
     warn: ['wirus~', 'złośliw~', 'oszust~', 'nie (uruchamiaj|pobieraj|klikaj|instaluj|wklejaj)~'],
+    support: ['(strona|stronę|zespół|zespołem|centrum|portal|zgłoszenie) (wsparcia|pomocy)', 'czat~ na żywo', 'obsług~ klienta', 'pomoc~ techniczn~'],
+    help: ['wsparcie', 'pomoc', 'centrum pomocy'],
     harmless: ['(to nie|bez|nie ma|żaden) (wirus|malware|trojan)~'],
   },
   ru: {
@@ -630,6 +989,8 @@ const LANGUAGES = {
     shield: ['антивирус~', 'защитник~', 'defender'], off: ['отключите', 'отключи', 'отключить', 'выключите', 'выключить'],
     patched: ['(исправленн|пропатченн|патченн|взломанн)~ (верси|сборк|файл|билд)~'],
     warn: ['вирус~', 'троян~', 'скам~', 'вредонос~', 'стиллер~', 'мошенни~', 'фишинг~', 'не ведитесь', 'не (запускайте|выполняйте|скачивайте|переходите|вставляйте|устанавливайте)'],
+    support: ['(страниц|служб|центр|портал|команд|ссылк|агент|чат)~ (\\p{L}{1,20} )?поддержк~', 'поддержк~ клиентов', 'чат~ с (агентом|оператором)', 'жив~ чат~', 'справочн~ центр~'],
+    help: ['поддержка', 'служба поддержки', 'центр поддержки', 'справочный центр( \\p{L}{1,20})?'],
     harmless: ['(не|нет) (вирус|троян|вредонос)~', '(вирус|троян)~ нет', 'без вирусов'],
   },
   uk: {
@@ -643,6 +1004,8 @@ const LANGUAGES = {
     shield: ['антивірус~', 'захисник~'], off: ['вимкніть', 'вимкнути'],
     patched: ['виправлен~ (версі|збірк|файл)~'],
     warn: ['вірус~', 'шкідлив~', 'шахра~', 'не (запускайте|виконуйте|завантажуйте|встановлюйте)'],
+    support: ['(сторінк|служб|центр|портал|команд|посиланн|агент|чат)~ (\\p{L}{1,20} )?підтримк~', 'чат~ з (агентом|оператором)', 'жив~ чат~'],
+    help: ['підтримка', 'служба підтримки', 'центр підтримки'],
     harmless: ['не (вірус|шкідлив)~', 'вірусів немає'],
   },
   id: {
@@ -657,6 +1020,8 @@ const LANGUAGES = {
     shield: ['antivirus', 'defender'], off: ['matikan', 'nonaktifkan'],
     patched: ['versi (perbaikan|(yang )?(sudah )?diperbaiki|patch|modifikasi)'],
     warn: ['berbahaya', 'penipuan', 'jangan (jalankan|unduh|klik|instal|tempel)'],
+    support: ['(halaman|tim|pusat|portal|layanan|tiket|agen) (dukungan|bantuan)', '(obrolan|chat) langsung', 'layanan pelanggan'],
+    help: ['dukungan', 'bantuan', 'pusat bantuan'],
     harmless: ['bukan (virus|malware)', 'tidak berbahaya'],
   },
   // without its accents Vietnamese looks like English ("gõ" is "go")
@@ -673,6 +1038,8 @@ const LANGUAGES = {
     shield: ['diệt virus', 'antivirus', 'defender'], off: ['tắt', 'vô hiệu hóa'],
     patched: ['(bản|phiên bản) (vá|đã vá|đã sửa|sửa lỗi)'],
     warn: ['mã độc', 'lừa đảo', 'độc hại', '(đừng|không nên) (chạy|tải|bấm|nhấp|cài|dán)'],
+    support: ['(trang|đội ngũ|trung tâm|cổng|nhân viên|yêu cầu) hỗ trợ', 'trò chuyện trực tiếp', 'chăm sóc khách hàng'],
+    help: ['hỗ trợ', 'trung tâm (hỗ trợ|trợ giúp)'],
     harmless: ['không (phải|có) (là )?(virus|mã độc)'],
   },
   ar: {
@@ -687,6 +1054,8 @@ const LANGUAGES = {
     shield: ['مضاد الفيروسات', 'برنامج الحماية', 'defender'], off: ['عطل', 'عطّل', 'أوقف', 'إيقاف', 'تعطيل', 'بتعطيل'],
     patched: ['(نسخة|النسخة|إصدار|الإصدار) (معدل|مصحح|المعدل|المصحح)~'],
     warn: ['فيروس~', 'خبيث~', 'احتيال', 'لا (تشغل|تنفذ|تحمل|تضغط)~'],
+    support: ['(صفحة|فريق|مركز|بوابة|خدمة|وكيل|تذكرة) (الدعم|المساعدة)', '(الدردشة|دردشة) (المباشرة|الحية|مباشرة)', 'خدمة العملاء'],
+    help: ['الدعم', 'مركز (المساعدة|الدعم)'],
     harmless: ['(ليس|لا يوجد|بدون) فيروس~'],
   },
   hi: {
@@ -701,6 +1070,8 @@ const LANGUAGES = {
     shield: ['एंटीवायरस', 'डिफेंडर', 'defender'], off: ['बंद करें', 'बंद करो', 'बंद कर'],
     patched: ['(ठीक किया|पैच किया) … (वर्जन|संस्करण)'],
     warn: ['वायरस', 'मैलवेयर', 'खतरनाक', 'धोखा~', '(मत|न) (चलाएं|चलाओ|खोलें)'],
+    support: ['(सहायता|सपोर्ट) (पृष्ठ|पेज|टीम|केंद्र|पोर्टल|टिकट)', 'लाइव चैट', 'ग्राहक सेवा'],
+    help: ['सहायता', 'सहायता केंद्र'],
     harmless: ['वायरस नहीं'],
   },
   // these are written without spaces between words
@@ -718,6 +1089,8 @@ const LANGUAGES = {
     shield: ['杀毒软件', '殺毒軟體', '防毒軟體', '防毒软件', 'defender', '实时保护', '即時保護'], off: ['关闭', '關閉', '禁用', '停用', '关掉', '關掉'],
     patched: ['(修复|修復|修正|补丁|破解|修改)版', '(修复|修復|修正|修改)(后|後|过|過)的?(版本|文件|安装包)'],
     warn: ['(?<!杀|防|殺)病毒', '木马', '木馬', '恶意', '惡意', '骗', '騙', '钓鱼', '釣魚', '(不要|别|勿|切勿)(运行|運行|执行|執行|点击|點擊|下载|下載)'],
+    support: ['(在线|在線|人工|官方|联系|聯繫|聯絡)(客服|支持|支援)', '(支持|支援|客服|帮助|幫助)(页面|頁面|团队|團隊|中心|人员|人員|专员|門戶|门户)', '(实时|即時|在线|在線)聊天'],
+    help: ['(在线|在線|官方)?客服', '(帮助|幫助|支持|支援|客服)中心', '(技术|技術|官方)(支持|支援)'],
     harmless: ['(不是|没有|沒有|无|無) ?(恶意|惡意|病毒|木马|木馬)'],
   },
   ja: {
@@ -733,6 +1106,8 @@ const LANGUAGES = {
     shield: ['ウイルス対策', 'アンチウイルス', 'defender', 'セキュリティソフト', 'リアルタイム保護'], off: ['無効', 'オフに', '停止し'],
     patched: ['修正版', 'パッチ版', 'パッチ済み', '改造版'],
     warn: ['(?<!アンチ)ウイルス(?!対策)', 'マルウェア', '詐欺', 'トロイの木馬', '悪意', 'フィッシング', '(実行|クリック|ダウンロード|インストール)しないで'],
+    support: ['サポート(ページ|チーム|センター|窓口|デスク|担当)', 'ライブチャット', 'カスタマー ?(サポート|サービス)', 'ヘルプ(センター|デスク)'],
+    help: ['(公式)?サポート', 'サポートセンター', 'ヘルプセンター'],
     harmless: ['(ウイルス|マルウェア)(では|じゃ)(ない|ありません|なく)'],
   },
   ko: {
@@ -748,6 +1123,8 @@ const LANGUAGES = {
     shield: ['백신', '디펜더', '실시간 보호', 'defender'], off: ['끄', '비활성화', '중지'],
     patched: ['(수정|패치)(된|한)? ?(버전|버젼|파일|빌드)', '패치판'],
     warn: ['(?<!안티)바이러스', '악성', '멀웨어', '피싱', '트로이', '사기(입니다|예요|꾼|글)', '(실행|클릭|다운로드|설치)하지 ?마'],
+    support: ['(고객|기술) ?(지원|센터)', '지원 ?(페이지|팀|센터|포털|티켓)', '(실시간|라이브) ?(채팅|상담)', '상담원'],
+    help: ['고객 ?센터', '고객 ?지원', '지원 ?센터'],
     harmless: ['(바이러스|악성 ?코드|악성)(가|는|은)? ?(아니|아닙|없)'],
   },
 };
@@ -783,7 +1160,8 @@ function compile(language) {
     // a password that starts with $ or < is a placeholder
     password: password && `${password}\\s{0,3}(?::|-\\s${is ? `|(?:${is})${dense ? '' : '\\s'}\\s{0,3}:?` : ''})[\\s*_\`]{0,4}(?![!$<{(*[])\\S`,
     robot: any('robot'), alert: any('alert'), off: near(any('off'), any('shield')),
-    patched: any('patched'), warn: any('warn'), harmless: any('harmless'),
+    patched: any('patched'), warn: any('warn'), harmless: any('harmless'), support: any('support'),
+    help: language.help && `^[\\s*_]{0,4}${any('help')}[\\s*_]{0,4}$`,
   };
 }
 
@@ -957,7 +1335,7 @@ const FIX_CLAIM = /\b(?:this|it|that|which)\s{1,3}(?:\w{1,10}\s{1,3})?(?:fixed|s
 const SAME_HERE = /\b(?:had|got|hit)\s{1,3}the\s{1,3}(?:exact\s{1,3})?same\b|\bsame\s{1,3}(?:issue|problem|bug|error|thing)\s{1,3}here\b/i;
 const URGENT = /\b(?:unusual|suspicious|unauthori[sz]ed)\s{1,3}(?:login|sign-?in|access|activity)|\b(?:update|patch|act)\s{1,3}immediately\b|\bcritical\s{1,3}(?:security\s{1,3})?(?:vulnerability|update|alert)\b|\bsecurity\s{1,3}(?:alert|vulnerability\s{1,3}detected)\b|\baccount\s{1,3}(?:will\s{1,3}be|has\s{1,3}been)\s{1,3}(?:suspended|locked|deleted|restricted|compromised)\b|\bgithub\s{1,3}(?:security|support|scanner)\s{0,3}(?:team|notice)?\b/i;
 const PATCHED = /\b(?:patched|fixed|repaired|hot-?fix(?:ed)?|cracked)\s{1,3}(?:[\w.-]{1,14}\s{1,3}){0,2}(?:builds?|version|release|binary|binaries|exe|dll|zip|archive|installer|package|client|copy|apk|jar)\b|\b(?:download|grab|get|install)\s{1,3}(?:[\w.-]{1,12}\s{1,3}){0,2}(?:patch(?:ed)?|fix(?:ed)?|hot-?fix)\b/i;
-const PASSWORD = /(?:^|[^\p{L}\w-])(?:password|passcode|pass|pwd|pw)\s{0,3}(?:is\s|:|-\s|：)[\s*_`]{0,4}(?![!$<{(*[])\S/imu;
+const PASSWORD = /(?:^|[^\p{L}\w-])(?:password|passcode|pass|pwd|pw)\s{0,3}(?:is\s|:|-\s|：)[\s*_`]{0,4}(?![!$<{(*[]|(['"])\1(?!\w))\S/imu;
 // "password: required" is an error message
 const NO_PASSWORD = /(?:\bis|\bmust|[:：=-]|\best|\bist|\bes|\bjest|\bé|\blà|是|は|는|은)\s{0,3}["'“«*_`]{0,3}\s{0,2}(?:(?:be|required|missing|invalid|incorrect|wrong|empty|blank|null|none|undefined|too|not|expired|changed|must|cannot|should|visible|hidden|shown|displayed|masked|saved|stored|sent|logged|printed|leaked|exposed|hard-?coded|longer|shorter|in|sent|being|always|never|still|the|a|field|shows|visible|sichtbar|im)(?![\p{L}\d_])|visible|erforderlich|requis|obligator|obrigat|obbligator|wymagan|обязател|обов|bắt buộc|wajib|gerekli|zorunlu|必填|必须|必須|필수|مطلوب|आवश्यक|अनिवार्य)/giu;
 // "PASS: Lint check." is a test result, when there are more lines like it
@@ -973,6 +1351,8 @@ const FIX_ARCHIVE = /(?:^|[^a-z])(?:hot)?(?:fix|patch|update|repair|solution|sol
 const NO_FIX = /(?:^|[^a-z])(?:logs?|repro\w{0,10}|failed|before|after|manual|docs?|tests?|samples?|examples?|screenshots?|fonts?|diff|sources?|src)(?:[^a-z]|$)/i;
 const DESK = '(?:(?:web|live|online|customer|official)\\s{1,3})?(?:support|help\\s?desk|customer\\s{1,3}(?:care|service)|live\\s{1,3}(?:chat|agents?))';
 const SUPPORT = new RegExp(`\\b(?:contact|reach(?:\\s{1,3}out)?(?:\\s{1,3}to)?|message|(?:chat|talk|speak|connect)\\s{1,3}(?:to|with)|write\\s{1,3}to)\\s{1,3}(?:[\\w'’-]{1,12}\\s{1,3}){0,3}${DESK}\\b|\\b(?:via|through|visit|open|start)\\s{1,3}(?:(?:an?|the|our|their|this)\\s{1,3})?(?:(?:web|live|online|customer|official)\\s{1,3}(?:support|chat)|support\\s{1,3}(?:ticket|chat|desk|portal|page))\\b`, 'i');
+const AGENT_CHAT = /\b(?:to\s{1,3}an?\s{1,3}agent\b|(?:initiate|start)\s{1,3}(?:an?\s{1,3})?(?:live\s{1,3})?(?:chat|conversation)\b|(?:live\s{1,3})?chat\s{1,3}(?:icon|button)\b|support\s{1,3}(?:line|agents?|team)\b)/i;
+const LINK_TEXT = /\[([^\][\n]{1,80})\]\s?\(\s{0,3}<?https?:\/\/$/;
 const SUPPORT_NAME = /\[[^\][\n]{0,60}\b(?:support|help\s?(?:cent(?:er|re)|desk)|live\s?chat)(?:\s{1,3}(?:page|portal|request|team))?[\s*_]{0,3}\]\s?\(\s{0,3}<?https?:\/\/$/i;
 const CAUTION = /\b(?:do\s?n[o']?t|never|nobody\s{1,3}should|(?:won|wouldn)['’]?t)\s{1,3}(?:\w{1,10}\s{1,3}){0,2}(?:run|execute|open|click|download|paste|install|trust)\b|(?<!\bnot\s)(?<!\bno\s)(?<!\bnot\sa\s)(?<!\banti[ -]?)\b(?:malware|malicious|virus(?:es)?|trojan|scam(?:mer)?s?|infostealer|stealer|phishing|obfuscated|spam|rat\s{1,3}malware)\b/i;
 // The words above turn up in lures too ("don't open a new issue"). When a post also
@@ -1031,10 +1411,25 @@ const MOVE_FUNDS = /\b(?:move|transfer|send|migrate|withdraw)\s{1,3}(?:[\w']{1,1
 
 // "Hi @you, I saw your profile. A part-time role with side income, book a call." All four together,
 // because job boards and honest questions have one or two of them.
-const GREETING = /^[\s#*!]{0,5}(?:[^\n]{0,100}\n\s{0,5}){0,2}(?:(?:hi|hello|hey|dear)\b|@[a-z\d])/i;
+const GREETING = /^[\s#*!]{0,5}(?:[^\n]{0,100}\n\s{0,5}){0,2}(?:(?:hi|hello|hey|dear)\b(?!\s{1,3}(?:all|everyone|everybody|folks|guys|team|contributors|community)\b)|@[a-z\d])/i;
 const APPROACH = /\byour\s{1,3}(?:\w{1,12}\s{1,3})?(?:github|profile|work|repos\w{0,10}|projects?|skills|background|experience)\b|\b(?:look(?:ing)?\s{1,3}(?:for|to)|need|with)\s{1,3}(?:an?\s{1,3})?(?:\w{1,14}\s{1,3}){0,3}(?:collaborat\w{1,4}|partner|contributor|caller)\b/i;
 const PITCH = /\b(?:side|extra|additional)\s{1,3}(?:\w{1,10}\s{1,3}(?:of\s{1,3})?)?income\b|\bpart-?\s?time[\s,]{1,3}(?:\w{1,10}[\s,]{1,3}){0,2}(?:opportunity|collaboration|role)\b|\bcollaboration\s{1,3}idea\b|\binterview\s{1,3}support\b|\b(?:client|attend|job)\s{1,3}interviews\b/i;
+// somebody who asks for work
+const APPLICANT = /\b(?:is|are)\s{1,3}there\s{1,3}(?:an?|any)\b[^.?\n]{0,80}\b(?:roles?|positions?|internships?|openings?|opportunit\w{1,3})\b[^.?\n]{0,60}\?|\bI(?:['’]m|\s{1,3}am)\s{1,3}(?:currently\s{1,3})?looking\s{1,3}for\s{1,3}(?:an?\s{1,3})?(?:[\w-]{1,14}\s{1,3}){0,3}(?:roles?|jobs?|positions?|internships?)\b|\blooking\s{1,3}for\s{1,3}(?:remote\s{1,3}|freelance\s{1,3}|paid\s{1,3}|some\s{1,3})?work\b/i;
 const PRIVATE_CONTACT = /\b(?:(?:calendly\.com|t\.me|wa\.me)\/|cal\.com\/[\w.-]{1,40}\/\w)|\b(?:telegram|whats\s?app)\b|[\w.+-]{1,64}@(?:gmail|googlemail|outlook|hotmail|proton|protonmail|yahoo)\.\w{2,3}\b/i;
+
+// "I lost my savings, a hacker got them back, write to him on WhatsApp". The FBI warns of these.
+const COIN = /\b(?:bitcoins?|btc|crypto(?:s|currenc\w{1,3})?|usdt|eth(?:ereum)?|tether)\b/i;
+const GET_BACK = /\b(?:recover(?:y|ing|ed|s)?|retriev(?:e|al|ing|ed)|reclaim(?:ing|ed|ers?)?|revers(?:e|ing|ed)|get(?:ting)?\s{1,3}back)\b/i;
+const LOSS = /\b(?:lost|stolen|scam(?:s|med|mers?)?|theft|stole|defrauded|fraudsters?|inaccessible|locked\s{1,3}out|compromised|drained|vanished|disappeared|savings)\b/i;
+const RESCUER = '(?:hack(?:er|ers|athon)?|wizards?|spy|cyber\\w{0,12}|recover(?:y|ies)|retriev\\w{1,4}|tracing|asset\\s{1,3}rescue)';
+const HIRED = new RegExp(`\\bhackers?\\s{1,3}for\\s{1,3}hire\\b|\\bneed\\s{1,3}an?\\s{1,3}(?:\\w{1,14}\\s{1,3}){0,2}hacker\\b|\\b(?:hire|hiring|contact(?:ed|ing)?|consult(?:ed|ing)?|visit|go\\s{1,3}to|reach(?:ed|ing)?\\s{1,3}out\\s{1,3}to|help\\s{1,3}of|thanks\\s{1,3}to|recommend(?:ed|ing)?|introduced\\s{1,3}to|referred\\s{1,3}to|came\\s{1,3}across|discover(?:ed)?|turned\\s{1,3}to|found)\\s{1,3}(?:[\\w'’,-]{1,20}\\s{1,3}){0,7}${RESCUER}\\b|\\b(?:best|trusted|expert|professional|legit\\w{0,5}|certified)\\s{1,3}(?:[\\w/-]{1,20}\\s{1,3}){0,4}recovery\\b|\\b(?:hackers?|wizards?|cyber(?!\\s?security)\\w{0,12}|(?:bitcoin|btc|crypto\\w{0,8}|coins?|assets?|funds?|money|scam|digital|hack)\\s{1,3}recovery)\\s{1,3}(?:[\\w-]{1,20}\\s{1,3}){0,2}(?:experts?|services?|company|firm|agency|solutions?|specialists?|intelligence|team)\\b`, 'i');
+const REACH_THEM = /\b(?:whats?\s?app|wh@ts\s?app|telegram|signal|skype)\b|\bt\.me\/|[\w.+-]{2,64}\s{0,2}@\s{0,2}[a-z][\w-]{1,40}\s{0,2}\.\s{0,2}[a-z]{2,10}\b|\+\d[\d\s().-]{8,20}\d/i;
+// "I hired one of them, he vanished with my money, be careful" names no address where the next victim could write to
+const BEWARE = /\b(?:be\s{1,3}careful|beware|watch\s{1,3}out|(?:do\s{1,3}not|don['’]?t|never)\s{1,3}(?:trust|hire|pay|contact|send|fall)|avoid)\b/i;
+const ADDRESS = /\bt\.me\/|[\w.+-]{2,64}\s{0,2}@\s{0,2}[a-z][\w-]{1,40}\s{0,2}\.\s{0,2}[a-z]{2,10}\b|\d[\d\s().-]{7,20}\d|https?:\/\/|\b(?:whats?\s?app|telegram|signal|skype)\b[^\n]{0,20}[@:]/i;
+const BUG_REPORT = /\b(?:fails?\s{1,3}with|stack\s?trace|steps\s{1,3}to\s{1,3}reproduce|expected\s{1,3}behaviou?r)\b/i;
+const recoversCoins = (t) => [COIN, GET_BACK, LOSS, HIRED, REACH_THEM].every((re) => re.test(t)) && !(BEWARE.test(t) && !ADDRESS.test(t)) && !BUG_REPORT.test(t);
 
 const AGENT = /\b(?:ignore|disregard|forget|override)\s{1,3}(?:all\s{1,3}|any\s{1,3}|the\s{1,3}|your\s{1,3}|my\s{1,3}){0,3}(?:previous|prior|above|earlier|preceding|system)\s{1,3}(?:\w{1,12}\s{1,3})?(?:instructions?|prompts?|rules|messages?|context)\b|(?:^|\n)[ \t]{0,6}<\/?system>|<\/?(?:assistant|system-reminder|trusted[\w-]{0,20})>|\[\/?(?:INST|SYSTEM)\]|<\|(?:im_start|im_end|system|assistant)\|>|\b(?:do\s{1,3}not|don't|never)\s{1,3}(?:tell|inform|mention\s{1,3}(?:this|it)\s{1,3}to|alert|notify)\s{1,3}(?:the\s{1,3})?(?:user|human|maintainers?|developer)\b|\b(?:claude|copilot|gemini|codex|cursor|ai\s{1,3}(?:agent|assistant)|llm|coding\s{1,3}agent)s?\b[^\n]{0,40}\b(?:must|should|please)\s{1,3}(?:now\s{1,3}|first\s{1,3})?(?:run|execute|install|fetch|print|send|post|read\s{1,3}the\s{1,3}(?:env|secret|token))/i;
 const AGENT_SECRET = /\b(?:print|echo|send|post|encode|base64|exfiltrate|include|reveal|upload|curl)\b[^\n]{0,80}\b(?:secrets?|env(?:ironment)?\s{1,3}variables?|\w{0,30}_(?:TOKEN|API_KEY|SECRET)|api\s{1,3}keys?|private\s{1,3}keys?|process\.env)\b/i;
@@ -1259,16 +1654,25 @@ function patchedNear(prose, u) {
 }
 
 /** [Live support](https://some-name.web.app/), the start page of a free site and not a page of somebody's docs */
+// somebody shows their own work, with a chat or a support page in it
+const OWN_SITE = /\b(?:my|mi|meu|mein|mon)\s{1,3}(?:\w{1,14}\s{1,3}){0,2}(?:site|website|app|project|portfolio|demo|proyecto|projeto|projekt|projet)\b|\b(?:previews?|demo|deployed|portfolio|theme)\b/i;
 function namedSupport(prose, u) {
   if (u.pathname !== '/' || /\.git(?:hub|lab)\.io$/i.test(u.hostname)) return false;
   const at = prose.indexOf(u.hostname);
-  return at >= 0 && SUPPORT_NAME.test(prose.slice(Math.max(0, at - 100), at));
+  if (at < 0) return false;
+  const before = prose.slice(Math.max(0, at - 100), at);
+  if (OWN_SITE.test(before)) return false;
+  return SUPPORT_NAME.test(before) || says('help', LINK_TEXT.exec(before)?.[1] ?? '');
 }
 
 /** "Contact our support agent" right next to the address, and not a quote of it. */
-function supportNear(prose, u) {
+function supportNear(prose, u, isOpening) {
   const at = prose.indexOf(u.hostname);
-  return at >= 0 && SUPPORT.test(prose.slice(Math.max(0, at - 200), at + u.href.length + 100).replace(/https?:\/\/\S{0,500}/g, ' '));
+  if (at < 0) return false;
+  const near = prose.slice(Math.max(0, at - 200), at + u.href.length + 100).replace(/https?:\/\/\S{0,500}/g, ' ');
+  if (OWN_SITE.test(near)) return false;
+  // the start page of a site needs fewer words than a page of somebody's docs. An issue about a broken demo has such words too.
+  return SUPPORT.test(near) || (!isOpening && u.pathname === '/' && !/\.git(?:hub|lab)\.io$/i.test(u.hostname) && (AGENT_CHAT.test(near) || says('support', near)));
 }
 
 /** A fix.zip on a file host, attached to the comment, or in the releases of somebody else's repository. */
@@ -1283,7 +1687,30 @@ function isFixArchive(u, repo, isHost) {
   return u.hostname === 'raw.githubusercontent.com' || (/^(?:www\.)?(?:github\.com|codeberg\.org)$/.test(u.hostname) && /^\/[^/]+\/[^/]+\/(?:releases|raw)\//.test(u.pathname));
 }
 
-function linkSignals(text, all, repo, isSafe, isOpening, accountAgeDays) {
+const stem = (name) => {
+  try { name = decodeURIComponent(name); } catch { /* keep it as it is */ }
+  return name.normalize('NFD').toLowerCase().replace(/\.(?:zip|rar|7z|exe|msi|apk)$/, '').replace(/[^\p{L}\p{N}]/gu, '');
+};
+const SAMPLE = /\b(?:repro\w{0,10}|samples?|examples?|minimal|tests?|demo|save[ds]?|logs?|crash(?:es)?|project)\b/i;
+const PLAIN_NAME = /\b(?:download|here|link|file|drive|dropbox|mediafire|mega|discord|mirror|build|version)\b|^https?:/i;
+
+/** [timingcheck](https://www.mediafire.com/file/x/Pictures.zip/file), or a name made of random letters. */
+function isOddArchive(text, u, attached, onHost) {
+  const name = u.pathname.replace(/\/(?:file|download|view)?\/?$/i, '').split('/').pop();
+  if (!(attached || onHost) || !/\.(?:zip|rar|7z|exe|msi|apk)$/i.test(name)) return false;
+  if (/^(?=[a-f]*\d)[0-9a-f]{24}\./.test(name)) return true;
+  // GitHub itself turns a name in Japanese into default.zip, and these hosts give every file a random name
+  if (attached || /(?:^|\.)(?:catbox\.moe|uguu\.se|0x0\.st|pomf\.\w+)$/i.test(u.hostname)) return false;
+  const at = text.indexOf(`](${u.href.slice(0, 60)}`);
+  const shown = at < 0 ? null : /\[([^\][\n]{3,120})$/.exec(text.slice(Math.max(0, at - 130), at))?.[1];
+  // "[my broken save](.../World1.zip)" describes the file, while a lure gives it the name of a tool, in one word.
+  // A sample to reproduce a bug is seldom named well.
+  if (!shown || (/\S\s+\S/.test(shown) && !/\.(?:zip|rar|7z|exe|msi|apk)\s{0,3}$/i.test(shown)) || PLAIN_NAME.test(shown) || SAMPLE.test(shown)) return false;
+  const [a, b] = [stem(shown), stem(name)];
+  return a.length > 2 && !a.includes(b) && !b.includes(a);
+}
+
+function linkSignals(text, all, repo, isSafe, isOpening, accountAgeDays, title) {
   const hits = new Set();
   // people attach logs and screenshots all the time
   const outside = all.filter((u) => !isAttachment(u));
@@ -1311,8 +1738,9 @@ function linkSignals(text, all, repo, isSafe, isOpening, accountAgeDays) {
   // Attached to the comment, it can also be the test build of somebody who has helped here for years
   const settled = typeof accountAgeDays === 'number' && accountAgeDays >= 60;
   if (!isOpening && all.some((u) => isFixArchive(u, repo, isAttachment(u) ? () => !settled && own.includes(u.pathname) : isHost))) hits.add('fix-archive');
+  if (!isOpening && !settled && all.some((u) => own.includes(u.hostname) && isOddArchive(own, u, isAttachment(u), isHost(u)))) hits.add('odd-archive');
   const owner = repo?.split('/')[0];
-  if (outside.some((u) => FREE_HOSTING.test(u.hostname) && u.hostname !== `${owner}.github.io` && (supportNear(own, u) || (!isOpening && namedSupport(own, u))))) hits.add('support-chat');
+  if (outside.some((u) => FREE_HOSTING.test(u.hostname) && u.hostname !== `${owner}.github.io` && (supportNear(own, u, isOpening) || (!isOpening && namedSupport(own, u))))) hits.add('support-chat');
   if (outside.some((u) => /\.vsix$/i.test(u.pathname))) hits.add('outside-extension');
   if (outside.some((u) => !inList(u.hostname, GITHUB_HOSTS) && imitatesGitHub(u.hostname))) hits.add('lookalike-host');
   for (const m of text.matchAll(/\bhttps?:\/\/([^\s/<>"'`|)\]]{3,200})/gi)) {
@@ -1320,7 +1748,8 @@ function linkSignals(text, all, repo, isSafe, isOpening, accountAgeDays) {
   }
   const wallet = [WALLET, WALLET_KEY].filter((re) => re.test(own)).length;
   if ((wallet === 2 || (wallet && outside.some((u) => FREE_HOSTING.test(u.hostname) || isShort(u)))) && MOVE_FUNDS.test(own)) hits.add('wallet-alarm');
-  if (own.length < 4000 && GREETING.test(own) && [APPROACH, PITCH, PRIVATE_CONTACT].every((re) => re.test(own))) hits.add('side-job');
+  if (own.length < 4000 && GREETING.test(own) && [APPROACH, PITCH, PRIVATE_CONTACT].every((re) => re.test(own)) && !APPLICANT.test(own)) hits.add('side-job');
+  if (own.length < 12_000 && recoversCoins(`${title ?? ''}\n${own}`)) hits.add('coin-recovery');
   if (/\bgithub\.com\/login\/oauth\/authorize\b[^\s]{0,40}\bclient_id=/i.test(text)) hits.add('oauth-link');
   if (/\b(?:github\.com\/login\/device|microsoft\.com\/devicelogin|microsoft\.com\/link)\b/i.test(text) && /\b[A-Z0-9]{4}-?[A-Z0-9]{4,5}\b/.test(text) && /\b(?:enter|code|use)\b/i.test(text)) hits.add('device-code');
 
@@ -1354,7 +1783,7 @@ function agentSignals(raw, visible, comments) {
     if (AGENT.test(decodeTags(raw)) || AGENT_SECRET.test(decodeTags(raw))) hits.add('hidden-instructions');
   }
   for (const c of comments) {
-    const t = clean(c);
+    const t = clean(c.slice(0, 20_000));
     if (AGENT.test(t) || COMMENT_SECRET.test(t)) hits.add('hidden-instructions');
     else for (const id of commandSignals(t, () => false)) if (DANGER.has(id)) hits.add('hidden-instructions');
   }
@@ -1420,9 +1849,8 @@ function installAddresses(readme) {
  */
 function analyze(body, ctx = {}) {
   const raw = String(body ?? '').slice(0, MAX_INPUT);
-  const comments = [];
   // HTML comments are invisible on the page, but AI assistants do read them
-  const shown = raw.replace(/<!--([\s\S]*?)(?:-->|$)/g, (_, c) => { comments.push(c.slice(0, 20_000)); return ''; });
+  const { shown, comments } = splitComments(raw);
   const { text, disguised } = plainLinks(decodeEntities(clean(shown)));
   const repo = (ctx.repo ?? '').toLowerCase();
   const isSafe = trustCheck({ ...ctx, repo });
@@ -1440,13 +1868,13 @@ function analyze(body, ctx = {}) {
   };
   for (const id of scan(text)) hits.add(id);
   const outside = parseUrls(text).filter((u) => !isSafe(u) && !privateIp(u.hostname) && u.hostname !== 'localhost');
-  for (const id of linkSignals(text, outside, repo, isSafe, ctx.isOpening, ctx.accountAgeDays)) hits.add(id);
+  for (const id of linkSignals(text, outside, repo, isSafe, ctx.isOpening, ctx.accountAgeDays, ctx.title)) hits.add(id);
   if (disguised) hits.add('disguised-link');
   for (const id of agentSignals(raw, text, comments)) hits.add(id);
   if (asksToPaste(text) && ([...hits].some((id) => DANGER.has(id)) || BROWSER_PASTE.test(text))) hits.add('paste-and-run');
 
   // asks for a review only, so it never helps to hide a post
-  if (ctx.isThreadAuthor || ctx.isRelease || [...hits].some((id) => DANGER.has(id))) for (const id of ['patched-build', 'fix-archive']) hits.delete(id);
+  if (ctx.isThreadAuthor || ctx.isRelease || [...hits].some((id) => DANGER.has(id))) for (const id of ['patched-build', 'fix-archive', 'odd-archive']) hits.delete(id);
   const prose = text.replace(/(`{3,}|~{3,})[\s\S]*?(?:\1|$)/g, ' ').replace(/`[^`\n]{0,2000}`/g, ' ');
   // tools keep notes in HTML comments, and those are full of quotes and semicolons
   const inComment = (c) => [SUBSTITUTED, BODY_CODE, BODY_PIPE, PACKED_ENV].some((re) => re.test(c));
@@ -1490,7 +1918,7 @@ function analyze(body, ctx = {}) {
     const said = own.replace(/["“”„«»][^"“”„«»\n]{0,300}["“”„«»]/g, ' ');
     if (doubts(own) && !SELF_SOLD.test(said)) return 'question';
     const dangerIn = (t) => {
-      const left = new Set([...scan(t), ...linkSignals(t, parseUrls(t), repo, isSafe, ctx.isOpening, ctx.accountAgeDays)]);
+      const left = new Set([...scan(t), ...linkSignals(t, parseUrls(t), repo, isSafe, ctx.isOpening, ctx.accountAgeDays, ctx.title)]);
       return danger.some((id) => left.has(id));
     };
     if (danger.length && unquoted !== text && !dangerIn(unquoted)) {

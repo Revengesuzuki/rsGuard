@@ -24,6 +24,8 @@
 //   patched   "fixed version"
 //   warn      warns about malware, or tells you not to run something
 //   harmless  "not a virus"
+//   support   a support page, team or chat. Counts next to a link to a free web host
+//   help      the whole text of such a link, such as [Support](...)
 export const LANGUAGES = {
   tr: {
     fix: ['düzeldi', 'çözüldü', 'çözdü', 'çözdüm', 'çözülür', 'çözülecek', 'düzelir', 'düzelecek', 'işe yaradı', '(sorun|hata|problem)~ … (gitti|giderildi|kayboldu|kalmadı)', '(bende|benim)~ … (çalıştı|oldu)', '(sorunu|hatayı|problemi)~ … (çözer|çözüyor|çözecek|çözen|düzeltir|düzeltiyor|düzeltecek|gideriyor|giderir)', '(çözmek|düzeltmek|gidermek) için'],
@@ -39,6 +41,8 @@ export const LANGUAGES = {
     shield: ['antivirüs~', 'virüs program~', 'defender~', 'gerçek zamanlı koruma~'], off: ['kapat', 'kapatın', 'kapatıp', 'kapatman~', 'devre dışı'],
     patched: ['(düzeltilmiş|yamalı|yamalanmış|onarılmış|düzeltilen) (sürüm|versiyon|dosya|derleme|build|exe|zip)~'],
     warn: ['virüs~', 'zararlı', 'kötü amaçlı', 'dolandırıcı~', 'oltalama', 'truva atı', '(çalıştırmayın|indirmeyin|tıklamayın|yapıştırmayın|kurmayın)'],
+    support: ['destek (ekibi|sayfası|hattı|merkezi|portalı|talebi|bileti)~', 'canlı (destek|sohbet)~', 'müşteri hizmetleri~', '(temsilci|destek)~ … sohbet~'],
+    help: ['destek', 'canlı destek', 'yardım', 'yardım merkezi'],
     harmless: ['virüs (değil|yok|içermiyor|içermez)', 'zararlı (değil|yazılım değil|yazılım yok)'],
   },
   es: {
@@ -55,6 +59,8 @@ export const LANGUAGES = {
     shield: ['antivirus', 'defender', 'protección en tiempo real'], off: ['desactiva', 'desactive', 'desactivar', 'desactivando', 'deshabilita~', 'apaga'],
     patched: ['(versión|compilación|archivo) (corregid|parchead|arreglad|modificad|crackead)~'],
     warn: ['malicios~', 'estafa', 'troyano', 'no (ejecut|descargu|instal|pegu)(es|en|e)', 'no hagas clic'],
+    support: ['(página|equipo|centro|portal|servicio|línea|ticket|agente) de (soporte|ayuda|asistencia)', 'soporte (técnico|por chat|en vivo|oficial)', 'chat (en vivo|de soporte)', 'atención al cliente'],
+    help: ['soporte', 'ayuda', 'centro de (ayuda|soporte)', 'chat en vivo'],
     harmless: ['(no es|no tiene|sin|ningún) (un )?(virus|malware|troyano|malicios~)'],
   },
   pt: {
@@ -70,6 +76,8 @@ export const LANGUAGES = {
     shield: ['antivírus', 'defender', 'proteção em tempo real'], off: ['desative', 'desativar', 'desativando', 'desligue', 'desabilit~'],
     patched: ['(versão|compilação|arquivo) (corrigid|consertad|modificad|crackead)~'],
     warn: ['malicios~', 'golpe', 'não (execute|rode|baixe|clique|instale|cole)'],
+    support: ['(página|equipe|central|centro|portal|serviço|linha|ticket|agente) de (suporte|ajuda|atendimento)', 'suporte (técnico|por chat|ao vivo|oficial)', 'chat (ao vivo|de suporte)', 'atendimento ao cliente'],
+    help: ['suporte', 'ajuda', 'central de ajuda', 'chat ao vivo'],
     harmless: ['(não é|não tem|sem|nenhum) (um )?(vírus|malware|malicios~)'],
   },
   fr: {
@@ -85,6 +93,8 @@ export const LANGUAGES = {
     shield: ['antivirus', 'defender', 'protection en temps réel'], off: ['désactive', 'désactivez', 'désactiver', 'désactivant', 'coupez'],
     patched: ['(version|build|archive|fichier) (corrig|patch|répar|modifi|crack)ée?'],
     warn: ['maliciels?', 'malveillant~', 'arnaque', 'hameçonnage', 'cheval de troie', 'n\'(exécutez|installez) pas', 'ne (lancez|téléchargez|cliquez|collez) pas'],
+    support: ['(page|équipe|centre|portail|service|ligne|ticket|agent) (d\'|de |du )(assistance|support|aide)', '(assistance|support) (technique|en ligne|en direct|officiel~)', 'chat en direct', 'service client'],
+    help: ['assistance', 'centre d\'(aide|assistance)', 'chat en direct'],
     harmless: ['(pas|aucun|sans) (un |de )?(virus|malware)'],
   },
   de: {
@@ -99,6 +109,8 @@ export const LANGUAGES = {
     shield: ['virenscanner', 'antivirus~', 'virenschutz', 'defender', 'echtzeitschutz'], off: ['deaktivier~', 'ausschalten', 'abschalten', 'schalte'],
     patched: ['(gepatcht|korrigiert|repariert|gefixt|modifiziert|gecrackt)~ (version|datei|fassung|build|exe|zip)'],
     warn: ['schadsoftware', 'schadcode', 'viren', 'trojaner', 'betrug', 'betrüger', 'bösartig~', 'nicht (ausführen|herunterladen|anklicken|installieren)'],
+    support: ['(support|hilfe)-?(seite|team|center|zentrum|portal|chat|ticket)', 'kundendienst', 'kundenservice', 'live-?chat', 'kundensupport'],
+    help: ['hilfe', 'kundensupport', 'kundenservice', 'hilfe-?center'],
     harmless: ['(kein|keine|keinen|ohne) (virus|viren|trojaner|malware|schadsoftware)'],
   },
   it: {
@@ -113,6 +125,8 @@ export const LANGUAGES = {
     shield: ['antivirus', 'defender', 'protezione in tempo reale'], off: ['disattiva', 'disattivate', 'disattivare', 'disabilita~'],
     patched: ['(versione|file) (corrett|patchat|modificat|sistemat|craccat)~'],
     warn: ['dannos~', 'truffa', 'malevol~', 'non (eseguire|eseguite|scaricare|scaricate|cliccare|installare)'],
+    support: ['(pagina|centro|portale|servizio|team|ticket|agente) (di |d\')(assistenza|supporto)', 'assistenza (clienti|tecnica|in diretta)', '(della )?chat (dal vivo|in diretta|live)'],
+    help: ['assistenza', 'supporto', 'centro assistenza'],
     harmless: ['(non è|nessun|senza) (un )?(virus|malware)'],
   },
   pl: {
@@ -127,6 +141,8 @@ export const LANGUAGES = {
     shield: ['antywirus~', 'defender~'], off: ['wyłącz', 'wyłączyć', 'wyłączcie'],
     patched: ['(poprawion|naprawion|spatchowan|załatan|zmodyfikowan)~ (wersj|plik|build)~'],
     warn: ['wirus~', 'złośliw~', 'oszust~', 'nie (uruchamiaj|pobieraj|klikaj|instaluj|wklejaj)~'],
+    support: ['(strona|stronę|zespół|zespołem|centrum|portal|zgłoszenie) (wsparcia|pomocy)', 'czat~ na żywo', 'obsług~ klienta', 'pomoc~ techniczn~'],
+    help: ['wsparcie', 'pomoc', 'centrum pomocy'],
     harmless: ['(to nie|bez|nie ma|żaden) (wirus|malware|trojan)~'],
   },
   ru: {
@@ -141,6 +157,8 @@ export const LANGUAGES = {
     shield: ['антивирус~', 'защитник~', 'defender'], off: ['отключите', 'отключи', 'отключить', 'выключите', 'выключить'],
     patched: ['(исправленн|пропатченн|патченн|взломанн)~ (верси|сборк|файл|билд)~'],
     warn: ['вирус~', 'троян~', 'скам~', 'вредонос~', 'стиллер~', 'мошенни~', 'фишинг~', 'не ведитесь', 'не (запускайте|выполняйте|скачивайте|переходите|вставляйте|устанавливайте)'],
+    support: ['(страниц|служб|центр|портал|команд|ссылк|агент|чат)~ (\\p{L}{1,20} )?поддержк~', 'поддержк~ клиентов', 'чат~ с (агентом|оператором)', 'жив~ чат~', 'справочн~ центр~'],
+    help: ['поддержка', 'служба поддержки', 'центр поддержки', 'справочный центр( \\p{L}{1,20})?'],
     harmless: ['(не|нет) (вирус|троян|вредонос)~', '(вирус|троян)~ нет', 'без вирусов'],
   },
   uk: {
@@ -154,6 +172,8 @@ export const LANGUAGES = {
     shield: ['антивірус~', 'захисник~'], off: ['вимкніть', 'вимкнути'],
     patched: ['виправлен~ (версі|збірк|файл)~'],
     warn: ['вірус~', 'шкідлив~', 'шахра~', 'не (запускайте|виконуйте|завантажуйте|встановлюйте)'],
+    support: ['(сторінк|служб|центр|портал|команд|посиланн|агент|чат)~ (\\p{L}{1,20} )?підтримк~', 'чат~ з (агентом|оператором)', 'жив~ чат~'],
+    help: ['підтримка', 'служба підтримки', 'центр підтримки'],
     harmless: ['не (вірус|шкідлив)~', 'вірусів немає'],
   },
   id: {
@@ -168,6 +188,8 @@ export const LANGUAGES = {
     shield: ['antivirus', 'defender'], off: ['matikan', 'nonaktifkan'],
     patched: ['versi (perbaikan|(yang )?(sudah )?diperbaiki|patch|modifikasi)'],
     warn: ['berbahaya', 'penipuan', 'jangan (jalankan|unduh|klik|instal|tempel)'],
+    support: ['(halaman|tim|pusat|portal|layanan|tiket|agen) (dukungan|bantuan)', '(obrolan|chat) langsung', 'layanan pelanggan'],
+    help: ['dukungan', 'bantuan', 'pusat bantuan'],
     harmless: ['bukan (virus|malware)', 'tidak berbahaya'],
   },
   // without its accents Vietnamese looks like English ("gõ" is "go")
@@ -184,6 +206,8 @@ export const LANGUAGES = {
     shield: ['diệt virus', 'antivirus', 'defender'], off: ['tắt', 'vô hiệu hóa'],
     patched: ['(bản|phiên bản) (vá|đã vá|đã sửa|sửa lỗi)'],
     warn: ['mã độc', 'lừa đảo', 'độc hại', '(đừng|không nên) (chạy|tải|bấm|nhấp|cài|dán)'],
+    support: ['(trang|đội ngũ|trung tâm|cổng|nhân viên|yêu cầu) hỗ trợ', 'trò chuyện trực tiếp', 'chăm sóc khách hàng'],
+    help: ['hỗ trợ', 'trung tâm (hỗ trợ|trợ giúp)'],
     harmless: ['không (phải|có) (là )?(virus|mã độc)'],
   },
   ar: {
@@ -198,6 +222,8 @@ export const LANGUAGES = {
     shield: ['مضاد الفيروسات', 'برنامج الحماية', 'defender'], off: ['عطل', 'عطّل', 'أوقف', 'إيقاف', 'تعطيل', 'بتعطيل'],
     patched: ['(نسخة|النسخة|إصدار|الإصدار) (معدل|مصحح|المعدل|المصحح)~'],
     warn: ['فيروس~', 'خبيث~', 'احتيال', 'لا (تشغل|تنفذ|تحمل|تضغط)~'],
+    support: ['(صفحة|فريق|مركز|بوابة|خدمة|وكيل|تذكرة) (الدعم|المساعدة)', '(الدردشة|دردشة) (المباشرة|الحية|مباشرة)', 'خدمة العملاء'],
+    help: ['الدعم', 'مركز (المساعدة|الدعم)'],
     harmless: ['(ليس|لا يوجد|بدون) فيروس~'],
   },
   hi: {
@@ -212,6 +238,8 @@ export const LANGUAGES = {
     shield: ['एंटीवायरस', 'डिफेंडर', 'defender'], off: ['बंद करें', 'बंद करो', 'बंद कर'],
     patched: ['(ठीक किया|पैच किया) … (वर्जन|संस्करण)'],
     warn: ['वायरस', 'मैलवेयर', 'खतरनाक', 'धोखा~', '(मत|न) (चलाएं|चलाओ|खोलें)'],
+    support: ['(सहायता|सपोर्ट) (पृष्ठ|पेज|टीम|केंद्र|पोर्टल|टिकट)', 'लाइव चैट', 'ग्राहक सेवा'],
+    help: ['सहायता', 'सहायता केंद्र'],
     harmless: ['वायरस नहीं'],
   },
   // these are written without spaces between words
@@ -229,6 +257,8 @@ export const LANGUAGES = {
     shield: ['杀毒软件', '殺毒軟體', '防毒軟體', '防毒软件', 'defender', '实时保护', '即時保護'], off: ['关闭', '關閉', '禁用', '停用', '关掉', '關掉'],
     patched: ['(修复|修復|修正|补丁|破解|修改)版', '(修复|修復|修正|修改)(后|後|过|過)的?(版本|文件|安装包)'],
     warn: ['(?<!杀|防|殺)病毒', '木马', '木馬', '恶意', '惡意', '骗', '騙', '钓鱼', '釣魚', '(不要|别|勿|切勿)(运行|運行|执行|執行|点击|點擊|下载|下載)'],
+    support: ['(在线|在線|人工|官方|联系|聯繫|聯絡)(客服|支持|支援)', '(支持|支援|客服|帮助|幫助)(页面|頁面|团队|團隊|中心|人员|人員|专员|門戶|门户)', '(实时|即時|在线|在線)聊天'],
+    help: ['(在线|在線|官方)?客服', '(帮助|幫助|支持|支援|客服)中心', '(技术|技術|官方)(支持|支援)'],
     harmless: ['(不是|没有|沒有|无|無) ?(恶意|惡意|病毒|木马|木馬)'],
   },
   ja: {
@@ -244,6 +274,8 @@ export const LANGUAGES = {
     shield: ['ウイルス対策', 'アンチウイルス', 'defender', 'セキュリティソフト', 'リアルタイム保護'], off: ['無効', 'オフに', '停止し'],
     patched: ['修正版', 'パッチ版', 'パッチ済み', '改造版'],
     warn: ['(?<!アンチ)ウイルス(?!対策)', 'マルウェア', '詐欺', 'トロイの木馬', '悪意', 'フィッシング', '(実行|クリック|ダウンロード|インストール)しないで'],
+    support: ['サポート(ページ|チーム|センター|窓口|デスク|担当)', 'ライブチャット', 'カスタマー ?(サポート|サービス)', 'ヘルプ(センター|デスク)'],
+    help: ['(公式)?サポート', 'サポートセンター', 'ヘルプセンター'],
     harmless: ['(ウイルス|マルウェア)(では|じゃ)(ない|ありません|なく)'],
   },
   ko: {
@@ -259,6 +291,8 @@ export const LANGUAGES = {
     shield: ['백신', '디펜더', '실시간 보호', 'defender'], off: ['끄', '비활성화', '중지'],
     patched: ['(수정|패치)(된|한)? ?(버전|버젼|파일|빌드)', '패치판'],
     warn: ['(?<!안티)바이러스', '악성', '멀웨어', '피싱', '트로이', '사기(입니다|예요|꾼|글)', '(실행|클릭|다운로드|설치)하지 ?마'],
+    support: ['(고객|기술) ?(지원|센터)', '지원 ?(페이지|팀|센터|포털|티켓)', '(실시간|라이브) ?(채팅|상담)', '상담원'],
+    help: ['고객 ?센터', '고객 ?지원', '지원 ?센터'],
     harmless: ['(바이러스|악성 ?코드|악성)(가|는|은)? ?(아니|아닙|없)'],
   },
 };
@@ -294,7 +328,8 @@ function compile(language) {
     // a password that starts with $ or < is a placeholder
     password: password && `${password}\\s{0,3}(?::|-\\s${is ? `|(?:${is})${dense ? '' : '\\s'}\\s{0,3}:?` : ''})[\\s*_\`]{0,4}(?![!$<{(*[])\\S`,
     robot: any('robot'), alert: any('alert'), off: near(any('off'), any('shield')),
-    patched: any('patched'), warn: any('warn'), harmless: any('harmless'),
+    patched: any('patched'), warn: any('warn'), harmless: any('harmless'), support: any('support'),
+    help: language.help && `^[\\s*_]{0,4}${any('help')}[\\s*_]{0,4}$`,
   };
 }
 

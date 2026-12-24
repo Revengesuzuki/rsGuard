@@ -9,6 +9,7 @@ const FILE_REQUESTS = 400; // per run, because a repository gets 1,000 requests 
 const WITH_STATE = 150; // enough when the next run goes on where this one stopped
 const FILE_TIME = 4 * 60_000; // the job is stopped after 10 minutes, and nothing is hidden before everything is read
 const REVIEW_REQUESTS = 50; // per run, for reviews that the first question did not return
+const NO_TOKEN = { requests: 20, reserve: 25 }; // without a token GitHub allows 60 an hour, and the other posts need some too
 const RESERVE = 300; // requests in this hour that stay free for new posts and for other workflows
 const SOURCES = 10; // files of one pull request whose content is fetched when GitHub leaves it out
 const SOURCE_SIZE = 3_000_000; // bytes
@@ -124,7 +125,7 @@ const versionOf = (p) => ({ head: p.head?.sha, base: p.base?.ref, baseSha: p.bas
 const TOO_MANY = '(too many to read them all)';
 
 /** The text of a file, or null when it is too large or not text. */
-function decode(bytes) {
+export function decode(bytes) {
   if (!bytes) return null;
   if (bytes[0] === 0xff && bytes[1] === 0xfe) return new TextDecoder('utf-16le').decode(bytes);
   if (bytes[0] === 0xfe && bytes[1] === 0xff) return new TextDecoder('utf-16be').decode(bytes);
@@ -190,13 +191,17 @@ export async function pullItems(gh, repo, number, { filePages = 3, reviews = tru
     await part('files', async () => {
       const files = [];
       let complete = false;
-      for (let page = 1; page <= filePages && !complete && budget.mayRead(); page++) {
-        const f = await readFiles(gh, repo, number, version, page, budget);
-        files.push(...f.files);
-        complete = f.all;
+      let page = 1;
+      try {
+        for (; page <= filePages && !complete && budget.mayRead(); page++) {
+          const f = await readFiles(gh, repo, number, version, page, budget);
+          files.push(...f.files);
+          complete = f.all;
+        }
+      } finally { // an error on a later page must not hide what the first ones showed
+        if (files.length) items.push({ ...post, kind: 'pull-request-files', files, version });
       }
-      if (files.length) items.push({ ...post, kind: 'pull-request-files', files, version });
-      if (!complete) missed.push(`files of pull request #${number} ${TOO_MANY}`);
+      if (!complete) missed.push(`files of pull request #${number} ${page <= filePages && gh.left <= RESERVE ? '(few requests remain in this hour, run it again later)' : TOO_MANY}`);
     });
   });
   if (reviews) await part('reviews', async () => {
@@ -334,7 +339,7 @@ export async function recentItems(gh, repo, hours, nextPage) {
     return r.complete;
   });
   await part('pull request files', async () => {
-    const f = await pullFiles(gh, repo, start, { nextPage, requests: gh.token ? (nextPage ? WITH_STATE : FILE_REQUESTS) : 50, texts: items });
+    const f = await pullFiles(gh, repo, start, { nextPage, ...(gh.token ? { requests: nextPage ? WITH_STATE : FILE_REQUESTS } : NO_TOKEN), texts: items });
     items.push(...f.items);
     missed.push(...f.missed);
     skipped = f.skipped;
