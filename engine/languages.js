@@ -354,7 +354,7 @@ function compile(language) {
     fix: any('fix'),
     not: language.not && `${any('not')}${dense ? '' : '[^\\S\\n]{1,3}'}${amid ? `(?:${amid}[^\\S\\n]{1,3}){0,3}` : ''}$`,
     // "nicht nur" and "pas mal" are no complaints
-    late: late && `^[^\\S\\n]{1,3}(?:(?!(?:und|et|mais|aber)${END})[\\p{L}\\p{M}]{1,12}[^\\S\\n]{1,3}){0,3}?${late}(?![^\\S\\n]{1,3}(?:nur|mal|de)${END})`,
+    late: late && `^[^\\S\\n]{1,3}(?:(?!(?:und|et|mais|aber)${END})[\\p{L}\\p{M}]{1,12}[^\\S\\n]{1,3}){0,4}?${late}(?![^\\S\\n]{1,3}(?:nur|mal|de)${END})`,
     same: any('same'),
     doubt: language.doubt && `${any('doubt')}[^\\n]{0,30}?${dense ? '(?:[?？。]|$)' : '[?？؟]'}`,
     run: [near(run, any('thing')), near(run, place), near(paste, any('thing')), any('ask')].filter(Boolean).join('|'),
@@ -404,14 +404,17 @@ function pattern({ list, known, key }, what, flags) {
   return made.get(id);
 }
 
+/** "Did this help anyone?" asks, and "it helped, right?" does not. Takes what follows the phrase. */
+export const isAsked = (rest) => /^[^,.;:!?؟。\n]{0,60}[?؟]/.test(rest);
+
 /** Does the text say this in one of the languages above? `what` is fix, run, paste and so on. */
 export function says(what, text) {
-  // "it did not work" is no claim that it did
+  // "it did not work" and "did it work?" are no claim that it did
   const claimed = (chosen, t) => {
     const [fix, not, late] = [pattern(chosen, 'fix', 'gu'), pattern(chosen, 'not', 'u'), pattern(chosen, 'late', 'u')];
     for (const m of t.matchAll(fix)) {
       const end = m.index + m[0].length;
-      if (!not?.test(t.slice(Math.max(0, m.index - 80), m.index)) && !not?.test(m[0].replace(/\S+$/, '')) && !late?.test(t.slice(end, end + 80))) return true;
+      if (!not?.test(t.slice(Math.max(0, m.index - 80), m.index)) && !not?.test(m[0].replace(/\S+$/, '')) && !late?.test(t.slice(end, end + 80)) && !isAsked(t.slice(end, end + 80))) return true;
     }
     return false;
   };

@@ -144,11 +144,14 @@ function encodesEnv(text) {
 const startsFile = (scripts, name) => [...scripts.matchAll(/\b(?:node|bun|deno|tsx|ts-node|python3?|(?:ba|z)?sh)\s{1,3}((?:[^\s"'&|;\\]{1,200}\s{1,3}){0,4}[^\s"'&|;\\]{1,200})|["&|;]\s{0,3}\.\/([^\s"'&|;\\]{1,200})/g)]
   .some((m) => (m[1] ?? m[2]).split(/\s+/).some((word) => word.split('/').pop() === name));
 
+// A setting that stands in a comment is off. Behind a quote the # can be text, so such a line stays whole.
+const live = (lines) => lines.replace(/^([+-](?:[^#"'\r\n]*[ \t])?)#.*$/gm, '$1');
 // as a key, in a list, and with quotes around it. The word alone in a comment says nothing, neither now nor before.
 const TARGET = /^[+-]\s{0,40}(?:-\s{1,10})?(?:["']?on["']?\s{0,5}:.{0,200}\b|["'])?pull_request_target\b/m;
-const addsTarget = (added, removed) => TARGET.test(added) && !TARGET.test(removed);
+const addsTarget = (added, removed) => TARGET.test(live(added)) && !TARGET.test(live(removed));
 
-function weakensWorkflow(added, removed) {
+function weakensWorkflow(addedLines, removedLines) {
+  const [added, removed] = [live(addedLines), live(removedLines)];
   if (/\bpermissions["']?\s{0,3}:\s{0,5}["']?write-all\b/.test(added) && !/\bwrite-all\b/.test(removed)) return true;
   if (/\bpersist-credentials["']?\s{0,3}:\s{0,5}["']?true\b/i.test(added) && /\bpersist-credentials["']?\s{0,3}:\s{0,5}["']?false\b/i.test(removed)) return true;
   const pinned = new Set([...removed.matchAll(PINNED)].map((m) => m[1].toLowerCase()));
