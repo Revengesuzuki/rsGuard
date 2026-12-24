@@ -1,5 +1,20 @@
 # Changelog
 
+## 2.4.1
+
+This version has no new rules. A post gets the same result as in 2.4.0.
+
+- A long post made of many download commands no longer keeps the check busy for many seconds.
+- When `max-actions` stops a sweep, the next one goes on with the posts that are left. After a gap of more than a day those posts
+  were never looked at again, and nothing said so. The summary now names their number.
+- The check of a new post warns when the last complete sweep was two or more days ago. GitHub turns schedules off after 60 days
+  without activity.
+- A sweep that is started by hand also goes back to the last complete one. When a sweep cannot go back far enough, it says so.
+- `rsguard check` reads files of any length. It used to stop after 140,000 characters and could call the file clean. The answer
+  names the line where the part with the finding starts, in JSON as `line`.
+- The browser extension also works when the first page of a tab is in the settings of GitHub and you go on from there.
+- The README has the command for npm 12, which refuses packages from GitHub without `--allow-git`.
+
 ## 2.4.0
 
 All of these only ask for a review:
