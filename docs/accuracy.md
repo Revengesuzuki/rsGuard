@@ -372,13 +372,15 @@ on about 267,000 stored posts with letters or signs outside ASCII, with 14 quest
 - The archive does not say who is a member of a project. Only owners were left out, so many posts counted here would have
   been skipped in real use.
 - Account age was estimated from the account number.
+- The archive is not complete. [Google estimates](https://opensource.googleblog.com/2026/09/how-much-should-you-trust-your-oss-data.html)
+  that it has kept about half of the events since 2025, and less of some kinds in 2026. The counts here are of what it kept.
 - Text of pull requests is missing from the archive for these dates, so it was not measured.
 - The browser extension cannot see account age or reply time. It shows a milder notice in some cases where the Action
   hides the comment.
 
 ## Samples in this repository
 
-`npm run benchmark` runs 167 malicious and 144 harmless samples. They were written for this project, so they only show that
+`npm run benchmark` runs 170 malicious and 162 harmless samples. They were written for this project, so they only show that
 nothing broke. They carry a `¦` inside commands and addresses, and no name in them resolves to a live download.
 
 [Back to rsGuard](../README.md)
