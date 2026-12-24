@@ -659,6 +659,11 @@ test('a maintainer can approve what was posted before the label', async () => {
   const files = await sweepFiles([FILE()], { inputs: { 'maintainer-approval': 'true' }, thread: label(0) });
   assert.equal(result(files), 'flagged', 'files can be pushed later');
 });
+test('a post by somebody who can write here does not keep the assistant away', async () => {
+  const at = async (rights) => { const r = await run({ payload: comment(), rights }); return [result(r), /flagged=(\d)/.exec(r.output)[1]]; };
+  assert.deepEqual(await at({ newbie: { permission: 'write' } }), ['not-flagged', '0']);
+  assert.deepEqual(await at({ newbie: { permission: 'read' } }), ['flagged', '1']);
+});
 test('max-actions limits the damage of a bad rule', async () => {
   const r = await run({ ...everything, inputs: { ...protect, 'max-actions': '1' } });
   assert.ok(r.calls.filter((c) => c.name === 'hide').length <= 1);
@@ -1210,7 +1215,7 @@ test('the setup check finds what is broken', async () => {
     'last run failed': [setup(good, { runs: { 'rsguard.yml': [['issues', 'failure']] } }), /ended with failure/],
     'old sweep': [setup(good, { runs: { 'rsguard-sweep.yml': [['schedule', 'success', 100]] } }), /last sweep was 4 days ago/],
     'blocked by GitHub': [setup({ ...good, 'pr.yml': example('pull-requests') }, { runs: { 'pr.yml': [['pull_request_target', 'startup_failure']] } }), /blocks `pr.yml`/],
-    'two versions': [setup({ ...good, 'rsguard.yml': good['rsguard.yml'].replaceAll('v2.5.0', 'v1.0.0') }), /different versions/],
+    'two versions': [setup({ ...good, 'rsguard.yml': good['rsguard.yml'].replaceAll('v2.5.1', 'v1.0.0') }), /different versions/],
     'nothing is stored': [setup({ ...good, 'rsguard-sweep.yml': good['rsguard-sweep.yml'].replace(/actions\/cache\S*/g, 'actions/other@x') }), /starts from nothing/],
   };
   for (const [name, [list, text]] of Object.entries(broken)) {
