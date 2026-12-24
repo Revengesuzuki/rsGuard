@@ -446,6 +446,8 @@ A sixth reading, on 25 December 2026, looked at the phrases of the other languag
 an honest reply of a new account, with the command it had tried, would have been hidden. English had the same mistake in "this never fixed it for me". Such a
 post now only asks for a review. That was tried on 87 sentences written for it, not on the archive.
 The same reading made `target-trigger` and `weaker-workflow` read the other ways to write the same setting, with quotes or as a list.
+A seventh reading on the same day found the same mistake in questions such as "Has anyone solved this?" and in "nobody has solved it". `target-trigger` and
+`weaker-workflow` had also read settings that stand in a comment.
 
 ### Files of pull requests
 
@@ -481,7 +483,7 @@ snapshots with a package name in backticks in the file name. One word alone in b
 
 ## Samples in this repository
 
-`npm run benchmark` runs 191 malicious and 209 harmless samples. They were written for this project, so they only show that
+`npm run benchmark` runs 191 malicious and 211 harmless samples. They were written for this project, so they only show that
 nothing broke. They carry a `¦` inside commands and addresses, and no name in them resolves to a live download.
 
 [Back to rsGuard](../README.md)
