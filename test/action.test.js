@@ -640,6 +640,25 @@ test('a sweep says so when it could not read everything', async () => {
   const r = await run({ event: 'schedule', gql: { commits: page([node('CC_1', { body: 'ok' })], true) } });
   assert.match(r.summary, /Not everything was checked[\s\S]*commit comments/);
 });
+test('a maintainer can approve what was posted before the label', async () => {
+  const label = (ago, actor = { login: 'boss' }) => ({ labels: ['rsguard-ignore'], events: [labelled(ago, 'rsguard-ignore', actor)] });
+  const at = async (thread, over = {}) => {
+    const r = await run({ payload: comment(over.post), thread, ...over, inputs: { 'maintainer-approval': 'true', ...over.inputs } });
+    assert.equal(r.code, 0, r.out);
+    return result(r);
+  };
+  // the comment is an hour old
+  assert.equal(await at(label(HOUR / 2)), 'not-flagged');
+  assert.equal(await at(label(2 * HOUR)), 'flagged', 'posted after the label');
+  assert.equal(await at(label(HOUR / 2), { state: () => ({ lastEditedAt: iso(HOUR / 4) }) }), 'flagged', 'edited after the label');
+  assert.equal(await at({ ...label(HOUR / 2), labels: [] }), 'flagged', 'the label is gone');
+  assert.equal(await at(label(HOUR / 2, { login: 'newbie' })), 'flagged', 'set by the author, through an issue form');
+  assert.equal(await at(label(HOUR / 2, BOT)), 'flagged', 'set by a workflow');
+  assert.equal(await at(label(HOUR / 2), { inputs: { 'maintainer-approval': 'false' } }), 'flagged', 'nobody asked for it');
+  assert.equal(await at(label(HOUR / 2), { broken: (name) => (name === 'reactionGroups' ? 403 : 0) }), 'flagged', 'GitHub does not say when it was edited');
+  const files = await sweepFiles([FILE()], { inputs: { 'maintainer-approval': 'true' }, thread: label(0) });
+  assert.equal(result(files), 'flagged', 'files can be pushed later');
+});
 test('max-actions limits the damage of a bad rule', async () => {
   const r = await run({ ...everything, inputs: { ...protect, 'max-actions': '1' } });
   assert.ok(r.calls.filter((c) => c.name === 'hide').length <= 1);
@@ -1191,7 +1210,7 @@ test('the setup check finds what is broken', async () => {
     'last run failed': [setup(good, { runs: { 'rsguard.yml': [['issues', 'failure']] } }), /ended with failure/],
     'old sweep': [setup(good, { runs: { 'rsguard-sweep.yml': [['schedule', 'success', 100]] } }), /last sweep was 4 days ago/],
     'blocked by GitHub': [setup({ ...good, 'pr.yml': example('pull-requests') }, { runs: { 'pr.yml': [['pull_request_target', 'startup_failure']] } }), /blocks `pr.yml`/],
-    'two versions': [setup({ ...good, 'rsguard.yml': good['rsguard.yml'].replaceAll('v2.4.1', 'v1.0.0') }), /different versions/],
+    'two versions': [setup({ ...good, 'rsguard.yml': good['rsguard.yml'].replaceAll('v2.5.0', 'v1.0.0') }), /different versions/],
     'nothing is stored': [setup({ ...good, 'rsguard-sweep.yml': good['rsguard-sweep.yml'].replace(/actions\/cache\S*/g, 'actions/other@x') }), /starts from nothing/],
   };
   for (const [name, [list, text]] of Object.entries(broken)) {
