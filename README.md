@@ -15,7 +15,7 @@ needs no AI service, no API key and no server.
 
 On 725,352 real posts from 120 randomly chosen days, version 1.0.0 hid two. Both were attacks. Checks of later versions on
 other days found four honest comments that were hidden, and each mistake was fixed in the next version. The newest rules
-only ask for a review. On 12.1 million posts that no check had used, they labelled 15 honest ones. Eight of these mistakes are fixed.
+only ask for a review. On 12.8 million posts that no check had used, they labelled 15 honest ones. Eight of these mistakes are fixed.
 [How that was measured](docs/accuracy.md)
 
 ## One fake fix, taken apart
