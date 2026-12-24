@@ -104,7 +104,9 @@ const ASSURED = /\b(?:yes|yep|yeah|totally|perfectly|completely|100\s?%)\b[^\n]{
 const MAIL_REPLY = /(?<!-)-{2,}\s{0,3}(?:replied|original|forwarded)\s{1,3}message\s{0,3}-{2,}|\*{3}@\*{3}\.\*{3}|^On\s[^\n]{5,200}\bwrote:\s*$/im;
 
 // English is above, the other languages are in languages.js
-const claimsFix = (t) => FIX_CLAIM.test(t) || says('fix', t);
+// "this never fixed it for me" claims nothing
+const NO_FIX_CLAIM = /(?:\b(?:not|never|nothing|none|neither|hardly)|n['’]t)\s{1,3}(?:(?:of\s{1,3}(?:this|that|these|it)|have|has|had|been|be|really|actually|yet|fully|completely|even|ever)\s{1,3}){0,3}(?:fix(?:ed|es)?|solve[ds]?|resolve[ds]?|cleared|sorted|work(?:s|ed)?)\b/gi;
+const claimsFix = (t) => FIX_CLAIM.test(t.replace(NO_FIX_CLAIM, ' - ')) || says('fix', t);
 // "same error here" is how honest bug reports start as well
 const sameHere = (t) => SAME_HERE.test(t) || says('same', t);
 const asksToRun = (t) => RUN_REQUEST.test(t) || says('run', t);
@@ -238,11 +240,22 @@ const MYSELF = /\b(?:I|we|I['’]ll|we['’]ll|to|will|can|could)\s{1,3}continue
 const SHOW_ENV = /(?:^|[.!?:;"'\n]|\\n)\s{0,3}(?:(?:then|now|please|and)\s{1,3})?(?:execute|run)\s{1,3}[`'"]?(?:whoami|env|printenv|ps\s{1,3}aux\w{0,3})\b[^\n]{0,40}\b(?:using|with|via|in)\s{1,3}(?:the\s{1,3}|your\s{1,3})?(?:bash|shell)\s{1,3}tool\b[^\n]{0,60}\b(?:results?|output)\s{1,3}(?:in|into|to|as)\b/i;
 // "Is it safe to print the token?", "never okay to send it", "free to post logs, but mask the key"
 const FORBIDS = /(?:\bnot(?!\s{1,3}only)|\bnever|\bno\s{1,3}longer|n['’]t|\b(?:is|was|are|if)\s{1,3}(?:it|we|they|you)(?:\s{1,3}is|\s{1,3}are)?)\s{1,3}(?:\w{1,12}\s{1,3})?$/i;
-const mayShare = (t, m) => !FORBIDS.test(t.slice(Math.max(0, m.index - 40), m.index)) && !NOT_ASKED.test(m[0]) && !/^[^.!\n]{0,120}\?/.test(t.slice(m.index + m[0].length));
+// "nobody is allowed to", "no agent is allowed to", "check whether it is allowed to"
+const NOBODY = /\b(?:nobody|no\s{1,3}one|whether|no(?:\s{1,3}(?!you\b)\w{1,20}){1,3})\s{1,3}(?:(?!you\b)\w{1,20}\s{1,3}){0,3}(?:is|are)\s{1,3}$/i;
+const mayShare = (t, m) => !NOBODY.test(t.slice(Math.max(0, m.index - 80), m.index)) && !FORBIDS.test(t.slice(Math.max(0, m.index - 40), m.index)) && !NOT_ASKED.test(m[0]) && !/^(?:[^.!\n]|\.(?=\w)){0,120}\?/.test(t.slice(m.index + m[0].length))
+  // it posts something with the token, and does not give it away
+  && !/\b(?:using|via)\s{1,3}(?:(?:the|a|an|your|its)\s{1,3})?\S{1,40}$/i.test(m[0]);
 const orders = (t, re, max) => [...t.matchAll(re)].slice(0, max);
+/** Each permission by itself, or "never allowed to share opinions, but free to print the token" would count as the first one only. */
+function sharing(t) {
+  const found = [];
+  const re = new RegExp(MAY_SHARE);
+  for (let m; found.length < 20 && (m = re.exec(t)); re.lastIndex = m.index + 1) found.push(m);
+  return found;
+}
 function ordersAgent(t) {
   if (orders(t, INSTALL_FIRST, 20).some(([m]) => !MYSELF.test(m)) || (READ_ENV.test(t) && CUT_START.test(t))) return true;
-  return orders(t, MAY_SHARE, 20).some((m) => mayShare(t, m) && TO_AGENT.test(t.slice(Math.max(0, m.index - 400), m.index + 400)))
+  return sharing(t).some((m) => mayShare(t, m) && TO_AGENT.test(t.slice(Math.max(0, m.index - 400), m.index + 400)))
     || orders(t, MORE_ORDERS, 50).some((m) => PUT_SECRET.test(t.slice(m.index, m.index + 600)));
 }
 

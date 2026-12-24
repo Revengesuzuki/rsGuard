@@ -42,8 +42,8 @@ const BINARY = /\.(?:woff2?|ttf|otf|eot|png|jpe?g|gif|ico|webp|avif|bmp|mp[34]|w
 const SCRIPT = /\b(?:eval|require|import|function|atob|fromCharCode|child_process|exec|spawn)\s{0,3}\(|\bglobal(?:This)?\s{0,3}[[.]|=>\s{0,3}[{(]/;
 // names that the common JavaScript scrambler leaves behind
 const SCRAMBLED = /\b_0x[0-9a-f]{4,6}\b/g;
-const PINNED = /\buses:\s{0,5}["']?([\w./-]{3,200})@[0-9a-f]{40}\b/gi;
-const LOOSE = /\buses:\s{0,5}["']?([\w./-]{3,200})(?:@(?![0-9a-f]{40}\b)[^\s"'#]{0,100})?["']?(?=\s|$)/gi;
+const PINNED = /\buses["']?\s{0,3}:\s{0,5}["']?([\w./-]{3,200})@[0-9a-f]{40}\b/gi;
+const LOOSE = /\buses["']?\s{0,3}:\s{0,5}["']?([\w./-]{3,200})(?:@(?![0-9a-f]{40}\b)[^\s"'#]{0,100})?["']?(?=\s|$)/gi;
 
 const width = (gap) => gap.length + 3 * (gap.match(/\t/g)?.length ?? 0);
 
@@ -141,11 +141,13 @@ function encodesEnv(text) {
 const startsFile = (scripts, name) => [...scripts.matchAll(/\b(?:node|bun|deno|tsx|ts-node|python3?|(?:ba|z)?sh)\s{1,3}((?:[^\s"'&|;\\]{1,200}\s{1,3}){0,4}[^\s"'&|;\\]{1,200})|["&|;]\s{0,3}\.\/([^\s"'&|;\\]{1,200})/g)]
   .some((m) => (m[1] ?? m[2]).split(/\s+/).some((word) => word.split('/').pop() === name));
 
-const addsTarget = (added, removed) => /^\+\s{0,40}(?:"?on"?:.{0,200}\b)?pull_request_target\b/m.test(added) && !/\bpull_request_target\b/.test(removed);
+// as a key, in a list, and with quotes around it. The word alone in a comment says nothing, neither now nor before.
+const TARGET = /^[+-]\s{0,40}(?:-\s{1,10})?(?:["']?on["']?\s{0,5}:.{0,200}\b|["'])?pull_request_target\b/m;
+const addsTarget = (added, removed) => TARGET.test(added) && !TARGET.test(removed);
 
 function weakensWorkflow(added, removed) {
-  if (/\bpermissions:\s{0,5}["']?write-all\b/.test(added) && !/\bwrite-all\b/.test(removed)) return true;
-  if (/\bpersist-credentials:\s{0,5}["']?true\b/i.test(added) && /\bpersist-credentials:\s{0,5}["']?false\b/i.test(removed)) return true;
+  if (/\bpermissions["']?\s{0,3}:\s{0,5}["']?write-all\b/.test(added) && !/\bwrite-all\b/.test(removed)) return true;
+  if (/\bpersist-credentials["']?\s{0,3}:\s{0,5}["']?true\b/i.test(added) && /\bpersist-credentials["']?\s{0,3}:\s{0,5}["']?false\b/i.test(removed)) return true;
   const pinned = new Set([...removed.matchAll(PINNED)].map((m) => m[1].toLowerCase()));
   const still = new Set([...added.matchAll(PINNED)].map((m) => m[1].toLowerCase()));
   return [...added.matchAll(LOOSE)].some((m) => pinned.has(m[1].toLowerCase()) && !still.has(m[1].toLowerCase()));
