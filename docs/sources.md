@@ -1,6 +1,6 @@
 # Sources
 
-Public reports behind the rules, checked on 22 December 2026.
+Public reports behind the rules, checked on 24 December 2026.
 
 | Trick | Report |
 |---|---|
@@ -11,9 +11,11 @@ Public reports behind the rules, checked on 22 December 2026.
 | Pull requests that read tokens during a build or an install | [StepSecurity, Dec 2026](https://www.stepsecurity.io/blog/massimotest2028-pull-request-ci-attack), [SafeDep, 2026](https://safedep.io/prt-scan-github-actions-exfiltration-campaign/) |
 | Archive link with a password | [Gen, 2024](https://www.gendigital.com/blog/news/innovation/lumma-stealer-github) |
 | Fake security issue, then "press Win+R and paste" | [BleepingComputer, Sep 2024](https://www.bleepingcomputer.com/news/security/clever-github-scanner-campaign-abusing-repos-to-push-malware/) |
-| Fake VS Code alerts in Discussions | [BleepingComputer, Mar 2026](https://www.bleepingcomputer.com/news/security/fake-vs-code-alerts-on-github-spread-malware-to-developers/amp/) |
+| Fake VS Code alerts in Discussions | [BleepingComputer, Mar 2026](https://www.bleepingcomputer.com/news/security/fake-vs-code-alerts-on-github-spread-malware-to-developers/amp/), [Socket, Mar 2026](https://socket.dev/blog/widespread-github-campaign-uses-fake-vs-code-security-alerts-to-deliver-malware) |
 | Malware attached to a comment under a trusted repository's address | [BleepingComputer, Apr 2024](https://www.bleepingcomputer.com/news/security/github-comments-abused-to-push-malware-via-microsoft-repo-urls/) |
 | Fake login alerts that lead to a malicious OAuth app | [Abnormal, 2025](https://abnormal.ai/threat-intelligence/digest/fake-github-alerts-oauth-phishing-developer-accounts) |
+| "Unusual sign-in activity", with links to a copy of GitHub's pages | Found in [GH Archive](https://www.gharchive.org/), 15 Mar 2025 |
+| "You have won tokens", then a page that asks for your wallet | [OX Security, Mar 2026](https://www.ox.security/blog/openclaw-github-phishing-crypto-wallet-attack/) |
 | Editor tasks that run when a folder is opened | [Trend Micro, Apr 2026](https://www.trendmicro.com/en/research/26/d/void-dokkaebi-uses-fake-job-interview-lure-to-spread-malware-via-code-repositories.html) |
 | Loader pushed out of view in a pull request, or hidden in a font file | [StepSecurity, 2026](https://www.stepsecurity.io/blog/polinrider-malware-open-source-pull-requests) |
 | Pull requests that weaken workflows | [Corgea, Dec 2026](https://corgea.com/research/github-actions-workflow-weakening-pull-requests-leoone18-december-2026) |
