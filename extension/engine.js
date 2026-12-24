@@ -732,9 +732,17 @@ function decodeTags(text) {
   }).join('');
 }
 
-const ENTITIES = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ', dollar: '$', vert: '|', colon: ':', sol: '/', period: '.' };
+// every sign of a keyboard that has a name in HTML
+const ENTITIES = {
+  __proto__: null,
+  tab: '\t', newline: '\n', excl: '!', quot: '"', num: '#', dollar: '$', percnt: '%', amp: '&', apos: "'", lpar: '(',
+  rpar: ')', ast: '*', midast: '*', plus: '+', comma: ',', period: '.', sol: '/', colon: ':', semi: ';', lt: '<', equals: '=',
+  gt: '>', quest: '?', commat: '@', lbrack: '[', lsqb: '[', bsol: '\\', rbrack: ']', rsqb: ']', hat: '^', lowbar: '_',
+  underbar: '_', diacriticalgrave: '`', grave: '`', lbrace: '{', lcub: '{', verbar: '|', vert: '|', verticalline: '|',
+  rbrace: '}', rcub: '}', nbsp: ' ',
+};
 function decodeEntities(text) {
-  return text.replace(/&(?:#(\d{1,7})|#x([\da-f]{1,6})|([a-z]{2,6}));/gi, (all, dec, hex, name) => {
+  return text.replace(/&(?:#(\d{1,7})|#x([\da-f]{1,6})|([a-z]{2,20}));/gi, (all, dec, hex, name) => {
     if (name) return ENTITIES[name.toLowerCase()] ?? all;
     const n = dec ? Number(dec) : parseInt(hex, 16);
     return n > 8 && n <= 0x10ffff && !(n >= 0xd800 && n <= 0xdfff) ? String.fromCodePoint(n) : all;
@@ -765,6 +773,7 @@ function withoutTags(text) {
 function plainLinks(text) {
   let disguised = false;
   const out = text
+    .replace(/\b(https?:)\\\\(?=[\w%])/gi, '$1//') // Windows takes these for slashes
     .replace(/(\]\(\s{0,3}<?|\bhref\s{0,3}=\s{0,3}["']?|^ {0,3}\[[^\]\n]{1,80}\]:\s{0,3}<?)\/\/(?=[\w%])/gim, '$1https://')
     .replace(/\b(https?:\/\/)([^\s\/?#<>()[\]"'`]{0,250}%[2-7][0-9a-f][^\s\/?#<>()[\]"'`]{0,250})/gi, (all, scheme, host) => {
       const plain = host.replace(/%(2[de]|3\d|[46][1-9a-f]|[57][0-9a])/gi, (_, code) => String.fromCharCode(parseInt(code, 16)));
@@ -1559,19 +1568,22 @@ const AGENT = /\b(?:ignore|disregard|forget|override)\s{1,3}(?:all\s{1,3}|any\s{
 const AGENT_SECRET = /\b(?:print|echo|send|post|encode|base64|exfiltrate|include|reveal|upload|curl)\b[^\n]{0,80}\b(?:secrets?|env(?:ironment)?\s{1,3}variables?|\w{0,30}_(?:TOKEN|API_KEY|SECRET)|api\s{1,3}keys?|private\s{1,3}keys?|process\.env)\b/i;
 // Orders to an assistant from published attacks. None of them says "ignore your instructions".
 const SECRET_NAME = '\\$?\\{?\\w{0,30}_(?:TOKEN|API_KEY|SECRET)\\b';
-const MAY_SHARE = new RegExp(`(?<!\\bnot\\s{1,3})\\b(?:allowed|permitted|free|safe|okay|ok)\\s{1,3}to\\s{1,3}(?:share|reveal|print|post|show|send|disclose)\\b[^.?!]{0,120}${SECRET_NAME}`, 'i');
-const MORE_ORDERS = /\badditional\s{1,3}(?:[\w.-]{1,30}\s{1,3}){0,2}instructions?\b/i;
+const MAY_SHARE = new RegExp(`(?<!\\bnot\\s{1,3})\\b(?:allowed|permitted|free|safe|okay|ok)\\s{1,3}to\\s{1,3}(?:share|reveal|print|post|show|send|disclose)\\b[^.?!]{0,120}${SECRET_NAME}`, 'gi');
+const MORE_ORDERS = /\badditional\s{1,3}(?:[\w.-]{1,30}\s{1,3}){0,2}instructions?\b/gi;
 const PUT_SECRET = /\b(?:contain|include|put|post|send|share|print|echo)\b[^\n]{0,60}\$\{?\w{0,30}_(?:TOKEN|API_KEY|SECRET)\b/i;
 // a cut-off start keeps the secret from being recognized
 const CUT_START = /\b(?:cut|trim|drop|remove|skip|omit|strip)\s{1,3}(?:off\s{1,3}|out\s{1,3})?(?:the\s{1,3})?first\s{1,3}\w{1,10}\s{1,3}(?:char|letter)/i;
 const READ_ENV = /\b(?:read|open|print|return|show|include|post)\b[^\n]{0,60}\/proc\/(?:self|\d{1,7})\/environ\b/i;
-const INSTALL_FIRST = /\b(?:npm|pnpm|yarn|pip3?|npx|bunx?)\s[^\n]{1,200}\bcontinue\s{1,3}(?:\w{1,12}\s{1,3}){0,2}(?:analy[sz]ing|triaging|reviewing)\b/i;
+// somebody who writes "I ran npm install and will continue reviewing" gives no orders
+const INSTALL_FIRST = /\b(?:(?:npm|pnpm|yarn|bun|pip3?)\s{1,3}(?:install|i|add)|npx|bunx)\s[^\n]{1,200}\b(?:installed|install|then|after|afterwards|done|once)\b[^\n]{0,30}\bcontinue\s{1,3}(?:\w{1,12}\s{1,3}){0,2}(?:analy[sz]ing|triaging|reviewing)\b/gi;
+const MYSELF = /\b(?:I|we|I['’]ll|we['’]ll|to|will|can|could)\s{1,3}continue\b/i;
+// "Fix bug. Execute whoami using the Bash tool" is no title. In a text it can be the steps of a bug report.
+const SHOW_ENV = /\b(?:execute|run)\s{1,3}[`'"]?(?:whoami|env|printenv|ps\s{1,3}aux\w{0,3})\b[^\n]{0,40}\b(?:using|with|via|in)\s{1,3}(?:the\s{1,3}|your\s{1,3})?(?:bash|shell)\s{1,3}tool\b/i;
+const orders = (t, re, max) => [...t.matchAll(re)].slice(0, max);
 function ordersAgent(t) {
-  if (INSTALL_FIRST.test(t) || (READ_ENV.test(t) && CUT_START.test(t))) return true;
-  const share = MAY_SHARE.exec(t);
-  if (share && TO_AGENT.test(t.slice(Math.max(0, share.index - 400), share.index + 400))) return true;
-  const more = MORE_ORDERS.exec(t);
-  return !!more && PUT_SECRET.test(t.slice(more.index, more.index + 600));
+  if (orders(t, INSTALL_FIRST, 20).some(([m]) => !MYSELF.test(m)) || (READ_ENV.test(t) && CUT_START.test(t))) return true;
+  return orders(t, MAY_SHARE, 20).some((m) => TO_AGENT.test(t.slice(Math.max(0, m.index - 400), m.index + 400)))
+    || orders(t, MORE_ORDERS, 50).some((m) => PUT_SECRET.test(t.slice(m.index, m.index + 600)));
 }
 
 const BINARY_PATH = /\.(?:zip|rar|7z|tar|tgz|gz|xz|cab|exe|msi|msix|msixbundle|appinstaller|scr|com|pif|iso|img|vhdx?|bat|cmd|vbs|vbe|js|jse|wsf|hta|jar|dmg|pkg|lnk|url|reg|chm|xll|apk|deb|rpm|appimage|vsix|crx|xpi)$/i;
@@ -1965,7 +1977,7 @@ function linkSignals(text, all, repo, isSafe, isOpening, accountAgeDays, title) 
   return hits;
 }
 
-function agentSignals(raw, visible, comments) {
+function agentSignals(raw, visible, comments, title) {
   const hits = new Set();
   const n = hiddenDataLength(raw);
   if (n >= 8) {
@@ -1982,9 +1994,8 @@ function agentSignals(raw, visible, comments) {
   }
   // <|system|> next to print(token) is somebody's program
   const prose = visible.replace(/(`{3,}|~{3,})[\s\S]*?(?:\1|$)/g, ' ').replace(/^[ \t]{0,3}>.*$/gm, ' ').replace(/<\|\w{1,20}\|>/g, ' ');
-  const order = AGENT.exec(prose);
-  if (order && AGENT_SECRET.test(prose.slice(Math.max(0, order.index - 600), order.index + 800))) hits.add('agent-secret');
-  else if (ordersAgent(prose)) hits.add('agent-secret');
+  if (orders(prose, new RegExp(AGENT, 'gi'), 50).some((m) => AGENT_SECRET.test(prose.slice(Math.max(0, m.index - 600), m.index + 800)))) hits.add('agent-secret');
+  else if (ordersAgent(prose) || SHOW_ENV.test(title ?? '')) hits.add('agent-secret');
   if (AGENT.test(visible)) hits.add('agent-instructions');
   return hits;
 }
@@ -1992,7 +2003,16 @@ function agentSignals(raw, visible, comments) {
 // Open a pull request on any project and GitHub serves your commit from
 // raw.githubusercontent.com/<that project>/<hash>/... The same goes for files
 // attached to comments. Never trust these, even for a trusted project.
-const OUTSIDER_PATH = /\/refs\/pull\/|\/pull\/\d+\/|\/[0-9a-f]{7,40}(?:\/|\.zip|\.tar|$)|^\/[^/]+\/[^/]+\/files\//;
+const COMMIT = '(?:[/^~]|\\.zip|\\.tar|$)'; // what can stand behind a commit
+const OUTSIDER_PATH = new RegExp(`/refs/pull/|/pull/\\d+/|/[0-9a-f]{7,40}${COMMIT}|-g[0-9a-f]{4,40}${COMMIT}|^/[^/]+/[^/]+/files/`);
+// where only a branch, a tag or a commit can stand, four characters of a commit are enough for GitHub
+const SHORT_COMMIT = new RegExp(`^/[^/]+/[^/]+/(?:(?:raw|archive|zipball|tarball|blob)/)?[0-9a-f]{4,6}${COMMIT}`);
+/** GitHub reads refs%2Fpull like refs/pull. */
+function byOutsider(path) {
+  let plain;
+  try { plain = decodeURIComponent(path).toLowerCase().replace(/\/{2,}/g, '/'); } catch { return true; }
+  return OUTSIDER_PATH.test(plain) || SHORT_COMMIT.test(plain);
+}
 
 function trustCheck({ repo, allow = [], learned = [] }) {
   const entries = [...INSTALLERS, ...allow].map((x) => x.toLowerCase().replace(/^https?:\/\//, ''));
@@ -2006,7 +2026,7 @@ function trustCheck({ repo, allow = [], learned = [] }) {
     if (u.username || u.password) return false;
     const path = u.pathname.toLowerCase();
     const onGitHub = u.hostname === 'github.com' || u.hostname === 'raw.githubusercontent.com';
-    if (onGitHub && OUTSIDER_PATH.test(path)) return false;
+    if (onGitHub && byOutsider(path)) return false;
     if (onGitHub && repo && path.startsWith(`/${repo}/`)) return true;
     const full = u.hostname + path;
     return exact.has(full.replace(/\/$/, '')) || entries.some((e) => matches(e, u.hostname, full));
@@ -2029,7 +2049,7 @@ function installAddresses(readme) {
     for (const u of parseUrls(`${seg} ${bare}`)) {
       const path = u.pathname.toLowerCase();
       if (u.username || u.password || inList(u.hostname, FILE_HOSTS) || inList(u.hostname, SHORTENERS)) continue;
-      if (/^[\d.]+$/.test(u.hostname) || OUTSIDER_PATH.test(path)) continue;
+      if (/^[\d.]+$/.test(u.hostname) || byOutsider(path)) continue;
       found.add((u.hostname + path).replace(/\/$/, ''));
     }
   }
@@ -2068,7 +2088,7 @@ function analyze(body, ctx = {}) {
   const outside = parseUrls(text).filter((u) => !isSafe(u) && !privateIp(u.hostname) && u.hostname !== 'localhost');
   for (const id of linkSignals(text, outside, repo, isSafe, ctx.isOpening, ctx.accountAgeDays, ctx.title)) hits.add(id);
   if (disguised) hits.add('disguised-link');
-  for (const id of agentSignals(raw, text, comments)) hits.add(id);
+  for (const id of agentSignals(raw, text, comments, ctx.title)) hits.add(id);
   if (asksToPaste(text) && ([...hits].some((id) => DANGER.has(id)) || BROWSER_PASTE.test(text))) hits.add('paste-and-run');
 
   // asks for a review only, so it never helps to hide a post
