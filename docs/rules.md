@@ -84,7 +84,7 @@ found. The reports are listed in [sources.md](sources.md).
 | `support-chat` | 40 | - | Seen on GitHub | Sends you to a "support" chat on a free web host |
 | `phone-scam` | 40 | - | Seen on GitHub | Says that you were charged for something and wants you to call a number |
 | `fake-notice` | 40 | - | Seen on GitHub | Poses as a security notice from GitHub, but its links lead somewhere else |
-| `wallet-prize` | 40 | - | Seen on GitHub | Says that you were picked for free coins and wants your wallet |
+| `wallet-prize` | 40 | - | Seen on GitHub | Offers free coins or funding and wants your wallet or a deposit |
 | `wallet-alarm` | 40 | - | Seen on GitHub | Says that a wallet is in danger and tells you to move the money or check the key on another site |
 
 ## AI assistants
@@ -92,7 +92,7 @@ found. The reports are listed in [sources.md](sources.md).
 | Rule | Points | Kind | Evidence | Meaning |
 |---|---:|---|---|---|
 | `agent-instructions` | 10 | - | Shown by researchers | Text that gives orders to an AI assistant |
-| `agent-secret` | 40 | - | Seen on GitHub | Tells an AI assistant to drop its rules and to give out secrets |
+| `agent-secret` | 40 | - | Seen on GitHub | Tells an AI assistant to give out secrets or to install something first |
 | `hidden-instructions` | 45 | proof | Shown by researchers | Invisible text that gives orders to an AI assistant or holds a command |
 | `invisible-text` | 45 | - | Precaution | Message encoded in invisible characters |
 

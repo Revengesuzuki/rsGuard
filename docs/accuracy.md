@@ -374,7 +374,7 @@ On 24 December 2026 two rules were written for texts that 2.4.1 missed. `fake-no
 label. A second text, posted 1,467 times the next day at 12:00 UTC, already got one because its address imitates GitHub.
 
 `wallet-prize` was made from a [report](https://www.ox.security/blog/openclaw-github-phishing-crypto-wallet-attack/) and
-invented samples. None of the hours below had such a post, so nothing shows yet that it finds real ones.
+invented samples. None of the hours below had such a post. The [check of 2.5.1](#check-of-version-251) looked for real ones.
 
 Both ran on hours that no check had used. After the first 300 hours `wallet-prize` was made narrower, so 200 others followed:
 
@@ -416,7 +416,28 @@ the commands in it, so fewer would get the label in real use. One had a known in
 The rule stays, because without it a lure in a language that rsGuard does not know passes from any old account. It is
 the weakest of the new ones, about one honest label in 500,000 posts, and never helps to hide a comment.
 
-`agent-secret`, the new parts of `secret-reader` and the links in HTML have not met a real case.
+The new parts of `secret-reader` and the links in HTML have not met a real case.
+
+### Real scams and real orders to assistants
+
+`wallet-prize` and `agent-secret` were then tried on texts from public reports, and on the posts themselves, which are still in the archive. Both
+had missed most of them, so they were extended.
+
+| Posts that mention at least eight people | Posts | 2.5.0 | 2.5.1 |
+|---|---:|---:|---:|
+| Fake airdrop in the name of OpenClaw, 18 March 2026 | 202 | 113 | 202 |
+| Fake offers of Gitcoin, Y Combinator, Aave and Kamino, 20 to 24 September 2025 | 10,514 | 0 | 10,514 |
+| 64 other hours, not looked at before the change | 6,033 | not run | 6,033 |
+
+The first two rows are the posts that the rule was extended with, so they only show that it works. The third row has the same campaigns at
+other hours, and 2,435 posts of one in the name of Lido that the rule had not been made for. All of them were posted in
+repositories of the scammers, who mention strangers there. rsGuard sees them only when you open one with the browser extension, or when somebody
+posts such a text in your repository.
+
+Of eight published texts with orders to an AI assistant, 2.5.0 labels two and 2.5.1 seven. One of them is the real issue in the repository of Cline from 28 January 2026. The others are the
+examples of the researchers, two of them put together from their description.
+
+The extended rules ran next to the earlier ones on 200 unused hours with 1,397,419 posts and added no label.
 
 ### Files of pull requests
 
@@ -435,8 +456,9 @@ The first run showed mistakes that older versions make too. The bundled code of 
 terminal library looked like code pushed out of view, and that rule alone is enough for the public warning. All three are corrected.
 
 Most labels that remain are meant to be there when a stranger sends the change: settings of an AI assistant, a workflow that no longer pins
-an action to a commit, and a Python project that builds itself with its own code. In the last run 12 of the 16 were of this kind. The other four were wrong: three
-snapshots with a package name in backticks in the file name, which a shell would run, and a test that reads the environment of a process it has started.
+an action to a commit, and a Python project that builds itself with its own code. In the last run 12 of the 16 were of this kind. The other four were wrong. Three were
+snapshots with a package name in backticks in the file name. One word alone in backticks does no harm in a shell unless it is the name of a program such as
+`env`, so that is corrected. The fourth is a test that reads the environment of a process it has started. An attacker could use the same line, so that label stays.
 
 ## What to keep in mind
 
@@ -451,7 +473,7 @@ snapshots with a package name in backticks in the file name, which a shell would
 
 ## Samples in this repository
 
-`npm run benchmark` runs 183 malicious and 187 harmless samples. They were written for this project, so they only show that
+`npm run benchmark` runs 191 malicious and 196 harmless samples. They were written for this project, so they only show that
 nothing broke. They carry a `¦` inside commands and addresses, and no name in them resolves to a live download.
 
 [Back to rsGuard](../README.md)
