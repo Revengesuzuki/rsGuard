@@ -30,6 +30,9 @@ disguise that is new here, or carries one of the new labels on top of a dangerou
 - Fewer false alarms about the files of a pull request. The bundled code of a GitHub Action got the label `secret-reader` because of a comment in
   GitHub's own `@actions/core`, C# files such as ``List`1.cs`` and snapshots with one word in backticks in their name got `workflow-code`, and long lines of
   expected output in a test got `hidden-code`.
+- "It did not work" no longer counts as "it worked". In twelve languages besides English an honest reply such as "no me funcionó", with the command that
+  was tried, could be hidden when the account was less than a week old. Now it only asks for a review. 2.4.1 and 2.5.0 do this too.
+- `target-trigger` and `weaker-workflow` also read a setting that is written as a list or in quotes.
 - A post by somebody who can write to the repository no longer sets the output `result` to `flagged`.
 
 ## 2.5.0
