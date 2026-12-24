@@ -57,6 +57,9 @@ const PAGES = {
   'harmless files of a pull request': ['<div data-component="PageHeader"><div data-component="TitleArea"><h1><span class="markdownTitle__a">Fix the install script</span></h1></div></div>'],
   links: [md(`<p><a id="zip" href="https://files.invalid/fix.zip">fix.zip</a> <a id="user" class="user-mention" href="#u">@bob</a></p>${LURE}`), ['#zip', '#user']],
   'harmless links': [md('<p>See <a id="zip" href="#docs">the docs</a>.</p>'), ['#zip']],
+  'fake notice': [md('<p>Unusual sign-in activity on your GitHub account, see <a href="https://github.com/acme/app">our repository</a>. Visit <a href="https://account-check.invalid/"><strong>GitHub Support</strong></a>.</p>')],
+  'invoice with a number': [md('<p>You were charged $499.99 for the renewal of ABC Antivirus.</p><p>If you did not order this, call our support desk: +1 (555) 010-0199</p>')],
+  'answer to an invoice': [md('<blockquote><p>You were charged $499.99 for the renewal. If you did not order this, call our support desk: +1 (555) 010-0199</p></blockquote><p>Is this from you?</p>')],
   'comment without a word': [md(`<p>Found on my PC</p><pre>${SPLIT}</pre>`)],
 };
 
@@ -178,6 +181,9 @@ const is = (name, want) => { const { title, ...got } = seen[name]; assert.deepEq
 page('a lure gets a banner and cannot be copied', () => {
   is('comment', blocked);
   is('harmless', { level: null, copy: true, works: [] });
+  // these ask for a second look and leave the text alone
+  for (const name of ['fake notice', 'invoice with a number']) is(name, { level: 'suspicious', copy: true, works: [] });
+  is('answer to an invoice', { level: null, copy: true, works: [] });
 });
 page('every way to copy a post is blocked, other posts are left alone', () => {
   is('new copy button', blocked);
