@@ -15,7 +15,7 @@ needs no AI service, no API key and no server.
 
 On 725,352 real posts from 120 randomly chosen days, version 1.0.0 hid two. Both were attacks. Checks of later versions on
 other days found four honest comments that were hidden, and each mistake was fixed in the next version. The newest rules
-ran on 2.5 million posts that no check had used and labelled no honest one.
+ran on 3.4 million posts that no check had used. They labelled four honest ones, and those mistakes are fixed as well.
 [How that was measured](docs/accuracy.md)
 
 ## One fake fix, taken apart
@@ -109,6 +109,10 @@ If your repository has an assistant that answers issues or comments, let rsGuard
 `flagged` and `unchecked`, when something could not be read. rsGuard finds commands, disguised links and hidden text. It does
 not understand orders written in plain words, so do not give the assistant secrets that a stranger must not have.
 
+After a false alarm, read the thread and add the label `rsguard-ignore`. With `maintainer-approval: true` that approves the
+posts which were there before. A later post or an edit counts again, and so do the files of a pull request. In discussions it does not work,
+because GitHub keeps no record of their labels.
+
 <details>
 <summary><b>Why it asks for these permissions</b></summary>
 <br>
@@ -195,8 +199,9 @@ behind codes such as `%2E`, and archives from new accounts with a random name or
 <summary><b>"Your account is at risk"</b></summary>
 <br>
 
-Fake security alerts with a link that gives an app access to your GitHub account, replies that send you to a "support" chat
-on a free web host, and issues that tell you to move the money of a leaked wallet. Offers of side income that want to
+Fake security alerts with a link that gives an app access to your GitHub account, or whose links to "GitHub Support" and
+"change your password" lead somewhere else. Replies that send you to a "support" chat on a free web host, issues that tell you
+to move the money of a leaked wallet, and news that you were picked for free coins. Offers of side income that want to
 continue in a private call get a label too. Some of them ask you to sit in job interviews for somebody else. Ads for people who
 get lost or stolen coins back, for betting, for sex or for the personal data of others get one as well.
 </details>
@@ -228,7 +233,7 @@ add code that reads tokens during an install, a build or a test. This is an alar
 already, so look at its log and change the secrets it could read.
 </details>
 
-All 55 rules, with their points and where each trick has been seen, are in [docs/rules.md](docs/rules.md).
+All 57 rules, with their points and where each trick has been seen, are in [docs/rules.md](docs/rules.md).
 
 ## When it gets one wrong
 

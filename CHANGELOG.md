@@ -1,5 +1,19 @@
 # Changelog
 
+## 2.5.0
+
+All of these only ask for a review:
+
+- New rule `fake-notice`: a security notice in the name of GitHub whose links to "GitHub Support", "change your password" or "security log"
+  lead somewhere else. On 15 March 2025 one such text was posted 1,356 times within an hour. 2.4.1 missed all of them.
+- New rule `wallet-prize`: you were picked for free coins, and a page wants your wallet.
+- `urgent-alert` knows more of the wording of the fake editor alerts from March 2026, such as "immediate update required".
+
+New setting `maintainer-approval` for a workflow that checks a thread before an AI assistant reads it. Until now one false alarm kept
+the thread closed for good. With `true`, a maintainer reads the thread and adds the label `rsguard-ignore`, and what was posted before
+no longer counts. Later posts, edits and the files of a pull request still do. It is off unless you turn it on, except in
+`examples/before-ai.yml`.
+
 ## 2.4.1
 
 This version has no new rules. A post gets the same result as in 2.4.0.
