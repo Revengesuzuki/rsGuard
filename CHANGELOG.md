@@ -1,5 +1,23 @@
 # Changelog
 
+## 2.5.1
+
+No comment is hidden that 2.5.0 leaves visible, unless it stands behind a very long HTML comment. The rest asks for a review:
+
+- `fake-notice` reads links in HTML, links whose address is further down, and "GitHub Support: https://...". It also works when
+  the post has a real link to GitHub next to the false one.
+- Harmless text around a lure no longer switches off `archive-password`, `side-job`, `coin-recovery` and the look into HTML comments. In a
+  text of more than 3,000 characters a link with a password only gets the label.
+- `repeated-text` compares all posts of an author. It used to stop after the first 400 posts of a run.
+- `unknown-script`: a reply whose PowerShell command runs a script from an unknown address gets the label, whatever its language and however
+  old the account is. Until now an old account needed words that rsGuard knows.
+- New rule `phone-scam`: you were charged for something, call this number.
+- New rule `agent-secret`: tells an AI assistant to drop its rules and to give out secrets. In HTML comments, a polite request to an assistant for
+  a secret counts too.
+- `secret-reader` finds code that prints all environment variables in encoded form, in any script, and a new script that a line in `package.json`
+  starts. A Python project that builds itself with code from the pull request gets `check-by-hand`.
+- A post by somebody who can write to the repository no longer sets the output `result` to `flagged`.
+
 ## 2.5.0
 
 All of these only ask for a review:
