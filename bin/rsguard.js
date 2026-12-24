@@ -1,4 +1,7 @@
 #!/usr/bin/env node
+// rsGuard. Copyright (C) 2026 Revengesuzuki
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Additional terms: see NOTICE
 import { readFileSync } from 'node:fs';
 import { parseArgs } from 'node:util';
 import { analyze, verdict } from '../engine/detector.js';
