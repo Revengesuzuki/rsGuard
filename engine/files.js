@@ -22,6 +22,8 @@ const INLINE_CODE = /\bnode\s{1,3}(?:-e|--eval|-p)\b|\bpython3?\s{1,3}-c\b|\b(?:
 const NETWORK = /\bcurl\s|\bwget\s|\brequests\.(?:get|post|put|request)\b|\burlopen\b|\burllib\.request\b|\burlretrieve\b|\bhttpx\.\w|\bfetch\s{0,3}\(|\bhttps?\.(?:get|request)\s{0,3}\(|\bsocket\.(?:socket|create_connection)\b|\bInvoke-(?:WebRequest|RestMethod)\b|\/dev\/tcp\/|\b(?:ureq|reqwest)::/;
 const DECODE_RUN = /\b(?:exec|eval|compile)\s{0,3}\([^\n]{0,200}(?:b64decode|fromhex|atob|decompress|Buffer\.from|marshal)|(?:b64decode|fromhex|atob)[^\n]{0,300}\b(?:exec|eval|Popen|spawn|system)\s{0,3}\(|\bbase64\s{1,3}(?:-d|-D|--decode)\b[^\n]{0,200}\|\s{0,3}(?:ba|z)?sh\b|\beval\b[^\n]{0,200}\bbase64\s{1,3}(?:-d|-D|--decode)/;
 const WHOLE_ENV = /(?:dumps|str|repr|print|urlencode|list)\(\s{0,3}(?:dict\()?\s{0,3}os\.environ\s{0,3}[),]|\b(?:json|data|params|body|content)\s{0,3}=\s{0,3}(?:[\w.]{1,20}\(){0,2}\s{0,3}os\.environ\s{0,3}[),]|JSON\.stringify\(\s{0,3}process\.env\s{0,3}[,)]|\bprintenv\b(?!\s{1,3}\w)|(?:^|[\s;&|(`])env\s{0,3}(?:\|(?!\s{0,3}(?:grep|sort\s{0,3}$))|>)|toJSON\(\s{0,3}secrets\s{0,3}\)|std::env::vars\(\)/m;
+// Without a network call the workflow log is the way out. GitHub hides secrets in it, unless they are encoded.
+const ENCODED = /\bb64encode\b|\bhexlify\b|\.hex\(\)|toString\(\s{0,3}["'](?:base64|hex)|\bbtoa\(|\|\s{0,3}(?:base64|xxd|rev|gzip|od)\b|\[::-1\]/;
 const TOKEN_STORE = /\.extraheader\b|\.git\/config\b|\.git-credentials\b|\.aws\/credentials|\.ssh\/id_|169\.254\.169\.254|ACTIONS_RUNTIME_TOKEN|ACTIONS_ID_TOKEN_REQUEST_TOKEN|\bgh\s{1,3}auth\s{1,3}token\b/;
 // the memory and environment of another program, where a workflow keeps its secrets
 const OTHER_PROCESS = /\/proc\/(?:\d+|\*|\$\w{1,20}|\$?\{\w{1,20}\})\/(?:environ|mem)\b|\bRunner\.Worker\b/;
@@ -141,6 +143,7 @@ export function analyzeFiles(files) {
   const names = [];
   const noted = [];
   let unread = 0;
+  const scripts = files.filter((f) => PACKAGE.test(f.filename) && !VENDORED.test(f.filename)).flatMap((f) => (f.patch ?? '').match(/^\+\s{0,20}"[\w:.-]{1,60}"\s{0,3}:\s{0,3}"(?:[^"\\\n]|\\.){1,2000}/gm) ?? []).join('\n');
   for (const f of files) {
     const hits = new Set();
     const lines = (f.patch ?? '').split('\n');
@@ -164,6 +167,9 @@ export function analyzeFiles(files) {
       if (PACKAGE.test(f.filename) && [...added.matchAll(INSTALL_HOOK)].some((m) => INLINE_CODE.test(m[1]))) hits.add('install-code');
       const steals = (WHOLE_ENV.test(now) || TOKEN_STORE.test(now)) && NETWORK.test(now);
       if ((isSelfRun(f.filename) && (steals || DECODE_RUN.test(now))) || ((CODE.test(f.filename) || isSelfRun(f.filename)) && OTHER_PROCESS.test(now))) hits.add('secret-reader');
+      if ((CODE.test(f.filename) || isSelfRun(f.filename)) && WHOLE_ENV.test(now) && (ENCODED.test(now) || (steals && scripts.includes(f.filename.split('/').pop())))) hits.add('secret-reader');
+      // the build of a Python project then runs code from the pull request itself
+      if (/(?:^|\/)pyproject\.toml$/.test(f.filename) && /^\s{0,10}backend-path\s{0,3}=/m.test(now)) hits.add('check-by-hand');
     }
     if (ACTION.test(f.filename) && weakensWorkflow(added, lines.filter((l) => l.startsWith('-')).join('\n'))) hits.add('weaker-workflow');
     if (WORKFLOW.test(f.filename)) {

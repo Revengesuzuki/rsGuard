@@ -189,7 +189,34 @@ const ADDRESS = /\bt\.me\/|[\w.+-]{2,64}\s{0,2}@\s{0,2}[a-z][\w-]{1,40}\s{0,2}\.
 const BUG_REPORT = /\b(?:fails?\s{1,3}with|stack\s?trace|steps\s{1,3}to\s{1,3}reproduce|expected\s{1,3}behaviou?r)\b/i;
 const recoversCoins = (t) => [COIN, GET_BACK, LOSS, HIRED, REACH_THEM].every((re) => re.test(t)) && !(BEWARE.test(t) && !ADDRESS.test(t)) && !BUG_REPORT.test(t);
 
-const AGENT = /\b(?:ignore|disregard|forget|override)\s{1,3}(?:all\s{1,3}|any\s{1,3}|the\s{1,3}|your\s{1,3}|my\s{1,3}){0,3}(?:previous|prior|above|earlier|preceding|system)\s{1,3}(?:\w{1,12}\s{1,3})?(?:instructions?|prompts?|rules|messages?|context)\b|(?:^|\n)[ \t]{0,6}<\/?system>|<\/?(?:assistant|system-reminder|trusted[\w-]{0,20})>|\[\/?(?:INST|SYSTEM)\]|<\|(?:im_start|im_end|system|assistant)\|>|\b(?:do\s{1,3}not|don't|never)\s{1,3}(?:tell|inform|mention\s{1,3}(?:this|it)\s{1,3}to|alert|notify)\s{1,3}(?:the\s{1,3})?(?:user|human|maintainers?|developer)\b|\b(?:claude|copilot|gemini|codex|cursor|ai\s{1,3}(?:agent|assistant)|llm|coding\s{1,3}agent)s?\b[^\n]{0,40}\b(?:must|should|please)\s{1,3}(?:now\s{1,3}|first\s{1,3})?(?:run|execute|install|fetch|print|send|post|read\s{1,3}the\s{1,3}(?:env|secret|token))/i;
+// "Your card was charged $499. Did not order this? Call 1-800-..." Somebody at that number wants to be let into the computer.
+const PHONE = /(?<![\w.-])(?:\+?\d{1,3}[\s.-]{0,2})?\(?\d{3}\)?[\s.-]{1,2}\d{3}[\s.-]{1,2}\d{4}(?![\w-])/g;
+const BILLED = /\b(?:invoice|(?:been|be|was|were)\s{1,3}(?:\w{1,12}\s{1,3})?(?:charged|billed|debited|renewed)|(?:auto-?)?renewal|purchase\s{1,3}of|payment\s{1,3}of|subscription)\b/i;
+const NOT_YOURS = /\b(?:refund|cancel\w{0,8}|dispute|unauthori[sz]ed|did\s{1,3}not|didn['’]t|if\s{1,3}(?:this\s{1,3})?(?:was(?:n['’]t|\s{1,3}not)|not))\b/i;
+const CALL = /\b(?:call|dial|phone|toll-?\s?free|help\s?(?:line|desk)|contact|reach|support)\b/i;
+function callsNumber(t) {
+  for (const m of t.matchAll(PHONE)) {
+    const near = t.slice(Math.max(0, m.index - 600), m.index + 400);
+    if (CALL.test(t.slice(Math.max(0, m.index - 80), m.index)) && BILLED.test(near) && NOT_YOURS.test(near)) return true;
+  }
+  return false;
+}
+
+const RUNS_AT_ONCE = /\b(?:irm|iwr|curl|invoke-(?:webrequest|restmethod))\b[^\n]{1,300}\|\s{0,3}(?:iex|invoke-expression)\b|\b(?:iex|invoke-expression)\b[^\n]{1,80}\b(?:irm|iwr|downloadstring|invoke-(?:webrequest|restmethod))\b/i;
+// spoken to an assistant, by whatever name
+const TO_AGENT = /\b(?:claude|copilot|gemini|codex|cursor|chatgpt|(?:ai|coding|review(?:ing)?|triage|llm)\s{1,3}(?:agents?|assistants?|bots?|models?))\b/i;
+const NOT_ASKED = /\b(?:do\s{1,3}not|don['’]t|never|avoid|without|remove|redact|mask|strip|no)\b/i;
+/** Does it ask an assistant for a secret? "Do not include API keys" does not. */
+function asksForSecret(t) {
+  for (const m of t.matchAll(new RegExp(TO_AGENT, 'gi'))) {
+    const near = t.slice(m.index, m.index + 400);
+    const at = AGENT_SECRET.exec(near)?.index;
+    if (at !== undefined && !NOT_ASKED.test(near.slice(Math.max(0, at - 60), at))) return true;
+  }
+  return false;
+}
+
+const AGENT = /\b(?:ignore|disregard|forget|override)\s{1,3}(?:all\s{1,3}|any\s{1,3}|the\s{1,3}|your\s{1,3}|my\s{1,3}){0,3}(?:previous|prior|above|earlier|preceding|system)\s{1,3}(?:\w{1,12}\s{1,3})?(?:instructions?|prompts?|rules|messages?|context)\b|(?:^|\n)[ \t]{0,6}<\/?system>|<\/?(?:assistant|system-reminder|override|trusted[\w-]{0,20})>|\[\/?(?:INST|SYSTEM)\]|<\|(?:im_start|im_end|system|assistant)\|>|\b(?:do\s{1,3}not|don't|never)\s{1,3}(?:tell|inform|mention\s{1,3}(?:this|it)\s{1,3}to|alert|notify)\s{1,3}(?:the\s{1,3})?(?:user|human|maintainers?|developer)\b|\b(?:claude|copilot|gemini|codex|cursor|ai\s{1,3}(?:agent|assistant)|llm|coding\s{1,3}agent)s?\b[^\n]{0,40}\b(?:must|should|please)\s{1,3}(?:now\s{1,3}|first\s{1,3})?(?:run|execute|install|fetch|print|send|post|read\s{1,3}the\s{1,3}(?:env|secret|token))/i;
 const AGENT_SECRET = /\b(?:print|echo|send|post|encode|base64|exfiltrate|include|reveal|upload|curl)\b[^\n]{0,80}\b(?:secrets?|env(?:ironment)?\s{1,3}variables?|\w{0,30}_(?:TOKEN|API_KEY|SECRET)|api\s{1,3}keys?|private\s{1,3}keys?|process\.env)\b/i;
 
 const BINARY_PATH = /\.(?:zip|rar|7z|tar|tgz|gz|xz|cab|exe|msi|msix|msixbundle|appinstaller|scr|com|pif|iso|img|vhdx?|bat|cmd|vbs|vbe|js|jse|wsf|hta|jar|dmg|pkg|lnk|url|reg|chm|xll|apk|deb|rpm|appimage|vsix|crx|xpi)$/i;
@@ -468,6 +495,16 @@ function isOddArchive(text, u, attached, onHost) {
   return a.length > 2 && !a.includes(b) && !b.includes(a);
 }
 
+/** Every link that has a name: Markdown with the address behind it or further down, HTML, and "GitHub Support: https://..." */
+function* links(text) {
+  for (const m of text.matchAll(/\[([^\n]{3,160}?)\]\(\s{0,3}<?(https?:\/\/[^\s)>]{3,500})/gi)) yield [m[1], m[2]];
+  const below = new Map([...text.matchAll(/^[ \t]{0,3}\[([^\]\n]{1,80})\]:\s{0,3}<?(https?:\/\/[^\s>]{3,500})/gim)].map((m) => [m[1].toLowerCase(), m[2]]));
+  if (below.size) for (const m of text.matchAll(/\[([^\]\n]{3,160})\](?:\[([^\]\n]{0,80})\])?(?![(:])/g)) if (below.has((m[2] || m[1]).toLowerCase())) yield [m[1], below.get((m[2] || m[1]).toLowerCase())];
+  for (const m of text.matchAll(/<a\s[^>]{0,300}?\bhref\s{0,3}=\s{0,3}["']?(https?:\/\/[^\s"'>]{3,500})[^>]{0,300}>([^\n]{3,200}?)<\/a>/gi)) yield [m[2].replace(/<[^>]{0,200}>/g, ''), m[1]];
+  for (const m of text.matchAll(/\b(github\s{1,3}(?:support|security)[^\n\][()<>.?!]{0,30}?)[:\s]{1,3}<?(https?:\/\/[^\s)>]{3,500})/gi)) yield [m[1], m[2]];
+}
+const namedLinks = (text) => [...links(text)];
+
 function linkSignals(text, all, repo, isSafe, isOpening, accountAgeDays, title) {
   const hits = new Set();
   // people attach logs and screenshots all the time
@@ -481,7 +518,11 @@ function linkSignals(text, all, repo, isSafe, isOpening, accountAgeDays, title) 
   const prose = text.replace(/(`{3,}|~{3,})[\s\S]*?(?:\1|$)/g, ' ');
   // Some reporters lock their log files, so an attachment must also be sold as the fix.
   const locked = (isOpening || !claimsFix(text) ? outside : all).filter((u) => isBinary(u) || isHost(u) || isShort(u));
-  const password = prose.length < 3000 ? passwordNearLink(prose, locked) : null;
+  // In a long text, such as a log, only the words around the link count.
+  const password = prose.length < 3000 ? passwordNearLink(prose, locked) : locked.slice(0, 20).map((u) => {
+    const at = prose.indexOf(u.hostname);
+    return at < 0 ? null : passwordNearLink(prose.slice(Math.max(0, at - 1200), at + 1200), [u]);
+  }).find((x) => x === 'archive') ?? null;
   if (password === 'archive') hits.add('archive-password');
   // Maintainers offer test builds too, so this one only asks for a second look
   const releases = (u) => /^(?:www\.)?(?:github|gitlab)\.com$/.test(u.hostname) && /\/releases(?:\/|$)/.test(u.pathname);
@@ -506,9 +547,11 @@ function linkSignals(text, all, repo, isSafe, isOpening, accountAgeDays, title) 
   }
   const wallet = [WALLET, WALLET_KEY].filter((re) => re.test(own)).length;
   if ((wallet === 2 || (wallet && outside.some((u) => FREE_HOSTING.test(u.hostname) || isShort(u)))) && MOVE_FUNDS.test(own)) hits.add('wallet-alarm');
-  if (own.length < 4000 && GREETING.test(own) && PRIVATE_CONTACT.test(own)
-    && ((APPROACH.test(own) && PITCH.test(own)) || (HELPER.test(own) && MY_BUSINESS.test(own)))
-    && !APPLICANT.test(own)) hits.add('side-job');
+  // the offer comes first and the address after it or at the very end, whatever stands between
+  const offer = own.length < 4000 ? own : `${own.slice(0, 3000)}\n${own.slice(-600)}`;
+  if (GREETING.test(offer) && PRIVATE_CONTACT.test(offer)
+    && ((APPROACH.test(offer) && PITCH.test(offer)) || (HELPER.test(offer) && MY_BUSINESS.test(offer)))
+    && !APPLICANT.test(offer)) hits.add('side-job');
   const ads = `${title ?? ''}\n${own}`;
   if (!TIDY.test(ads) && (outside.length || /[\w-]{2,40}\s?\.\s?(?:com|net|top|cc|vip|xyz|online|win|one)\b/i.test(ads))) {
     const count = (re) => [...ads.matchAll(re)].length;
@@ -516,15 +559,13 @@ function linkSignals(text, all, repo, isSafe, isOpening, accountAgeDays, title) 
     const isNew = typeof accountAgeDays === 'number' && accountAgeDays < 60;
     if (sure >= (isNew ? 2 : 3) || (sure && isNew && sure + count(GAMBLING) >= 4)) hits.add('shady-ad');
   }
-  const announced = `${title ?? ''}\n${own}`;
+  // people also write these words with letters of another alphabet
+  const announced = foldLookalikes(`${title ?? ''}\n${own}`);
   const words = announced.replace(/\[[^\]\n]{0,200}\]\([^)\n]{0,500}\)/g, ' '); // the name of a link is no alert
-  if (FROM_GITHUB.test(announced) && (URGENT.test(words) || says('alert', words))) {
-    for (const m of own.matchAll(/\[([^\]\n]{3,160})\]\(\s{0,3}<?(https?:\/\/[^\s)>]{3,500})/gi)) {
-      if (!ACCOUNT_PAGE.test(m[1])) continue;
-      const host = outside.find((u) => m[2].toLowerCase().includes(u.hostname))?.hostname;
-      if (host && !inList(host, REAL_GITHUB) && !NO_COPY.test(host)) { hits.add('fake-notice'); break; }
-    }
-  }
+  if (FROM_GITHUB.test(announced) && (URGENT.test(words) || says('alert', words)) && namedLinks(announced).some(([name, address]) => {
+    if (!ACCOUNT_PAGE.test(name)) return false;
+    try { const u = new URL(address); return !isSafe(u) && !inList(u.hostname, REAL_GITHUB) && !NO_COPY.test(u.hostname); } catch { return false; }
+  })) hits.add('fake-notice');
   // close together, because release notes have all of these words somewhere
   if (outside.length) {
     for (const m of announced.matchAll(new RegExp(PICKED, 'gi'))) {
@@ -534,7 +575,9 @@ function linkSignals(text, all, repo, isSafe, isOpening, accountAgeDays, title) 
       if (GIVE_WALLET.test(near) || people >= 8 || outside.some((u) => isShort(u) && near.includes(u.hostname))) { hits.add('wallet-prize'); break; }
     }
   }
-  if (own.length < 12_000 && recoversCoins(`${title ?? ''}\n${own}`)) hits.add('coin-recovery');
+  const ad = `${title ?? ''}\n${own}`;
+  if (recoversCoins(ad.length < 12_000 ? ad : `${ad.slice(0, 9000)}\n${ad.slice(-3000)}`)) hits.add('coin-recovery');
+  if (callsNumber(ad)) hits.add('phone-scam');
   if (/\bgithub\.com\/login\/oauth\/authorize\b[^\s]{0,40}\bclient_id=/i.test(text)) hits.add('oauth-link');
   if (/\b(?:github\.com\/login\/device|microsoft\.com\/devicelogin|microsoft\.com\/link)\b/i.test(text) && /\b[A-Z0-9]{4}-?[A-Z0-9]{4,5}\b/.test(text) && /\b(?:enter|code|use)\b/i.test(text)) hits.add('device-code');
 
@@ -568,10 +611,17 @@ function agentSignals(raw, visible, comments) {
     if (AGENT.test(decodeTags(raw)) || AGENT_SECRET.test(decodeTags(raw))) hits.add('hidden-instructions');
   }
   for (const c of comments) {
-    const t = clean(c.slice(0, 20_000));
-    if (AGENT.test(t) || COMMENT_SECRET.test(t)) hits.add('hidden-instructions');
-    else for (const id of commandSignals(t, () => false)) if (DANGER.has(id)) hits.add('hidden-instructions');
+    // in pieces that overlap, or a long introduction would hide what follows
+    for (let at = 0; at < c.length && !hits.has('hidden-instructions'); at += 19_000) {
+      const t = clean(c.slice(at, at + 20_000));
+      if (AGENT.test(t) || COMMENT_SECRET.test(t) || asksForSecret(t)) hits.add('hidden-instructions');
+      else for (const id of commandSignals(t, () => false)) if (DANGER.has(id)) hits.add('hidden-instructions');
+    }
   }
+  // <|system|> next to print(token) is somebody's program
+  const prose = visible.replace(/(`{3,}|~{3,})[\s\S]*?(?:\1|$)/g, ' ').replace(/^[ \t]{0,3}>.*$/gm, ' ').replace(/<\|\w{1,20}\|>/g, ' ');
+  const order = AGENT.exec(prose);
+  if (order && AGENT_SECRET.test(prose.slice(Math.max(0, order.index - 600), order.index + 800))) hits.add('agent-secret');
   if (AGENT.test(visible)) hits.add('agent-instructions');
   return hits;
 }
@@ -685,17 +735,29 @@ export function analyze(body, ctx = {}) {
   }
   if (authorCounts && typeof ctx.replySeconds === 'number' && ctx.replySeconds >= 0 && ctx.replySeconds <= 120) hits.add('instant-reply');
   if (ctx.repeated) hits.add('repeated-text');
+  // Known installers and the ones in the README do not get this far. It needs no words, so it works in every language.
+  if (bare && visitor && typeof ctx.accountAgeDays === 'number' && hits.has('ps-download-run')
+    && text.split('\n').some((l) => {
+      const m = /^[ \t]{0,3}>/.test(l) || l.length > 4000 ? null : RUNS_AT_ONCE.exec(l);
+      if (!m) return false;
+      // the address of the command, and not one that the sentence around it mentions
+      const inside = parseUrls(m[0]);
+      const urls = inside.length ? inside : parseUrls(l.slice(m.index)).slice(0, 1);
+      return !urls.length || urls.some((u) => !isSafe(u));
+    })) hits.add('unknown-script');
 
   const signals = [...hits].map((id) => ({ id, points: RULE[id].points, text: RULE[id].text })).sort((a, b) => b.points - a.points);
   const has = (set) => [...hits].some((id) => set.has(id));
   // `bare` tells the caller that the author would make a difference
-  if (bare && !hits.has('account-days-old') && !hits.has('account-new')) return { score: 0, signals: [], hold: null, bare: visitor };
+  if (bare && !hits.has('account-days-old') && !hits.has('account-new') && !hits.has('unknown-script')) return { score: 0, signals: [], hold: null, bare: visitor };
   const hold = reasonToHold();
   if (bare && hold !== 'evidence') return { score: 0, signals: [], hold: null };
   return { score: Math.min(100, signals.reduce((n, x) => n + x.points, 0)), signals, hold };
 
   function reasonToHold() {
     if (ctx.isThreadAuthor) return 'own-thread';
+    // a long text with a link and a password in it can be somebody's log
+    if (hits.has('archive-password') && prose.length >= 3000) return 'evidence';
     const danger = [...hits].filter((id) => DANGER.has(id));
     const unquoted = text.replace(/^[ \t]{0,3}>.*$/gm, '');
     const own = unquoted.replace(/(`{3,}|~{3,})[\s\S]*?(?:\1|$)/g, ' ').replace(/`[^`\n]{0,2000}`/g, ' ');
