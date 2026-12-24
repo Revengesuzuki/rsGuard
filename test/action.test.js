@@ -1094,6 +1094,8 @@ test('a new post also checks the newest pull requests when no sweep has run for 
   const before = readFileSync(file, 'utf8');
   assert.deepEqual((await run(live)).names, ['label', 'warn']);
   assert.equal(readFileSync(file, 'utf8'), before, 'only a sweep writes the file');
+  const lure = await run({ ...live, payload: comment() });
+  assert.deepEqual([lure.code, lure.names], [0, ['label', 'hide', 'warn', 'warn']], 'and after a lure as well');
   assert.deepEqual((await run({ ...live, quota: () => 450 })).names, [], 'few requests are left');
   assert.deepEqual((await run({ ...live, inputs: protect })).names, [], 'without a state file nobody knows');
 });
