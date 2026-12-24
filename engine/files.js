@@ -29,7 +29,8 @@ const TOKEN_STORE = /\.extraheader\b|\.git\/config\b|\.git-credentials\b|\.aws\/
 const OTHER_PROCESS = /\/proc\/(?:\d+|\*|\$\w{1,20}|\$?\{\w{1,20}\})\/(?:environ|mem)\b|\bRunner\.Worker\b(?!\/\w{1,60}\.cs\b)/; // @actions/core names a source file of it in a comment
 // a workflow that lists the changed files in a script runs what is in their names
 // a type in backticks, as in the names of some snapshots, and the C# ways to name a generic one, List`1.cs and List`.cs, are no commands
-const TYPE_NAME = /`[A-Z]\w{0,60}`|`\d{1,2}(?=\.\w)|`{1,16}(?=\.\w{1,8}$)/g;
+// One word in backticks is the name of a task or a file. A shell would look for a program of that name, get nothing and go on.
+const TYPE_NAME = /`[A-Z]\w{0,60}`|`(?!(?:env|printenv|export|set|id|whoami|hostname|(?:ba|z)?sh|curl|wget|cat|yes|reboot|node|python3?)`)[a-z][\w-]{0,60}(?:\.\w{1,8}){0,2}`|`\d{1,2}(?=\.\w)|`{1,16}(?=\.\w{1,8}$)/g;
 const NAME_CODE = /\$\(|\$\{?IFS|`|[;|&]\s{0,3}(?:(?:ba|z)?sh|curl|wget|env|echo|cat|id|python3?|node)\b|[\n\r]/;
 const MAKEFILE = /(?:^|\/)(?:GNU)?makefile$|\.mk$/i;
 // every kind of space, and the letters that look like one
