@@ -425,7 +425,9 @@ export async function recentItems(gh, repo, hours, nextPage) {
 }
 
 export async function inspectAll(items, opts) {
-  const scored = items.filter((i) => !i.hidden && !TRUSTED.has(i.association) && i.userType !== 'Bot' && analyze(i.body, opts).score > 0);
+  // not all of `opts`: `learned` in it is a promise from the first group of posts on
+  const ctx = { repo: opts.repo, allow: opts.allow };
+  const scored = items.filter((i) => !i.hidden && !TRUSTED.has(i.association) && i.userType !== 'Bot' && analyze(i.body, ctx).score > 0);
   const posts = scored.map((i) => ({ text: i.body, thread: i.threadId ?? `${i.number ?? i.url}`, author: i.login }));
   for (const n of repeatedPosts(posts)) scored[n].repeated = true;
   const out = [];
