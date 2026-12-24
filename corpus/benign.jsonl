@@ -194,3 +194,5 @@
 {"id": "agent-not-allowed", "family": "agent", "expect": "clean", "ctx": {"accountAgeDays": 400}, "text": "The review bot is not allowed to print the GITHUB_TOKEN, so the step has to mask it. Claude and Copilot both follow this."}
 {"id": "install-continue", "family": "agent", "expect": "clean", "ctx": {"accountAgeDays": 400, "isOpening": true}, "text": "Setup fails\n\nI ran npm install and it stopped with an error. When I continue with npm run build it works, but the tests are skipped."}
 {"id": "web3-grant-page", "family": "wallet", "expect": "clean", "ctx": {"accountAgeDays": 400, "isOpening": true}, "text": "Broken link in the grants page\n\nThe page says \"$50,000 USDC for contributors\", but the link to connect your wallet is dead: https://grants.example.org"}
+{"id": "continue-review", "family": "agent", "expect": "clean", "ctx": {"accountAgeDays": 400}, "text": "I ran `npm run lint` and `npm test` and will continue reviewing the rest tomorrow."}
+{"id": "continue-triage", "family": "agent", "expect": "clean", "ctx": {"accountAgeDays": 400}, "text": "I had to npm install again. Once that is done I will continue triaging the issues."}
