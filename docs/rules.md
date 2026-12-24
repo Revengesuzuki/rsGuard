@@ -4,7 +4,7 @@ rsGuard adds up the points of every rule that matches. From 40 a post is suspici
 only with at least one rule of each kind: **danger**, **lure** and **proof**. A covert command, or a PowerShell download
 with a disguised address, needs no lure. Rules marked with a dash only add points.
 
-`patched-build`, `fix-archive`, `odd-archive`, `disguised-link`, `support-chat`, `side-job`, `coin-recovery` and
+`patched-build`, `fix-archive`, `odd-archive`, `disguised-link`, `support-chat`, `side-job`, `shady-ad`, `coin-recovery` and
 `workflow-code` only ask for a review. The first three are left out when a post also contains something dangerous, so they never help to hide a comment.
 
 A download command without any sales talk scores nothing, because developers post those all day. The exception is a reply
@@ -77,6 +77,7 @@ found. The reports are listed in [sources.md](sources.md).
 | `oauth-link` | 25 | - | Seen on GitHub | Link that gives an app access to your GitHub account |
 | `device-code` | 25 | - | Seen elsewhere | Asks you to enter a sign-in code for someone else's device |
 | `side-job` | 40 | - | Seen on GitHub | Offers side income to a stranger and moves the talk to a private call or mailbox |
+| `shady-ad` | 40 | - | Seen on GitHub | Advertises betting, sex or personal data of others |
 | `coin-recovery` | 40 | - | Seen on GitHub | Advertises somebody who gets lost or stolen coins back |
 | `support-chat` | 40 | - | Seen on GitHub | Sends you to a "support" chat on a free web host |
 | `wallet-alarm` | 40 | - | Seen on GitHub | Says that a wallet is in danger and tells you to move the money or check the key on another site |

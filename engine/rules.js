@@ -64,6 +64,7 @@ export const RULES = [
   r('agent-text', 0, 'content', 'files', 'research', 'Outsider changes written instructions for AI assistants'),
   r('target-trigger', 0, 'content', 'files', 'github', 'Outsider starts a workflow with pull_request_target, which can reach secrets'),
   r('side-job', 40, 'content', 'account', 'github', 'Offers side income to a stranger and moves the talk to a private call or mailbox'),
+  r('shady-ad', 40, 'content', 'account', 'github', 'Advertises betting, sex or personal data of others'),
   r('coin-recovery', 40, 'content', 'account', 'github', 'Advertises somebody who gets lost or stolen coins back'),
   r('support-chat', 40, 'content', 'account', 'github', 'Sends you to a "support" chat on a free web host'),
   r('mass-mention', 10, 'content', 'lure', 'github', 'Many people mentioned next to an outside link'),

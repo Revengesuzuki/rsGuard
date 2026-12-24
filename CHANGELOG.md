@@ -1,5 +1,19 @@
 # Changelog
 
+## 2.4.0
+
+All of these only ask for a review:
+
+- New rule `shady-ad`: ads for betting, sex and sites that sell personal data, in eight languages. It needs
+  several of their typical words, and more of them from an account older than 60 days. Requests for a filter list and complaints are left alone.
+- `side-job` also finds the offer that asks for "a contributor to help with my business" and names only a mail address.
+- `workflow-code` also looks at slash commands in comments.
+
+Browser extension:
+
+- The page no longer stops for a third of a second or more when the extension reads the first post. It now prepares the phrases of
+  a language only for a text with letters of that language, and needs far less time for it. What it finds stays the same.
+
 ## 2.3.0
 
 Before you update, look at two settings. Both used to be wrong without a word, and now they stop the run with an error:
