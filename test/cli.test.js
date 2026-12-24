@@ -52,6 +52,18 @@ test('what cannot be read is never called clean', () => {
   assert.match(two.err, /one file at a time/);
   for (const r of [binary, folder, two]) assert.deepEqual([r.code, r.out], [2, '']);
 });
+test('a file that is longer than a post is read to its end', () => {
+  const log = 'build step ok\n'.repeat(20_000);
+  for (const [text, line] of [[`${log}\n${LURE}`, /^suspicious \(60\), in the part that starts at line 1[0-9]{4}$/m], [`${LURE}\n${log}`, /^suspicious \(60\)$/m]]) {
+    const r = cli('check', file('long.txt', text));
+    assert.match(r.out, line);
+    assert.equal(r.code, 1);
+  }
+  // at every seam the lure is in one piece in one of the parts, and a file without line breaks ends as well
+  for (const size of [99_990, 100_010, 119_990, 120_010, 139_990, 219_990, 239_990]) assert.equal(cli('check', file('long.txt', `${log.slice(0, size)}\n${LURE}${log}`)).code, 1, `${size}`);
+  assert.equal(cli('check', file('long.txt', 'x'.repeat(500_000))).code, 0);
+  assert.ok(JSON.parse(cli('check', '--json', file('long.txt', `${log}\n${LURE}`)).out).line > 1);
+});
 test('wrong usage gets one line that says what to do', () => {
   for (const [args, text] of [
     [['check'], /^Name a text file/], [['scan'], /^Name a repository/], [['scna', 'acme/app'], /^Unknown command "scna"/],

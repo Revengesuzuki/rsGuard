@@ -48,6 +48,27 @@ function readText(target) {
   return text;
 }
 
+const PART = 120_000; // the engine reads no more than a post on GitHub can hold, a file can be longer
+const SHARED = 20_000; // so that a lure at the seam is in one piece in the next part
+
+/** The worst part of a text of any length, and the line where it starts. */
+function analyzeAll(text, ctx) {
+  const rank = (r) => ['clean', 'suspicious', 'malicious'].indexOf(verdict(r)) * 1000 + r.score + (r.bare ? 0.5 : 0);
+  let worst = null;
+  let line = 1;
+  for (let at = 0; ;) {
+    const r = { ...analyze(text.slice(at, at + PART), ctx), line };
+    if (!worst || rank(r) > rank(worst)) worst = r;
+    if (at + PART >= text.length) return worst;
+    // go on at the start of a line, unless that line is endless
+    const cut = at + PART - SHARED;
+    const next = text.lastIndexOf('\n', cut) + 1;
+    const from = next > at ? next : cut;
+    line += text.slice(at, from).split('\n').length - 1;
+    at = from;
+  }
+}
+
 function repoOf(target) {
   const [, repo] = /^(?:(?:https?:\/\/)?(?:www\.)?github\.com\/)?([\w.-]+\/[\w.-]+?)(?:\.git)?\/?$/i.exec(target) ?? [];
   return repo ?? wrong(`"${target}" is not a repository. Write it as owner/name.`);
@@ -86,9 +107,9 @@ async function main() {
   if (more.length) wrong(`${command} takes one ${command === 'check' ? 'file' : 'repository'} at a time, so "${more[0]}" was not checked.`);
 
   if (command === 'check') {
-    const r = analyze(readText(target), { allow });
+    const { line, ...r } = analyzeAll(readText(target), { allow });
     const result = verdict(r);
-    console.log(v.json ? JSON.stringify({ verdict: result, ...r }, null, 2) : [`${result} (${r.score})`, why(r), r.bare && '  Contains a download-and-run command. Check who posted it and where it leads.'].filter(Boolean).join('\n'));
+    console.log(v.json ? JSON.stringify({ verdict: result, ...r, ...(line > 1 && { line }) }, null, 2) : [`${result} (${r.score})${line > 1 ? `, in the part that starts at line ${line}` : ''}`, why(r), r.bare && '  Contains a download-and-run command. Check who posted it and where it leads.'].filter(Boolean).join('\n'));
     process.exitCode = result === 'clean' ? 0 : 1;
     return undefined;
   }

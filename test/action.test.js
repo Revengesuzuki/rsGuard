@@ -1000,6 +1000,46 @@ test('a late sweep looks back to the one before it', async () => {
   await run({ ...sweep, broken: noLabel });
   assert.ok(Date.now() - JSON.parse(readFileSync(file, 'utf8')).last > 44 * HOUR);
 });
+test('what max-actions left over is the work of the next sweep', async () => {
+  const at = { created_at: iso(40 * HOUR), updated_at: iso(40 * HOUR) };
+  const { file, inputs, env } = withState();
+  const o = { event: 'schedule', env, inputs: { ...inputs, 'max-actions': '2' } };
+  writeFileSync(file, JSON.stringify({ version, last: Date.now() - 45 * HOUR, pulls: [] }));
+  let left = ['IC_1', 'IC_2', 'IC_3', 'IC_4', 'IC_5'].map((id) => post(id, at));
+  const hidden = [];
+  for (const [n, complete] of [[2, false], [2, false], [1, true]]) {
+    const r = await run({ ...o, rest: { comments: left } });
+    const now = r.calls.filter((c) => c.name === 'hide').map((c) => c.vars.id);
+    assert.equal(now.length, n, r.summary);
+    hidden.push(...now);
+    left = left.filter((c) => !hidden.includes(c.node_id));
+    assert.equal(/max-actions \(2\) was reached, so \d flagged post\(s\) are still as they were\. The next sweep goes on with them/.test(r.summary), !complete);
+    assert.equal(/::warning::max-actions/.test(r.out), !complete);
+    assert.equal(Date.now() - JSON.parse(readFileSync(file, 'utf8')).last < 60_000, complete);
+  }
+  assert.equal(new Set(hidden).size, 5);
+});
+test('a sweep that is started by hand looks back to the last one as well', async () => {
+  const at = { created_at: iso(40 * HOUR), updated_at: iso(40 * HOUR) };
+  const { file, ...o } = withState();
+  writeFileSync(file, JSON.stringify({ version, last: Date.now() - 45 * HOUR, pulls: [] }));
+  assert.deepEqual((await run({ event: 'workflow_dispatch', ...o, rest: { comments: [post('IC_1', at)] } })).names, ['label', 'hide', 'warn']);
+});
+test('a new post tells when the sweep has stopped', async () => {
+  const { file, ...o } = withState();
+  const after = async (days, over) => {
+    writeFileSync(file, JSON.stringify({ version, last: Date.now() - days * 24 * HOUR - HOUR, pulls: [] }));
+    return run({ ...o, payload: comment({ body: 'Thanks, this works.' }), ...over });
+  };
+  const old = await after(20);
+  assert.match(old.summary, /last complete sweep was 20 days ago/);
+  assert.match(old.out, /::warning::The last complete sweep was 20 days ago/);
+  assert.deepEqual([old.code, result(old)], [0, 'not-flagged']);
+  assert.doesNotMatch((await after(1)).out, /complete sweep/);
+  // a sweep looks back a week at most, and says so when that is not enough
+  assert.match((await after(20, { event: 'schedule' })).out, /::warning::The last complete sweep was 20 days ago, and this one looked back 7\./);
+  assert.doesNotMatch((await after(5, { event: 'schedule' })).out, /::warning::The last/);
+});
 test('a sweep that left files unread is not the last complete one', async () => {
   const old = { created_at: iso(40 * HOUR), updated_at: iso(40 * HOUR) };
   const many = Array.from({ length: 150 }, (_, i) => ({ filename: `f${i}`, patch: '+x' }));
@@ -1151,7 +1191,7 @@ test('the setup check finds what is broken', async () => {
     'last run failed': [setup(good, { runs: { 'rsguard.yml': [['issues', 'failure']] } }), /ended with failure/],
     'old sweep': [setup(good, { runs: { 'rsguard-sweep.yml': [['schedule', 'success', 100]] } }), /last sweep was 4 days ago/],
     'blocked by GitHub': [setup({ ...good, 'pr.yml': example('pull-requests') }, { runs: { 'pr.yml': [['pull_request_target', 'startup_failure']] } }), /blocks `pr.yml`/],
-    'two versions': [setup({ ...good, 'rsguard.yml': good['rsguard.yml'].replaceAll('v2.4.0', 'v1.0.0') }), /different versions/],
+    'two versions': [setup({ ...good, 'rsguard.yml': good['rsguard.yml'].replaceAll('v2.4.1', 'v1.0.0') }), /different versions/],
     'nothing is stored': [setup({ ...good, 'rsguard-sweep.yml': good['rsguard-sweep.yml'].replace(/actions\/cache\S*/g, 'actions/other@x') }), /starts from nothing/],
   };
   for (const [name, [list, text]] of Object.entries(broken)) {

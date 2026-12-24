@@ -41,7 +41,7 @@ inputs:
     description: How far back a sweep looks. With a state file it goes back to the last complete sweep when that was longer ago, up to 168 hours.
     default: '24'
   max-actions:
-    description: Most posts acted on in one run
+    description: Most posts acted on in one run. The next sweep goes on with the rest.
     default: '50'
   state-file:
     description: File in which a sweep keeps what it has read, relative to the workspace. Store it with actions/cache. Empty reads every pull request again.

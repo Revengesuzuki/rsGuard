@@ -13,8 +13,9 @@ in December 2026.
 rsGuard catches the reply, hides it in your repository and tells readers not to run it. It works from fixed rules, so it
 needs no AI service, no API key and no server.
 
-On 725,352 real posts from 120 randomly chosen days, version 1.0.0 hid two. Both were attacks. Version
-2.0.0 ran on 992,835 other posts and hid none.
+On 725,352 real posts from 120 randomly chosen days, version 1.0.0 hid two. Both were attacks. Checks of later versions on
+other days found four honest comments that were hidden, and each mistake was fixed in the next version. The newest rules
+ran on 2.5 million posts that no check had used and labelled no honest one.
 [How that was measured](docs/accuracy.md)
 
 ## One fake fix, taken apart
@@ -159,9 +160,12 @@ and a link asks before it opens. In lists and search results it marks a title th
 With Git and Node.js 22 or newer, and nothing to install:
 
 ```bash
-npx github:Revengesuzuki/rsGuard scan owner/name --hours 168
-npx github:Revengesuzuki/rsGuard check comment.txt
+npx --allow-git=root github:Revengesuzuki/rsGuard scan owner/name --hours 168
+npx --allow-git=root github:Revengesuzuki/rsGuard check comment.txt
 ```
+
+npm 12 fetches a package from GitHub only with `--allow-git`. Without it the command stops with `EALLOWGIT`. npm 10 and 11 work
+with the option too.
 
 Set `GITHUB_TOKEN` to include discussions, reviews and commit comments. If you use the GitHub CLI, `gh auth token` prints one.
 Without a token GitHub allows 60 requests an hour, which is enough for a small repository.
@@ -253,7 +257,8 @@ Then please [report it](https://github.com/Revengesuzuki/rsguard/issues/new/choo
   15 minutes, but GitHub often starts it hours late or skips a run. The next one then goes back to where the last one stopped. A push to
   your default branch starts it too, and after a quiet hour a new comment gets the newest 20 pull requests checked. Bad
   code that is pushed and removed again in between is missed. In a public repository GitHub turns scheduled workflows off
-  after 60 days without activity, until you turn the sweep on again in the **Actions** tab.
+  after 60 days without activity, until you turn the sweep on again in the **Actions** tab. When the last complete sweep was two
+  or more days ago, the check of a new post says so in its summary and as a warning.
 - **It cannot read every file.** GitHub lists no more than 3,000 files of a pull request and leaves out the changes of large
   ones. rsGuard fetches the risky ones up to 3 MB. The report says how many were not read.
 - **Languages:** it knows the usual wording in English and 16 other languages, but it was only tested on real attacks in

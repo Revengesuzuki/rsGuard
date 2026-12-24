@@ -158,6 +158,7 @@ async function main() {
   const alerts = yes('alert-issue');
   const whole = yes('whole-thread');
   const notes = [];
+  const alarms = []; // rsGuard does less than its owner thinks
   if (o.warnAt > o.hideAt) notes.push(`"warn-at" (${o.warnAt}) is higher than "hide-at" (${o.hideAt}), so a post between the two is hidden or not mentioned at all.`);
   const start = Date.now();
   o.sweep = ['schedule', 'workflow_dispatch', 'push'].includes(event);
@@ -172,11 +173,14 @@ async function main() {
   let unfinished = false;
   let skipped = 0;
   let overdue = false; // no sweep has run for a while
+  let left = 0; // flagged posts that max-actions kept us from
   let hours = number('sweep-hours', 1, 720);
   const nextPage = stateFile ? (n, version) => o.state.nextPage(n, version) : undefined;
   if (o.sweep) {
     // GitHub can start a scheduled run hours late, so go back to the last one, with an hour to spare
-    if (event !== 'workflow_dispatch' && o.state.last) hours = Math.max(hours, Math.min(168, Math.ceil((start - o.state.last) / 3_600_000) + 1));
+    const gap = o.state.last ? Math.ceil((start - o.state.last) / 3_600_000) + 1 : 0;
+    hours = Math.max(hours, Math.min(168, gap));
+    if (gap > hours) alarms.push(`The last complete sweep was ${Math.floor(gap / 24)} days ago, and this one looked back ${Math.floor(hours / 24)}. For the posts in between, set sweep-hours to ${Math.min(720, gap)} for one run.`);
     // started by hand means: look at everything again
     ({ items, missed, blind, skipped, unfinished } = await recentItems(gh, repo, hours, event === 'workflow_dispatch' ? nextPage && (() => 1) : nextPage));
   } else {
@@ -205,6 +209,11 @@ async function main() {
       const action = String(payload.action ?? '').replace(/[^\w-]/g, ' ');
       if (!items.length) notes.push(`Nothing was checked, because rsGuard has nothing to read in the event \`${event}\`${action && ` with the action \`${action}\``}. The files in examples/ list the events that it needs.`);
       overdue = !!item && !!stateFile && start - o.state.last > 3_600_000;
+    }
+    // Nobody looks at a sweep that no longer starts, so the runs that do start have to say it. GitHub can be hours late, but not days.
+    const days = Math.floor((start - o.state.last) / 86_400_000);
+    if (stateFile && o.state.last && days >= 2) {
+      alarms.push(`The last complete sweep was ${days} days ago. See in the Actions tab if it still runs. GitHub turns a schedule off after 60 days without activity in the repository.`);
     }
   }
 
@@ -236,7 +245,7 @@ async function main() {
       if (plan.is) would[plan.is]++;
       if (mode === 'protect') {
         // posts that need no change do not count, but looking at them is not free either
-        if (changed >= maxActions || i >= maxActions * 10) done = ['none (max-actions reached)'];
+        if (changed >= maxActions || i >= maxActions * 10) { done = ['none (max-actions reached)']; left++; }
         else {
           try { done = await act(r, o); } catch (e) { done = ['failed']; errors.push(e.message); }
           if (!done[0].startsWith('none')) changed++;
@@ -249,7 +258,7 @@ async function main() {
     // Hidden posts need nothing more, unless the run that hid them could not finish. One look at each will do.
     const since = event === 'workflow_dispatch' ? 0 : o.state.last - 3_600_000;
     for (const post of results.filter((r) => r.item.hidden && r.score > 0 && !(Date.parse(r.item.updatedAt) < since)).slice(0, maxActions * 10)) {
-      if (changed >= maxActions) break;
+      if (changed >= maxActions) { left++; break; }
       const r = { ...post, verdict: 'malicious', hold: null };
       let done;
       try { done = await act(r, o); } catch (e) { done = ['failed']; errors.push(e.message); }
@@ -267,6 +276,8 @@ async function main() {
     await handle(late.items);
   }
 
+  if (left) alarms.push(`max-actions (${maxActions}) was reached, so ${left} flagged post(s) are still as they were. ${o.sweep && !stateFile ? 'Start the sweep again to go on with them.' : 'The next sweep goes on with them.'}`);
+
   await confirm(o).catch((e) => errors.push(e.message));
   if (mode === 'protect' && alerts) {
     try {
@@ -274,7 +285,7 @@ async function main() {
       if (did) console.log(did);
     } catch (e) { errors.push(e.message); }
   }
-  if (o.sweep && !blind && !unfinished && !errors.length && !gh.limited) o.state.finished(start);
+  if (o.sweep && !blind && !unfinished && !left && !errors.length && !gh.limited) o.state.finished(start);
   // other events can read the cache of the default branch, but not write to it
   if (o.sweep) try { o.state.save(); } catch (e) { gh.problems.add(`commits for the next run (${e.message})`); }
 
@@ -292,6 +303,7 @@ async function main() {
     lines.push(...kept);
     if (kept.length < list.length) lines.push('', `${list.length - kept.length} more did not fit here. The log of this run has all flagged posts.`);
   };
+  for (const a of alarms) lines.push('', `**${a}**`);
   if (skipped) lines.push('', `Skipped the files of ${skipped} pull request(s) without a new commit.`);
   if (o.sweep && hours > number('sweep-hours', 1, 720)) lines.push('', `The last complete sweep was a while ago, so this one looked back ${hours} hours.`);
   if (mode === 'report') lines.push('', `Protect mode would hide ${would.hide} and label ${would.label} of them.`);
@@ -324,6 +336,7 @@ async function main() {
   for (const n of notes) console.log(`::notice::${line(n)}`);
   // GitHub shows the first 10 warnings of a step, so what was found comes first
   for (const { r, done } of rows) console.log(`::warning::${r.verdict} (${r.score}) ${line(r.item.url)} - ${r.signals.map((s) => s.id).join(', ')} - action: ${line(done)}`);
+  for (const a of alarms) console.log(`::warning::${line(a)}`);
   for (const m of missed) console.log(`::warning::rsGuard did not check all ${line(m)}`);
   if (process.env.GITHUB_OUTPUT) {
     const result = rows.length ? 'flagged' : missed.length || errors.length || unsure || (!items.length && !o.sweep) ? 'unchecked' : 'not-flagged';
