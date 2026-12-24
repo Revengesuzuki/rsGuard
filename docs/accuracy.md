@@ -442,6 +442,10 @@ A fourth reading of the rules for assistants found that a sentence like "I ran n
 corrected rules ran next to the earlier ones on 120 more unused hours with 721,745 posts, and no verdict changed.
 A fifth reading tried honest sentences on the same rules, such as "Is it safe to print the GITHUB_TOKEN?" and setup notes with a token in them. Nine of them got
 a label and no longer do. That change can only take labels away, so it was not measured again.
+A sixth reading, on 25 December 2026, looked at the phrases of the other languages. "No me funcionó", "nicht geholfen" and "не помогло" counted as "it worked", so
+an honest reply of a new account, with the command it had tried, would have been hidden. English had the same mistake in "this never fixed it for me". Such a
+post now only asks for a review. That was tried on 87 sentences written for it, not on the archive.
+The same reading made `target-trigger` and `weaker-workflow` read the other ways to write the same setting, with quotes or as a list.
 
 ### Files of pull requests
 
@@ -477,7 +481,7 @@ snapshots with a package name in backticks in the file name. One word alone in b
 
 ## Samples in this repository
 
-`npm run benchmark` runs 191 malicious and 203 harmless samples. They were written for this project, so they only show that
+`npm run benchmark` runs 191 malicious and 209 harmless samples. They were written for this project, so they only show that
 nothing broke. They carry a `¦` inside commands and addresses, and no name in them resolves to a live download.
 
 [Back to rsGuard](../README.md)
