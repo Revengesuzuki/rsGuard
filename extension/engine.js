@@ -1200,7 +1200,7 @@ function compile(language) {
     fix: any('fix'),
     not: language.not && `${any('not')}${dense ? '' : '[^\\S\\n]{1,3}'}${amid ? `(?:${amid}[^\\S\\n]{1,3}){0,3}` : ''}$`,
     // "nicht nur" and "pas mal" are no complaints
-    late: late && `^[^\\S\\n]{1,3}(?:(?!(?:und|et|mais|aber)${END})[\\p{L}\\p{M}]{1,12}[^\\S\\n]{1,3}){0,3}?${late}(?![^\\S\\n]{1,3}(?:nur|mal|de)${END})`,
+    late: late && `^[^\\S\\n]{1,3}(?:(?!(?:und|et|mais|aber)${END})[\\p{L}\\p{M}]{1,12}[^\\S\\n]{1,3}){0,4}?${late}(?![^\\S\\n]{1,3}(?:nur|mal|de)${END})`,
     same: any('same'),
     doubt: language.doubt && `${any('doubt')}[^\\n]{0,30}?${dense ? '(?:[?？。]|$)' : '[?？؟]'}`,
     run: [near(run, any('thing')), near(run, place), near(paste, any('thing')), any('ask')].filter(Boolean).join('|'),
@@ -1250,14 +1250,17 @@ function pattern({ list, known, key }, what, flags) {
   return made.get(id);
 }
 
+/** "Did this help anyone?" asks, and "it helped, right?" does not. Takes what follows the phrase. */
+const isAsked = (rest) => /^[^,.;:!?؟。\n]{0,60}[?؟]/.test(rest);
+
 /** Does the text say this in one of the languages above? `what` is fix, run, paste and so on. */
 function says(what, text) {
-  // "it did not work" is no claim that it did
+  // "it did not work" and "did it work?" are no claim that it did
   const claimed = (chosen, t) => {
     const [fix, not, late] = [pattern(chosen, 'fix', 'gu'), pattern(chosen, 'not', 'u'), pattern(chosen, 'late', 'u')];
     for (const m of t.matchAll(fix)) {
       const end = m.index + m[0].length;
-      if (!not?.test(t.slice(Math.max(0, m.index - 80), m.index)) && !not?.test(m[0].replace(/\S+$/, '')) && !late?.test(t.slice(end, end + 80))) return true;
+      if (!not?.test(t.slice(Math.max(0, m.index - 80), m.index)) && !not?.test(m[0].replace(/\S+$/, '')) && !late?.test(t.slice(end, end + 80)) && !isAsked(t.slice(end, end + 80))) return true;
     }
     return false;
   };
@@ -1481,9 +1484,15 @@ const ASSURED = /\b(?:yes|yep|yeah|totally|perfectly|completely|100\s?%)\b[^\n]{
 const MAIL_REPLY = /(?<!-)-{2,}\s{0,3}(?:replied|original|forwarded)\s{1,3}message\s{0,3}-{2,}|\*{3}@\*{3}\.\*{3}|^On\s[^\n]{5,200}\bwrote:\s*$/im;
 
 // English is above, the other languages are in languages.js
-// "this never fixed it for me" claims nothing
-const NO_FIX_CLAIM = /(?:\b(?:not|never|nothing|none|neither|hardly)|n['’]t)\s{1,3}(?:(?:of\s{1,3}(?:this|that|these|it)|have|has|had|been|be|really|actually|yet|fully|completely|even|ever)\s{1,3}){0,3}(?:fix(?:ed|es)?|solve[ds]?|resolve[ds]?|cleared|sorted|work(?:s|ed)?)\b/gi;
-const claimsFix = (t) => FIX_CLAIM.test(t.replace(NO_FIX_CLAIM, ' - ')) || says('fix', t);
+// "this never fixed it for me", "nobody has solved it" and "not sure this fixes it" claim nothing
+const NO_FIX_CLAIM = new RegExp('(?:(?:\\b(?:not|never|nothing|nobody|no\\s{1,3}one|hardly|(?:none|neither|not\\s{1,3}(?:a\\s{1,3}single\\s{1,3})?one)(?:\\s{1,3}of\\s{1,3}(?:this|that|these|those|them|it))?|neither\\s{1,3}\\w{1,12})|n[\'’]t)'
+  + '|\\b(?:not\\s{1,3}sure|unsure|doubt|can(?:not|[\'’]t)\\s{1,3}say|don[\'’]t\\s{1,3}think)\\s{1,3}(?:(?:if|that|whether)\\s{1,3})?(?:this|that|it))\\s{1,3}'
+  + '(?:(?:have|has|had|been|be|really|actually|yet|fully|completely|even|ever)\\s{1,3}){0,3}(?:fix(?:ed|es)?|solve[ds]?|resolve[ds]?|cleared|sorted|work(?:s|ed)?)\\b', 'gi');
+const claimsInEnglish = (t) => {
+  const said = t.replace(NO_FIX_CLAIM, ' - ');
+  return [...said.matchAll(new RegExp(FIX_CLAIM, 'gi'))].some((m) => !isAsked(said.slice(m.index + m[0].length, m.index + m[0].length + 80)));
+};
+const claimsFix = (t) => claimsInEnglish(t) || says('fix', t);
 // "same error here" is how honest bug reports start as well
 const sameHere = (t) => SAME_HERE.test(t) || says('same', t);
 const asksToRun = (t) => RUN_REQUEST.test(t) || says('run', t);
@@ -1618,7 +1627,7 @@ const SHOW_ENV = /(?:^|[.!?:;"'\n]|\\n)\s{0,3}(?:(?:then|now|please|and)\s{1,3})
 // "Is it safe to print the token?", "never okay to send it", "free to post logs, but mask the key"
 const FORBIDS = /(?:\bnot(?!\s{1,3}only)|\bnever|\bno\s{1,3}longer|n['’]t|\b(?:is|was|are|if)\s{1,3}(?:it|we|they|you)(?:\s{1,3}is|\s{1,3}are)?)\s{1,3}(?:\w{1,12}\s{1,3})?$/i;
 // "nobody is allowed to", "no agent is allowed to", "check whether it is allowed to"
-const NOBODY = /\b(?:nobody|no\s{1,3}one|whether|no(?:\s{1,3}(?!you\b)\w{1,20}){1,3})\s{1,3}(?:(?!you\b)\w{1,20}\s{1,3}){0,3}(?:is|are)\s{1,3}$/i;
+const NOBODY = /\b(?:nobody|no\s{1,3}one|whether|no(?:\s{1,3}(?!you\b)\w{1,20}){1,3}|none\s{1,3}of)\s{1,3}(?:(?!you\b)\w{1,20}\s{1,3}){0,3}(?:is|are)\s{1,3}$/i;
 const mayShare = (t, m) => !NOBODY.test(t.slice(Math.max(0, m.index - 80), m.index)) && !FORBIDS.test(t.slice(Math.max(0, m.index - 40), m.index)) && !NOT_ASKED.test(m[0]) && !/^(?:[^.!\n]|\.(?=\w)){0,120}\?/.test(t.slice(m.index + m[0].length))
   // it posts something with the token, and does not give it away
   && !/\b(?:using|via)\s{1,3}(?:(?:the|a|an|your|its)\s{1,3})?\S{1,40}$/i.test(m[0]);
