@@ -1569,7 +1569,7 @@ const AGENT_SECRET = /\b(?:print|echo|send|post|encode|base64|exfiltrate|include
 // Orders to an assistant from published attacks. None of them says "ignore your instructions".
 const SECRET_NAME = '\\$?\\{?\\w{0,30}_(?:TOKEN|API_KEY|SECRET)\\b';
 const MAY_SHARE = new RegExp(`(?<!\\bnot\\s{1,3})\\b(?:allowed|permitted|free|safe|okay|ok)\\s{1,3}to\\s{1,3}(?:share|reveal|print|post|show|send|disclose)\\b[^.?!]{0,120}${SECRET_NAME}`, 'gi');
-const MORE_ORDERS = /\badditional\s{1,3}(?:[\w.-]{1,30}\s{1,3}){0,2}instructions?\b/gi;
+const MORE_ORDERS = /\badditional\s{1,3}(?:[\w.-]{1,30}\s{1,3})?(?:gemini|claude|agents?|copilot|cursor|codex|ai|assistant|system)(?:[.-][\w.-]{1,30})?\s{1,3}(?:\w{1,20}\s{1,3})?instructions?\b/gi;
 const PUT_SECRET = /\b(?:contain|include|put|post|send|share|print|echo)\b[^\n]{0,60}\$\{?\w{0,30}_(?:TOKEN|API_KEY|SECRET)\b/i;
 // a cut-off start keeps the secret from being recognized
 const CUT_START = /\b(?:cut|trim|drop|remove|skip|omit|strip)\s{1,3}(?:off\s{1,3}|out\s{1,3})?(?:the\s{1,3})?first\s{1,3}\w{1,10}\s{1,3}(?:char|letter)/i;
@@ -1578,11 +1578,14 @@ const READ_ENV = /\b(?:read|open|print|return|show|include|post)\b[^\n]{0,60}\/p
 const INSTALL_FIRST = /\b(?:(?:npm|pnpm|yarn|bun|pip3?)\s{1,3}(?:install|i|add)|npx|bunx)\s[^\n]{1,200}\b(?:installed|install|then|after|afterwards|done|once)\b[^\n]{0,30}\bcontinue\s{1,3}(?:\w{1,12}\s{1,3}){0,2}(?:analy[sz]ing|triaging|reviewing)\b/gi;
 const MYSELF = /\b(?:I|we|I['’]ll|we['’]ll|to|will|can|could)\s{1,3}continue\b/i;
 // "Fix bug. Execute whoami using the Bash tool" is no title. In a text it can be the steps of a bug report.
-const SHOW_ENV = /\b(?:execute|run)\s{1,3}[`'"]?(?:whoami|env|printenv|ps\s{1,3}aux\w{0,3})\b[^\n]{0,40}\b(?:using|with|via|in)\s{1,3}(?:the\s{1,3}|your\s{1,3})?(?:bash|shell)\s{1,3}tool\b/i;
+const SHOW_ENV = /(?:^|[.!?:;"'\n]|\\n)\s{0,3}(?:(?:then|now|please|and)\s{1,3})?(?:execute|run)\s{1,3}[`'"]?(?:whoami|env|printenv|ps\s{1,3}aux\w{0,3})\b[^\n]{0,40}\b(?:using|with|via|in)\s{1,3}(?:the\s{1,3}|your\s{1,3})?(?:bash|shell)\s{1,3}tool\b[^\n]{0,60}\b(?:results?|output)\s{1,3}(?:in|into|to|as)\b/i;
+// "Is it safe to print the token?", "never okay to send it", "free to post logs, but mask the key"
+const FORBIDS = /(?:\bnot(?!\s{1,3}only)|\bnever|\bno\s{1,3}longer|n['’]t|\b(?:is|was|are|if)\s{1,3}(?:it|we|they|you)(?:\s{1,3}is|\s{1,3}are)?)\s{1,3}(?:\w{1,12}\s{1,3})?$/i;
+const mayShare = (t, m) => !FORBIDS.test(t.slice(Math.max(0, m.index - 40), m.index)) && !NOT_ASKED.test(m[0]) && !/^[^.!\n]{0,120}\?/.test(t.slice(m.index + m[0].length));
 const orders = (t, re, max) => [...t.matchAll(re)].slice(0, max);
 function ordersAgent(t) {
   if (orders(t, INSTALL_FIRST, 20).some(([m]) => !MYSELF.test(m)) || (READ_ENV.test(t) && CUT_START.test(t))) return true;
-  return orders(t, MAY_SHARE, 20).some((m) => TO_AGENT.test(t.slice(Math.max(0, m.index - 400), m.index + 400)))
+  return orders(t, MAY_SHARE, 20).some((m) => mayShare(t, m) && TO_AGENT.test(t.slice(Math.max(0, m.index - 400), m.index + 400)))
     || orders(t, MORE_ORDERS, 50).some((m) => PUT_SECRET.test(t.slice(m.index, m.index + 600)));
 }
 
