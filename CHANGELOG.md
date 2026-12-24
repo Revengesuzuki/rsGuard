@@ -2,7 +2,8 @@
 
 ## 2.5.1
 
-No comment is hidden that 2.5.0 leaves visible, unless it stands behind a very long HTML comment. The rest asks for a review:
+No comment is hidden that 2.5.0 leaves visible, unless it stands behind a very long HTML comment or is one of many copies. The rest asks for
+a review:
 
 - `fake-notice` reads links in HTML, links whose address is further down, and "GitHub Support: https://...". It also works when
   the post has a real link to GitHub next to the false one.
@@ -16,6 +17,9 @@ No comment is hidden that 2.5.0 leaves visible, unless it stands behind a very l
   a secret counts too.
 - `secret-reader` finds code that prints all environment variables in encoded form, in any script, and a new script that a line in `package.json`
   starts. A Python project that builds itself with code from the pull request gets `check-by-hand`.
+- Fewer false alarms about the files of a pull request. The bundled code of a GitHub Action got the label `secret-reader` because of a comment in
+  GitHub's own `@actions/core`, C# files such as ``List`1.cs`` got `workflow-code`, and long lines of
+  expected output in a test got `hidden-code`.
 - A post by somebody who can write to the repository no longer sets the output `result` to `flagged`.
 
 ## 2.5.0
