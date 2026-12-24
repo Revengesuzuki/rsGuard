@@ -416,8 +416,27 @@ the commands in it, so fewer would get the label in real use. One had a known in
 The rule stays, because without it a lure in a language that rsGuard does not know passes from any old account. It is
 the weakest of the new ones, about one honest label in 500,000 posts, and never helps to hide a comment.
 
-`agent-secret`, the new parts of `secret-reader` and the links in HTML have not met a real case. The archive has no files of pull requests, so false alarms of the
-file rules could not be measured at all.
+`agent-secret`, the new parts of `secret-reader` and the links in HTML have not met a real case.
+
+### Files of pull requests
+
+The archive has no files, so the file rules ran on the last 400 to 500 commits of the main branch of popular public repositories, each as if a stranger had
+sent it as a pull request. Members of a project wrote most of them, and rsGuard skips those. So this shows more labels than an honest
+visitor would get. Nothing was run, only read.
+
+| | Commits | Label |
+|---|---:|---:|
+| 79 repositories, rules as first written | 38,928 | 59 |
+| 146 repositories, some of them again, while the rules were corrected | 53,041 | 56 |
+| 44 repositories, final rules | 17,189 | 16 |
+
+The first run showed mistakes that older versions make too. The bundled code of nearly every GitHub Action looked as if it read secrets, because GitHub's own
+`@actions/core` names a source file of the runner in a comment. C# files with a backtick in the name looked like shell code. Expected output in the tests of a
+terminal library looked like code pushed out of view, and that rule alone is enough for the public warning. All three are corrected.
+
+Most labels that remain are meant to be there when a stranger sends the change: settings of an AI assistant, a workflow that no longer pins
+an action to a commit, and a Python project that builds itself with its own code. In the last run 12 of the 16 were of this kind. The other four were wrong: three
+snapshots with a package name in backticks in the file name, which a shell would run, and a test that reads the environment of a process it has started.
 
 ## What to keep in mind
 

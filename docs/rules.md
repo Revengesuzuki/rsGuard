@@ -19,7 +19,7 @@ not count.
 The wording rules know English and 16 other languages, listed in [engine/languages.js](../engine/languages.js). Lures in
 other languages have hardly been reported on GitHub so far, so the lists are a precaution.
 
-Evidence says where the trick has been reported, as far as known on 22 December 2026. "Precaution" means no report was
+Evidence says where the trick has been reported, as far as known on 24 December 2026. "Precaution" means no report was
 found. The reports are listed in [sources.md](sources.md).
 
 ## Commands
