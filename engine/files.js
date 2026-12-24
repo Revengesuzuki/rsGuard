@@ -26,8 +26,10 @@ const WHOLE_ENV = /(?:dumps|str|repr|print|urlencode|list)\(\s{0,3}(?:dict\()?\s
 const ENCODED = /\bb64encode\b|\bhexlify\b|\.hex\(\)|toString\(\s{0,3}["'](?:base64|hex)|\bbtoa\(|\|\s{0,3}(?:base64|xxd|rev|gzip|od)\b|\[::-1\]/;
 const TOKEN_STORE = /\.extraheader\b|\.git\/config\b|\.git-credentials\b|\.aws\/credentials|\.ssh\/id_|169\.254\.169\.254|ACTIONS_RUNTIME_TOKEN|ACTIONS_ID_TOKEN_REQUEST_TOKEN|\bgh\s{1,3}auth\s{1,3}token\b/;
 // the memory and environment of another program, where a workflow keeps its secrets
-const OTHER_PROCESS = /\/proc\/(?:\d+|\*|\$\w{1,20}|\$?\{\w{1,20}\})\/(?:environ|mem)\b|\bRunner\.Worker\b/;
+const OTHER_PROCESS = /\/proc\/(?:\d+|\*|\$\w{1,20}|\$?\{\w{1,20}\})\/(?:environ|mem)\b|\bRunner\.Worker\b(?!\/\w{1,60}\.cs\b)/; // @actions/core names a source file of it in a comment
 // a workflow that lists the changed files in a script runs what is in their names
+// a type in backticks, as in the names of some snapshots, and the C# ways to name a generic one, List`1.cs and List`.cs, are no commands
+const TYPE_NAME = /`[A-Z]\w{0,60}`|`\d{1,2}(?=\.\w)|`{1,16}(?=\.\w{1,8}$)/g;
 const NAME_CODE = /\$\(|\$\{?IFS|`|[;|&]\s{0,3}(?:(?:ba|z)?sh|curl|wget|env|echo|cat|id|python3?|node)\b|[\n\r]/;
 const MAKEFILE = /(?:^|\/)(?:GNU)?makefile$|\.mk$/i;
 // every kind of space, and the letters that look like one
@@ -52,6 +54,13 @@ function onlyComment(name, before, rest) {
   return rest.startsWith('//') || (rest.startsWith('/*') && !/\*\/\s*\S/.test(rest));
 }
 
+// The expected output of a program, as one long string in a test: a line with a single string that ends with it.
+const ONE_STRING = /^[^"'`]*(["'])(?:(?!\1)[^\\]|\\.)*\1[\s)\],;]*$/;
+const RUNS_TEXT = /\b(?:eval|exec|system|popen|spawn|subprocess|Function|compile|curl|wget|powershell|child_process|__import__)\b/i;
+
+// outside a string no program goes on with \n, a colour code or the line of a table, so the gap is really inside of it
+const isOutput = (line, rest) => /^(?:\\(?:n|x1b|u001b|033)|[\u2500-\u257f])/i.test(rest) && ONE_STRING.test(line) && !RUNS_TEXT.test(line);
+
 function hidesCode(name, added) {
   if (BINARY.test(name)) return SCRIPT.test(added);
   const shell = WORKFLOW.test(name) || MAKEFILE.test(name);
@@ -64,7 +73,7 @@ function hidesCode(name, added) {
       if (column < 200) continue;
       const at = 1 + gap.index + gap[0].length;
       const rest = line.slice(at).trimEnd();
-      if (rest.length >= 20 && (shell ? /[(=[|;&$]/ : /[(=[]/).test(rest) && !onlyComment(name, line.slice(1, at), rest)) return true;
+      if (rest.length >= 20 && (shell ? /[(=[|;&$]/ : /[(=[]/).test(rest) && !(!shell && isOutput(line.slice(1).trimEnd(), rest)) && !onlyComment(name, line.slice(1, at), rest)) return true;
       break;
     }
   }
@@ -121,6 +130,16 @@ function runsSomething(patch) {
   return false;
 }
 
+/** Are all variables encoded where they are read? In the bundle of a whole program the two have nothing to do with each other. */
+function encodesEnv(text) {
+  for (const m of text.matchAll(new RegExp(WHOLE_ENV, `g${WHOLE_ENV.flags}`))) if (ENCODED.test(text.slice(Math.max(0, m.index - 300), m.index + 300))) return true;
+  return false;
+}
+
+/** Does one of these scripts run the file, and not only copy it? */
+const startsFile = (scripts, name) => [...scripts.matchAll(/\b(?:node|bun|deno|tsx|ts-node|python3?|(?:ba|z)?sh)\s{1,3}((?:[^\s"'&|;\\]{1,200}\s{1,3}){0,4}[^\s"'&|;\\]{1,200})|["&|;]\s{0,3}\.\/([^\s"'&|;\\]{1,200})/g)]
+  .some((m) => (m[1] ?? m[2]).split(/\s+/).some((word) => word.split('/').pop() === name));
+
 const addsTarget = (added, removed) => /^\+\s{0,40}(?:"?on"?:.{0,200}\b)?pull_request_target\b/m.test(added) && !/\bpull_request_target\b/.test(removed);
 
 function weakensWorkflow(added, removed) {
@@ -161,13 +180,13 @@ export function analyzeFiles(files) {
     }
     if (hidesCode(f.filename, added)) hits.add('hidden-code');
     if (CODE.test(f.filename) && new Set(added.match(SCRAMBLED)).size >= 5) hits.add('scrambled-code');
-    if (NAME_CODE.test(f.filename) && f.status !== 'removed') hits.add('workflow-code');
+    if (NAME_CODE.test(f.filename.replace(TYPE_NAME, '')) && f.status !== 'removed') hits.add('workflow-code');
     if (added && !VENDORED.test(f.filename)) {
       const now = added.replace(/^\+/gm, '');
       if (PACKAGE.test(f.filename) && [...added.matchAll(INSTALL_HOOK)].some((m) => INLINE_CODE.test(m[1]))) hits.add('install-code');
       const steals = (WHOLE_ENV.test(now) || TOKEN_STORE.test(now)) && NETWORK.test(now);
       if ((isSelfRun(f.filename) && (steals || DECODE_RUN.test(now))) || ((CODE.test(f.filename) || isSelfRun(f.filename)) && OTHER_PROCESS.test(now))) hits.add('secret-reader');
-      if ((CODE.test(f.filename) || isSelfRun(f.filename)) && WHOLE_ENV.test(now) && (ENCODED.test(now) || (steals && scripts.includes(f.filename.split('/').pop())))) hits.add('secret-reader');
+      if ((CODE.test(f.filename) || isSelfRun(f.filename)) && WHOLE_ENV.test(now) && (encodesEnv(now) || (steals && startsFile(scripts, f.filename.split('/').pop())))) hits.add('secret-reader');
       // the build of a Python project then runs code from the pull request itself
       if (/(?:^|\/)pyproject\.toml$/.test(f.filename) && /^\s{0,10}backend-path\s{0,3}=/m.test(now)) hits.add('check-by-hand');
     }
