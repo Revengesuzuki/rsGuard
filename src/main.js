@@ -104,6 +104,20 @@ async function act(r, o) {
   return done.length ? done : [said ? 'none (already reported)' : 'none (already labelled)'];
 }
 
+/**
+ * Has a maintainer put the ignore label on the thread after this version of the post was there? The label says nothing about
+ * what somebody posts or edits later, and nothing about files, because GitHub does not say when they were pushed.
+ */
+async function approved({ item }, { gh, repo, ignoreLabel }) {
+  if (!ignoreLabel || item.files || !(item.threadId || item.number)) return false;
+  const thread = await gh.thread(repo, item);
+  if (!thread?.labels.some((l) => sameLabel(l, ignoreLabel))) return false;
+  // an issue form can come with labels, and then its author has set them
+  const at = Math.max(0, ...thread.events.labelled.filter((e) => sameLabel(e.name, ignoreLabel) && e.by?.__typename === 'User' && e.by.login !== item.login).map((e) => e.at));
+  const post = await gh.state(item.nodeId);
+  return !post.deleted && Math.max(post.editedAt, Date.parse(item.createdAt), ...(item.title === undefined ? [] : thread.events.renamed)) < at;
+}
+
 /** What protect mode would do, in words. A trial stands for both workflows, so it counts everything. */
 function forecast(r, o) {
   const want = decide(r, { hideAt: o.hideAt });
@@ -157,6 +171,7 @@ async function main() {
   // read them all now, a mistake must not show up halfway
   const alerts = yes('alert-issue');
   const whole = yes('whole-thread');
+  const approval = yes('maintainer-approval');
   const notes = [];
   const alarms = []; // rsGuard does less than its owner thinks
   if (o.warnAt > o.hideAt) notes.push(`"warn-at" (${o.warnAt}) is higher than "hide-at" (${o.hideAt}), so a post between the two is hidden or not mentioned at all.`);
@@ -276,6 +291,13 @@ async function main() {
     await handle(late.items);
   }
 
+  if (approval) {
+    for (const row of rows) {
+      row.ok = await approved(row.r, o).catch((e) => { gh.problems.add(`approval of a post (${e.message})`); return false; });
+      if (row.ok) row.done = `none (a maintainer approved it with the label ${o.ignoreLabel})`;
+    }
+  }
+  const flagged = rows.filter((row) => !row.ok);
   if (left) alarms.push(`max-actions (${maxActions}) was reached, so ${left} flagged post(s) are still as they were. ${o.sweep && !stateFile ? 'Start the sweep again to go on with them.' : 'The next sweep goes on with them.'}`);
 
   await confirm(o).catch((e) => errors.push(e.message));
@@ -292,7 +314,7 @@ async function main() {
   missed.push(...gh.problems);
 
   // logs and summaries are public, so the post itself never goes in here
-  const head = `Checked ${items.filter((i) => !i.hidden).length} post(s), flagged ${rows.length}.`;
+  const head = `Checked ${items.filter((i) => !i.hidden).length} post(s), flagged ${flagged.length}.${rows.length > flagged.length ? ` A maintainer approved ${rows.length - flagged.length} more.` : ''}`;
   const lines = ['## rsGuard', '', `${head} Mode: \`${mode}\`.`, ...notes.flatMap((n) => ['', n])];
   const line = (s) => String(s).replace(/[\r\n%]/g, ' ');
   const help = advice([...missed, ...errors], mode === 'protect', event);
@@ -335,12 +357,12 @@ async function main() {
   console.log(head);
   for (const n of notes) console.log(`::notice::${line(n)}`);
   // GitHub shows the first 10 warnings of a step, so what was found comes first
-  for (const { r, done } of rows) console.log(`::warning::${r.verdict} (${r.score}) ${line(r.item.url)} - ${r.signals.map((s) => s.id).join(', ')} - action: ${line(done)}`);
+  for (const { r, done } of flagged) console.log(`::warning::${r.verdict} (${r.score}) ${line(r.item.url)} - ${r.signals.map((s) => s.id).join(', ')} - action: ${line(done)}`);
   for (const a of alarms) console.log(`::warning::${line(a)}`);
   for (const m of missed) console.log(`::warning::rsGuard did not check all ${line(m)}`);
   if (process.env.GITHUB_OUTPUT) {
-    const result = rows.length ? 'flagged' : missed.length || errors.length || unsure || (!items.length && !o.sweep) ? 'unchecked' : 'not-flagged';
-    tell(result, `flagged=${rows.length}\nscore=${Math.max(0, ...rows.map(({ r }) => r.score))}\nstate-changed=${o.state.changed}\n`);
+    const result = flagged.length ? 'flagged' : missed.length || errors.length || unsure || (!items.length && !o.sweep) ? 'unchecked' : 'not-flagged';
+    tell(result, `flagged=${flagged.length}\nscore=${Math.max(0, ...flagged.map(({ r }) => r.score))}\nstate-changed=${o.state.changed}\n`);
   }
   // these need a person, so do not end with a green check
   if (badRelease) throw new Error(`A release looks like malware: ${badRelease.r.item.url}`);

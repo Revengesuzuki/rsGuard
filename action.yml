@@ -34,6 +34,9 @@ inputs:
   whole-thread:
     description: Also read the rest of the issue or pull request that a new post belongs to, for a workflow that hands the thread to an AI assistant
     default: 'false'
+  maintainer-approval:
+    description: With "true", a post no longer counts as flagged when a maintainer put the ignore label on the thread after it was posted or last edited. Later posts, edits and the files of a pull request still count.
+    default: 'false'
   allow:
     description: Extra trusted install addresses, separated by commas or spaces. A hostname, or a hostname with a path prefix. Commands in your README are trusted already.
     default: ''

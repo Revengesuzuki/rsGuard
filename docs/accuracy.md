@@ -367,6 +367,29 @@ before.
 This version also prepares the phrases of the other languages later than before. To see that nothing else changed, both ways ran
 on about 267,000 stored posts with letters or signs outside ASCII, with 14 questions about each. All answers were the same.
 
+## Check of version 2.5.0
+
+On 24 December 2026 two rules were written for texts that 2.4.1 missed. `fake-notice` was made with a wave of fake sign-in alerts from
+15 March 2025: seven accounts opened 1,356 issues with one text in an hour. 2.4.1 gave them no points, and now all of them get a
+label. A second text, posted 1,467 times the next day at 12:00 UTC, already got one because its address imitates GitHub.
+
+`wallet-prize` was made from a [report](https://www.ox.security/blog/openclaw-github-phishing-crypto-wallet-attack/) and
+invented samples. None of the hours below had such a post, so nothing shows yet that it finds real ones.
+
+Both ran on hours that no check had used. After the first 300 hours `wallet-prize` was made narrower, so 200 others followed:
+
+| | First run | Second run |
+|---|---:|---:|
+| Posts | 2,051,096 | 1,337,800 |
+| `fake-notice` | 294 | 1 |
+| `wallet-prize` | 3 | 0 |
+| Honest posts among them | 3 | 1 |
+
+The 294 are the second text again, an hour later, and 2.4.1 labelled them too. The three honest ones are two updates of a package and
+a list of changes, long texts in which words such as "tokens", "claim" and "you won't" are far apart. The words must now be close together. The honest one in
+the second run is only a link to GitHub's own bug bounty on another site. That site is now allowed, and the name of a link no longer counts
+as an alert. Both changes came after the runs and can only take labels away. Texts like these are in `corpus/benign.jsonl`. No post in these hours changed because of the new words of `urgent-alert`.
+
 ## What to keep in mind
 
 - The archive does not say who is a member of a project. Only owners were left out, so many posts counted here would have
@@ -380,7 +403,7 @@ on about 267,000 stored posts with letters or signs outside ASCII, with 14 quest
 
 ## Samples in this repository
 
-`npm run benchmark` runs 170 malicious and 162 harmless samples. They were written for this project, so they only show that
+`npm run benchmark` runs 175 malicious and 175 harmless samples. They were written for this project, so they only show that
 nothing broke. They carry a `¦` inside commands and addresses, and no name in them resolves to a live download.
 
 [Back to rsGuard](../README.md)
