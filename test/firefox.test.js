@@ -1,3 +1,7 @@
+// rsGuard. Copyright (C) 2026 Revengesuzuki
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Additional terms: see NOTICE
+
 // The whole extension in Firefox, with real keys, a real mouse and the menu of Firefox itself.
 // Needs geckodriver. GECKODRIVER and FIREFOX can name both programs when they are not in the path.
 import test from 'node:test';

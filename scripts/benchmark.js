@@ -1,3 +1,7 @@
+// rsGuard. Copyright (C) 2026 Revengesuzuki
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Additional terms: see NOTICE
+
 // Usage: node scripts/benchmark.js [--verbose]
 import { analyze, verdict } from '../engine/detector.js';
 import { loadCorpus } from './corpus.js';

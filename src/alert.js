@@ -1,3 +1,7 @@
+// rsGuard. Copyright (C) 2026 Revengesuzuki
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Additional terms: see NOTICE
+
 // One issue for the maintainers, off by default. It lists what rsGuard did in a wave of
 // attacks, with links and without a word of the lures themselves.
 const MARK = '<!-- rsguard2 alert -->';

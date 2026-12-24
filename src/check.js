@@ -1,3 +1,7 @@
+// rsGuard. Copyright (C) 2026 Revengesuzuki
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Additional terms: see NOTICE
+
 // Looks at the setup of rsGuard in a repository and changes nothing. What it cannot see it calls
 // "cannot tell", because a wrong "all fine" is worse than no check.
 const USES = /^revengesuzuki\/rsguard(\/\.github\/workflows\/[\w.-]+)?@(\S+)$/i;

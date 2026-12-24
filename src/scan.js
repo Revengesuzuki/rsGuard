@@ -1,3 +1,6 @@
+// rsGuard. Copyright (C) 2026 Revengesuzuki
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Additional terms: see NOTICE
 import { analyze, installAddresses, verdict } from '../engine/detector.js';
 import { analyzeFiles, needsLook, unseen } from '../engine/files.js';
 import { repeatedPosts } from '../engine/similar.js';

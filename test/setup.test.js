@@ -1,3 +1,7 @@
+// rsGuard. Copyright (C) 2026 Revengesuzuki
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Additional terms: see NOTICE
+
 // The first hours with rsGuard: settings, error messages, the summary and the setup check.
 import test from 'node:test';
 import assert from 'node:assert/strict';

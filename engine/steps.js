@@ -1,3 +1,7 @@
+// rsGuard. Copyright (C) 2026 Revengesuzuki
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Additional terms: see NOTICE
+
 // Finds a download in one step and the command that runs it in another. Each step looks
 // harmless alone: save a script, make it executable, start it.
 import { foldLookalikes, unfold } from './normalize.js';

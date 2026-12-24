@@ -1,3 +1,7 @@
+// rsGuard. Copyright (C) 2026 Revengesuzuki
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Additional terms: see NOTICE
+
 // Drives Firefox for the tests. It speaks the WebDriver protocol to geckodriver, so there is nothing to install with npm.
 import { spawn, spawnSync } from 'node:child_process';
 import { createServer } from 'node:net';

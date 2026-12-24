@@ -1,3 +1,7 @@
+// rsGuard. Copyright (C) 2026 Revengesuzuki
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Additional terms: see NOTICE
+
 // What rsGuard remembers, and where:
 //   its own comment in the thread   which posts and files it dealt with, and which steps are done
 //   the history of the thread       when it added a label, and whether a maintainer deleted its comment
