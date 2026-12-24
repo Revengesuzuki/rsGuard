@@ -61,7 +61,7 @@ const RUN_REQUEST = new RegExp(`\\b(?:run|execute|enter|use|type)\\s{1,3}(?:this
 const FAKE_CHECK = /\b(?:i(?:'|\s{1,3}a)m\s{1,3}not\s{1,3}a\s{1,3}robot|(?:re)?captcha\s{1,3}(?:verification|id)|verification\s{1,3}(?:id|code|hash)\s{0,3}[:#]|verify\s{1,3}(?:that\s{1,3})?you\s{1,3}are\s{1,3}(?:human|not)|cloudflare\s{1,3}(?:id|verification|ray))/i;
 const FIX_CLAIM = /\b(?:this|it|that|which)\s{1,3}(?:\w{1,10}\s{1,3})?(?:fixed|solved|resolved|cleared|sorted)\s{1,3}(?:it|this|that|my|the|everything|for\s{1,3}me)\b|\b(?:this|that)\s{1,3}(?:fixes|solves|resolves)\s{1,3}(?:it|the\s{1,3}(?:issue|problem|error|bug|crash))\b|\bit\s{1,3}worked\s{1,3}after\s{1,3}(?:i|that|this|running)\b|\b(?:fixed|solved|resolved|sorted|cleared)\s{1,3}(?:it|this|that|my\s{1,3}\w{1,15}|the\s{1,3}(?:same\s{1,3})?(?:issue|problem|error|bug|crash))\b|\b(?:worked|works|did\s{1,3}the\s{1,3}trick)\s{1,3}for\s{1,3}me\b|\b(?:hasn|haven)['’]?t\s{1,3}(?:\w{1,12}\s{1,3}){1,3}since\b|\bstopped\s{1,3}(?:right\s{1,3}after|completely|after\s{1,3}that)\b|\bto\s{1,3}fix\s{1,3}your\s{1,3}\w{1,12}\b|\b(?:download|use|try)\s{1,3}(?:the|this)\s{1,3}(?:patched|fixed|fix|patch)\b/i;
 const SAME_HERE = /\b(?:had|got|hit)\s{1,3}the\s{1,3}(?:exact\s{1,3})?same\b|\bsame\s{1,3}(?:issue|problem|bug|error|thing)\s{1,3}here\b/i;
-const URGENT = /\b(?:unusual|suspicious|unauthori[sz]ed)\s{1,3}(?:login|sign-?in|access|activity)|\b(?:update|patch|act)\s{1,3}immediately\b|\bcritical\s{1,3}(?:security\s{1,3})?(?:vulnerability|update|alert)\b|\bsecurity\s{1,3}(?:alert|vulnerability\s{1,3}detected)\b|\baccount\s{1,3}(?:will\s{1,3}be|has\s{1,3}been)\s{1,3}(?:suspended|locked|deleted|restricted|compromised)\b|\bgithub\s{1,3}(?:security|support|scanner)\s{0,3}(?:team|notice)?\b/i;
+const URGENT = /\b(?:unusual|suspicious|unauthori[sz]ed)\s{1,3}(?:login|sign-?in|access|activity)|\b(?:update|patch|act)\s{1,3}immediately\b|\bcritical\s{1,3}(?:security\s{1,3})?(?:vulnerability|update|alert|exploit)\b|\b(?:severe|serious)\s{1,3}(?:security\s{1,3})?(?:vulnerability|exploit)\b|\b(?:immediate|urgent)\s{1,3}(?:security\s{1,3})?(?:update|action|patch)\s{1,3}(?:is\s{1,3})?(?:required|needed|necessary)\b|\bsecurity\s{1,3}(?:alert|vulnerability\s{1,3}detected)\b|\baccount\s{1,3}(?:will\s{1,3}be|has\s{1,3}been)\s{1,3}(?:suspended|locked|deleted|restricted|compromised)\b|\bgithub\s{1,3}(?:security|support|scanner)\s{0,3}(?:team|notice)?\b/i;
 const PATCHED = /\b(?:patched|fixed|repaired|hot-?fix(?:ed)?|cracked)\s{1,3}(?:[\w.-]{1,14}\s{1,3}){0,2}(?:builds?|version|release|binary|binaries|exe|dll|zip|archive|installer|package|client|copy|apk|jar)\b|\b(?:download|grab|get|install)\s{1,3}(?:[\w.-]{1,12}\s{1,3}){0,2}(?:patch(?:ed)?|fix(?:ed)?|hot-?fix)\b/i;
 const PASSWORD = /(?:^|[^\p{L}\w-])(?:password|passcode|pass|pwd|pw)\s{0,3}(?:is\s|:|-\s|：)[\s*_`]{0,4}(?![!$<{(*[]|(['"])\1(?!\w))\S/imu;
 // "password: required" is an error message
@@ -133,6 +133,15 @@ const BODY_CODE = /\$\{IFS\}[^\n]{0,200}(?:curl|wget|(?:ba)?sh)\b|\$\((?:curl|wg
 const BODY_PIPE = /\$\(\s{0,3}(?:(?:echo|printf)\s[^\n|$]{1,100000}\|\s{0,3}(?:base64\s{1,3}(?:-d|-D|--decode)|xxd\s{1,3}-r)|(?:curl|wget)\s)[^\n|$]{0,300}\|\s{0,3}(?:sudo\s{1,3})?(?:ba|z)?sh\b[^\n)]{0,40}\)/i;
 
 // "Your private key was leaked, move the funds now"
+// What the links of a notice from GitHub are called. In a real one they lead to github.com.
+const ACCOUNT_PAGE = /\bgithub\b.{0,40}\b(?:support|security|settings|password|2fa|two-factor|authenticat\w{1,6}|account|verif\w{1,8}|log-?in|sign-?in)\b|\b(?:change|reset|update)\s{1,3}(?:your\s{1,3})?password\b|\bsecurity\s{1,3}(?:log|settings)\b|\b(?:2fa|two-factor)\b|\bactive\s{1,3}sessions\b|\b(?:verify|secure|restore|unlock)\s{1,3}(?:your\s{1,3})?(?:\w{1,10}\s{1,3})?(?:account|identity|access)\b/i;
+const FROM_GITHUB = /\byour\s{1,3}github\s{1,3}(?:account|password|profile)\b|\bgithub\s{1,3}(?:security|support|account)\b/i;
+const REAL_GITHUB = ['github.com', 'github.blog', 'githubstatus.com', 'githubapp.com', 'githubcopilot.com']; // anybody can have a page on github.io
+// surveys about GitHub, and its bug bounty
+const NO_COPY = /^(?:hackerone\.com|forms\.gle|docs\.google\.com|forms\.office\.com|\w{1,40}\.typeform\.com)$/;
+const PICKED = /\b(?:you|your\s{1,3}(?:github\s{1,3})?(?:account|profile|wallet))\s{0,3}(?:have\s{1,3}been|has\s{1,3}been|were|was|are|is|'ve\s{1,3}been|'re)\s{1,3}(?:\w{1,12}\s{1,3}){0,2}(?:selected|chosen|eligible|qualified|allocated|awarded|rewarded)\b|\bcongratulations\b|\byou(?:'ve|\s{1,3}have)?\s{1,3}won\b(?!['’]t)|\b(?:selected|chosen|chose|picked)\s{1,3}(?:you|(?:\w{1,12}\s{1,3})?(?:developers|contributors))\b/i;
+const PRIZE = /\b(?:airdrops?|giveaway)\b|\b(?:tokens?|coins?|(?:get|receive|claim)\s{1,3}(?:the\s{1,3})?\$?\w{2,14})\s{1,3}allocation\b|\b(?:free|worth\s{1,3}(?:of|in))\s{1,3}(?:\$?\w{1,12}\s{1,3})?(?:tokens?|coins?)\b|\$\s{0,2}\d[\d,.]{0,12}k?\s{1,3}(?:in|of|worth)\s{1,3}(?:\$?\w{1,12}\s{1,3}){0,2}(?:tokens?|coins?)\b|\$[A-Z]{3,8}\s{1,3}(?:tokens?|coins?|airdrop|rewards?)\b/i;
+const GIVE_WALLET = /\bclaim\b[^\n]{0,60}\b(?:tokens?|airdrop|allocation|rewards?|bonus|share|coins?)\b|\b(?:connect|link|verify)\s{1,3}(?:(?:your|a|the)\s{1,3})?(?:\w{1,12}\s{1,3})?wallet\b/i;
 const WALLET = /\b0x[0-9a-f]{40}\b|\bbc1[0-9a-z]{25,60}\b/i;
 const WALLET_KEY = /\b(?:(?:seed|recovery)\s{1,3}phrases?|mnemonics?|private[\s-]{1,3}keys?)\b/i;
 const MOVE_FUNDS = /\b(?:move|transfer|send|migrate|withdraw)\s{1,3}(?:[\w']{1,12}\s{1,3}){0,4}(?:funds?|assets?|coins?|tokens?|balances?|them|crypto|money|wallets?)\b[^.\n]{0,60}\b(?:immediately|now|urgent\w{0,3}|asap|right\s{1,3}away|at\s{1,3}once|within|before|to\s{1,3}an?\s{1,3}(?:\w{1,10}\s{1,3})?(?:fresh|new|safe|secure))\b/i;
@@ -506,6 +515,24 @@ function linkSignals(text, all, repo, isSafe, isOpening, accountAgeDays, title) 
     const sure = count(SHADY);
     const isNew = typeof accountAgeDays === 'number' && accountAgeDays < 60;
     if (sure >= (isNew ? 2 : 3) || (sure && isNew && sure + count(GAMBLING) >= 4)) hits.add('shady-ad');
+  }
+  const announced = `${title ?? ''}\n${own}`;
+  const words = announced.replace(/\[[^\]\n]{0,200}\]\([^)\n]{0,500}\)/g, ' '); // the name of a link is no alert
+  if (FROM_GITHUB.test(announced) && (URGENT.test(words) || says('alert', words))) {
+    for (const m of own.matchAll(/\[([^\]\n]{3,160})\]\(\s{0,3}<?(https?:\/\/[^\s)>]{3,500})/gi)) {
+      if (!ACCOUNT_PAGE.test(m[1])) continue;
+      const host = outside.find((u) => m[2].toLowerCase().includes(u.hostname))?.hostname;
+      if (host && !inList(host, REAL_GITHUB) && !NO_COPY.test(host)) { hits.add('fake-notice'); break; }
+    }
+  }
+  // close together, because release notes have all of these words somewhere
+  if (outside.length) {
+    for (const m of announced.matchAll(new RegExp(PICKED, 'gi'))) {
+      const near = announced.slice(Math.max(0, m.index - 400), m.index + 600);
+      if (!PRIZE.test(near)) continue;
+      const people = (near.match(/(?<![\w/`.])@[a-z\d]/gi) ?? []).length;
+      if (GIVE_WALLET.test(near) || people >= 8 || outside.some((u) => isShort(u) && near.includes(u.hostname))) { hits.add('wallet-prize'); break; }
+    }
   }
   if (own.length < 12_000 && recoversCoins(`${title ?? ''}\n${own}`)) hits.add('coin-recovery');
   if (/\bgithub\.com\/login\/oauth\/authorize\b[^\s]{0,40}\bclient_id=/i.test(text)) hits.add('oauth-link');

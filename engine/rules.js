@@ -67,6 +67,8 @@ export const RULES = [
   r('shady-ad', 40, 'content', 'account', 'github', 'Advertises betting, sex or personal data of others'),
   r('coin-recovery', 40, 'content', 'account', 'github', 'Advertises somebody who gets lost or stolen coins back'),
   r('support-chat', 40, 'content', 'account', 'github', 'Sends you to a "support" chat on a free web host'),
+  r('fake-notice', 40, 'content', 'account', 'github', 'Poses as a security notice from GitHub, but its links lead somewhere else'),
+  r('wallet-prize', 40, 'content', 'account', 'github', 'Says that you were picked for free coins and wants your wallet'),
   r('mass-mention', 10, 'content', 'lure', 'github', 'Many people mentioned next to an outside link'),
   r('fix-claim', 15, 'context', 'lure', 'github', 'Claims that the fix worked'),
   r('run-request', 15, 'context', 'lure', 'github', 'Asks you to run the command'),
