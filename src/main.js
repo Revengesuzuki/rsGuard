@@ -252,7 +252,7 @@ async function main() {
       const canHide = HIDEABLE.has(r.item.kind);
       if (r.item.kind !== 'release' && gh.token && i < maxActions * 10) {
         const inside = await gh.isInsider(repo, r.item.login);
-        if (inside) { rows.push({ r, done: 'none (the author can write to this repository)' }); settle(r, null); continue; }
+        if (inside) { rows.push({ r, ok: true, done: 'none (the author can write to this repository)' }); settle(r, null); continue; }
         if (inside === null && canHide && r.verdict === 'malicious') Object.assign(r, { verdict: 'suspicious', hold: 'unchecked' });
       }
       const plan = forecast(r, o);
@@ -292,7 +292,7 @@ async function main() {
   }
 
   if (approval) {
-    for (const row of rows) {
+    for (const row of rows.filter((x) => !x.ok)) {
       row.ok = await approved(row.r, o).catch((e) => { gh.problems.add(`approval of a post (${e.message})`); return false; });
       if (row.ok) row.done = `none (a maintainer approved it with the label ${o.ignoreLabel})`;
     }
@@ -314,7 +314,7 @@ async function main() {
   missed.push(...gh.problems);
 
   // logs and summaries are public, so the post itself never goes in here
-  const head = `Checked ${items.filter((i) => !i.hidden).length} post(s), flagged ${flagged.length}.${rows.length > flagged.length ? ` A maintainer approved ${rows.length - flagged.length} more.` : ''}`;
+  const head = `Checked ${items.filter((i) => !i.hidden).length} post(s), flagged ${flagged.length}.${rows.length > flagged.length ? ` ${rows.length - flagged.length} more came from people who can write here or were approved by a maintainer.` : ''}`;
   const lines = ['## rsGuard', '', `${head} Mode: \`${mode}\`.`, ...notes.flatMap((n) => ['', n])];
   const line = (s) => String(s).replace(/[\r\n%]/g, ' ');
   const help = advice([...missed, ...errors], mode === 'protect', event);
