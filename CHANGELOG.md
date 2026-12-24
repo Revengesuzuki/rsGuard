@@ -2,6 +2,10 @@
 
 ## 2.5.1
 
+Fixed first: when a lure arrived and no sweep had run for an hour, rsGuard hid it, labelled the thread and posted the warning, and then stopped
+with the error "object is not iterable". The files of the newest pull requests and the issue for the maintainers were skipped, and the run
+ended red without a summary. 2.4.1 and 2.5.0 do this too.
+
 No comment is hidden that 2.5.0 leaves visible, unless it stands behind a very long HTML comment or is one of many copies. The rest asks for
 a review:
 
@@ -13,12 +17,16 @@ a review:
 - `unknown-script`: a reply whose PowerShell command runs a script from an unknown address gets the label, whatever its language and however
   old the account is. Until now an old account needed words that rsGuard knows.
 - New rule `phone-scam`: you were charged for something, call this number.
-- New rule `agent-secret`: tells an AI assistant to drop its rules and to give out secrets. In HTML comments, a polite request to an assistant for
-  a secret counts too.
+- New rule `agent-secret`: tells an AI assistant to give out secrets or to install something first. It knows the texts of published attacks, among
+  them the issue title that got the assistant of Cline to install a stranger's package in January 2026. In HTML comments, a polite request to an
+  assistant for a secret counts too.
+- `wallet-prize` also knows offers of funding or staking rewards that want your wallet or a "refundable deposit", when they are sent to many people or
+  to "GitHub contributors". 2.5.0 missed all of the fake Gitcoin, Y Combinator, Aave and Kamino offers of September 2025 and nearly half of the
+  fake OpenClaw airdrops of March 2026.
 - `secret-reader` finds code that prints all environment variables in encoded form, in any script, and a new script that a line in `package.json`
   starts. A Python project that builds itself with code from the pull request gets `check-by-hand`.
 - Fewer false alarms about the files of a pull request. The bundled code of a GitHub Action got the label `secret-reader` because of a comment in
-  GitHub's own `@actions/core`, C# files such as ``List`1.cs`` got `workflow-code`, and long lines of
+  GitHub's own `@actions/core`, C# files such as ``List`1.cs`` and snapshots with one word in backticks in their name got `workflow-code`, and long lines of
   expected output in a test got `hidden-code`.
 - A post by somebody who can write to the repository no longer sets the output `result` to `flagged`.
 

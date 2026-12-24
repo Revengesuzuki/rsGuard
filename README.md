@@ -15,7 +15,7 @@ needs no AI service, no API key and no server.
 
 On 725,352 real posts from 120 randomly chosen days, version 1.0.0 hid two. Both were attacks. Checks of later versions on
 other days found four honest comments that were hidden, and each mistake was fixed in the next version. The newest rules
-only ask for a review. On 10.7 million posts that no check had used, they labelled 15 honest ones. Eight of these mistakes are fixed.
+only ask for a review. On 12.1 million posts that no check had used, they labelled 15 honest ones. Eight of these mistakes are fixed.
 [How that was measured](docs/accuracy.md)
 
 ## One fake fix, taken apart
@@ -201,7 +201,7 @@ behind codes such as `%2E`, and archives from new accounts with a random name or
 
 Fake security alerts with a link that gives an app access to your GitHub account, or whose links to "GitHub Support" and
 "change your password" lead somewhere else. Replies that send you to a "support" chat on a free web host, issues that tell you
-to move the money of a leaked wallet, news that you were picked for free coins, and invoices with a number to call. Offers of side income that want to
+to move the money of a leaked wallet, offers of free coins or funding that want your wallet, and invoices with a number to call. Offers of side income that want to
 continue in a private call get a label too. Some of them ask you to sit in job interviews for somebody else. Ads for people who
 get lost or stolen coins back, for betting, for sex or for the personal data of others get one as well.
 </details>
