@@ -28,6 +28,6 @@ whether the extension still finds the posts. `node scripts/live-check.js` does t
 `engine/languages.js` lists the phrases for each language, and explains how to write one. If you speak one of them, tell us
 what a real person would say instead. Add a lure and a warning in that language to the samples.
 
-Patterns must have upper limits, such as `{0,200}` instead of `*`, so a hostile comment cannot stall the check. Do not copy rules from projects with a stricter license than MIT.
+Patterns must have upper limits, such as `{0,200}` instead of `*`, so a hostile comment cannot stall the check. Do not copy rules from projects whose license is not compatible with GPL-3.0.
 
 [Back to rsGuard](README.md)

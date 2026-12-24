@@ -3,7 +3,7 @@
 # Malware is posted as bug fixes. rsGuard finds it.
 
 [![Tests](https://github.com/Revengesuzuki/rsguard/actions/workflows/test.yml/badge.svg)](https://github.com/Revengesuzuki/rsguard/actions/workflows/test.yml)
-[![MIT license](https://img.shields.io/badge/license-MIT-a8443a)](LICENSE)
+[![License: GPL-3.0-or-later](https://img.shields.io/badge/license-GPL--3.0--or--later-a8443a)](LICENSE)
 
 Open an issue in a popular repository and you may get a reply within a minute: same error here, this command fixed it.
 Run the command and you have installed malware. A researcher counted at least
@@ -272,8 +272,14 @@ Then please [report it](https://github.com/Revengesuzuki/rsguard/issues/new/choo
 
 Other tools do some things better. [docs/comparison.md](docs/comparison.md) says which.
 
+## License
+
+rsGuard is free software under the [GNU General Public License](LICENSE), version 3 or later. [NOTICE](NOTICE) has additional terms: copies
+keep the author's name and the link to this project, and a changed version says that it was changed and does not pose as the original.
+Versions up to 2.5.0 stay under the MIT license they were released with.
+
 ---
 
-[Sources](docs/sources.md) | [Report a vulnerability](SECURITY.md) | [Changelog](CHANGELOG.md) | [MIT license](LICENSE)
+[Sources](docs/sources.md) | [Report a vulnerability](SECURITY.md) | [Changelog](CHANGELOG.md) | [GPL-3.0-or-later](LICENSE)
 
 <sub>rsGuard is not affiliated with GitHub.</sub>
