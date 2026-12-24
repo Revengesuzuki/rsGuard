@@ -1,3 +1,7 @@
+// rsGuard. Copyright (C) 2026 Revengesuzuki
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Additional terms: see NOTICE
+
 // Official install scripts, collected from the projects' own docs in December 2026.
 //
 // Use a path wherever visitors can publish something on the same host. claude.ai

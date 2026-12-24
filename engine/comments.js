@@ -1,3 +1,7 @@
+// rsGuard. Copyright (C) 2026 Revengesuzuki
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Additional terms: see NOTICE
+
 // Finds the HTML comments in a post, the way GitHub's Markdown sees them. A <!-- in code,
 // after a backslash or without an end in the middle of a sentence is plain text there.
 // When in doubt a comment stays in the text, so nobody can make a command disappear from it.
