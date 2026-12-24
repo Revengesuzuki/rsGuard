@@ -1,3 +1,7 @@
+# rsGuard. Copyright (C) 2026 Revengesuzuki
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Additional terms: see NOTICE
+
 # Once a week, and by hand from the Actions tab. Says whether the browser extension still fits the pages of GitHub.
 name: live check
 on:
