@@ -1,3 +1,7 @@
+// rsGuard. Copyright (C) 2026 Revengesuzuki
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Additional terms: see NOTICE
+
 // Hiding, warning and labelling are three separate decisions. A post that has to stay
 // visible can still get the warning, whatever its text says about itself.
 

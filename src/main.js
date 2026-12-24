@@ -1,3 +1,6 @@
+// rsGuard. Copyright (C) 2026 Revengesuzuki
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Additional terms: see NOTICE
 import { appendFileSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { REACHES_SECRETS, alert } from './alert.js';
