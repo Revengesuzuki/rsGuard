@@ -1,3 +1,7 @@
+// rsGuard. Copyright (C) 2026 Revengesuzuki
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Additional terms: see NOTICE
+
 // The samples carry a "¦" inside every command and address, so nothing in this
 // repository works when someone copies it.
 import { readFileSync } from 'node:fs';

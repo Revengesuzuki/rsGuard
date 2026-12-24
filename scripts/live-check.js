@@ -1,3 +1,7 @@
+// rsGuard. Copyright (C) 2026 Revengesuzuki
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Additional terms: see NOTICE
+
 // Does the extension still fit the pages of GitHub? Opens a few public pages in Firefox, without an account, and only reads.
 // It adds an invented lure to a post in its own browser window, where nobody else sees it, and looks whether the extension
 // notices. Posts are found by their words and not by class names, so a page that GitHub has rebuilt fails here.
