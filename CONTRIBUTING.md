@@ -32,7 +32,8 @@ The examples and the shared workflow name the version, so on `main` they must ne
 2. Open the release page and get through the login check of GitHub first. It can ask for your phone.
 3. Then merge, wait for the tests on `main` and publish at once.
 4. If publishing has to wait after the merge, make a branch with the name of the tag, such as `v2.5.0`, from the same commit. `uses:` accepts it like
-   a tag. Delete it right before you publish.
+   a tag. Delete it right before you publish. While both exist, `uses:` takes the tag, but the pages of GitHub show the branch. So a
+   link to a file of a release says `blob/refs/tags/v2.5.0/`.
 
 ## Correct a language
 
