@@ -486,8 +486,8 @@ Of their 236,717 posts 1,843 say "it worked" according to 2.5.0 and 1,699 accord
 
 ### Honest posts in other languages
 
-On 25 December 2026 the rules of 2.5.1 ran on 400 random hours from October 2024 to December 2026 that no check had used. Of their 1,105,875 posts 101,119 are in one of
-the 16 other languages that rsGuard knows, 58,596 of them comments and reviews that it could hide. It hid none. Every labelled post was read:
+On 25 December 2026 the rules of 2.5.1 ran on 400 random hours from October 2024 to December 2026 that no check had used. Of their 1,105,875 posts 101,092 are in one of
+the 16 other languages that rsGuard knows, more than 58,500 of them comments and reviews that it could hide. It hid none. Every labelled post was read:
 
 | Language | Posts | Labelled | Honest among them |
 |---|---:|---:|---:|
@@ -506,7 +506,7 @@ the 16 other languages that rsGuard knows, 58,596 of them comments and reviews t
 | Ukrainian | 260 | 0 | 0 |
 | Turkish | 216 | 0 | 0 |
 | Arabic | 117 | 0 | 0 |
-| Hindi | 36 | 0 | 0 |
+| Hindi | 9 | 0 | 0 |
 
 The honest ones are two installers, a report about an installer, two test builds in a `fix.zip` on a file-sharing site, a guide with a link to one, a reply that
 quotes such a link, and two long texts by an AI. No word in the lists turned out to be wrong, so the rules stay as they are. The others are ads for
@@ -518,18 +518,22 @@ A program ([eld](https://github.com/nitotm/efficient-language-detector-js)) and 
 that and are not in the table. Many of the Indonesian posts are copies of a few templates. In the last five rows there are so few posts that a missing false alarm says
 little, so four of these languages got a second run below. No fake fix turned up in these languages, so how well the word lists catch one is still unknown.
 
-Later that day Turkish, Arabic, Hindi and Ukrainian were searched for in 2,400 more hours, again from October 2024 to December 2026 and not used by any check. Only
-lines with letters that these languages have and English and Russian lack were read, so posts written without them are missing.
+Later that day Turkish, Arabic, Hindi and Ukrainian were searched for in 2,400 more hours from October 2024 to December 2026, and then Hindi and Ukrainian in 3,670 hours
+from January 2024 on. No check had used any of them. Only lines with letters that these languages have and English and Russian lack were read, so posts written without
+them are missing.
 
-| Language | New posts | Labelled | Honest among them | Both runs together | True rate, with 95% confidence |
-|---|---:|---:|---:|---:|---:|
-| Ukrainian | 2,039 | 2 | 0 | 2,299 | below 1 in 767 |
-| Turkish | 1,211 | 0 | 0 | 1,427 | below 1 in 476 |
-| Arabic | 569 | 0 | 0 | 686 | below 1 in 229 |
-| Hindi | 255 | 0 | 0 | 291 | below 1 in 97 |
+| Language | First run | Second run | Third run | Together | Labelled | Honest among them | True rate, with 95% confidence |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| Ukrainian | 260 | 2,039 | 3,695 | 5,994 | 2 | 0 | below 1 in 2,001 |
+| Turkish | 216 | 1,211 | not run | 1,427 | 0 | 0 | below 1 in 476 |
+| Arabic | 117 | 569 | not run | 686 | 0 | 0 | below 1 in 229 |
+| Hindi | 9 | 24 | 33 | 66 | 0 | 0 | below 1 in 22 |
 
 Both labels are on ads for casinos. If every account were a day old, one honest post would get a label, an Arabic mail reply about a file. No rule was changed.
-A few of the posts counted here are in another language: some Sanskrit counts as Hindi.
+
+An earlier version of this page gave 291 posts for Hindi after two runs. Most of those were Sanskrit, from a few projects that publish old texts, and the program that tells the languages apart called them
+Hindi. All 590 such posts of the three runs were sorted again by common Hindi words, and what was left was read one by one. In more than 6,000 hours there are only 66, so
+rsGuard can hardly be measured in Hindi.
 
 ### Files of pull requests
 
@@ -554,16 +558,32 @@ snapshots with a package name in backticks in the file name. One word alone in b
 
 ### The extension on the pages of GitHub
 
-On 25 December 2026 `scripts/live-check.js` opened public pages of GitHub in Firefox 162 and in Chromium 159, both without a window. Chromium
-loaded the unpacked `rsguard-extension.zip`. The pages are a list of issues, an issue, a pull request with its commits and files, a discussion, a commit, a README, a wiki and a
-gist. The script puts an invented lure into them that nobody else sees. All 87 checks passed in both. They include going from the list to an issue
-without a reload, comments that arrive later, and the light and the dark theme, where the text of the warning has a contrast of at least 6.1. In the run before, Chromium did
-not get the older comments of the issue after one click on the button. Why is not known. The script now clicks again and says so.
+On 25 December 2026 `scripts/live-check.js` opened public pages of GitHub in five browsers, all without a window and with a new, empty profile: Firefox 162, Chromium 159 and
+Google Chrome 159 on Linux, Google Chrome 159 and Edge 159 on Windows. The pages are a list of issues, an issue, a pull request with its commits and files, a discussion, a commit, a
+README, a wiki and a gist. The script puts an invented lure into them that nobody else sees. All 83 checks passed in each browser. They include going from the list to
+an issue without a reload, comments that arrive later, and the light and the dark theme, where the text of the warning has a contrast of at least 6.1.
+
+In an earlier run one click on "Load more" brought no comments. That step was repeated 1,200 times:
+
+| What the script did before the click | Firefox | Chromium |
+|---|---:|---:|
+| Put a lure in, tried its menu, took it out and clicked at once | 19 of 180 missed | 0 of 60 |
+| The same and one more second before taking it out | 3 of 60 | 0 of 60 |
+| The same without the extension | 0 of 120 | 0 of 120 |
+| The same, and waited until the warning was gone | 0 of 120 | not run |
+| The same, and waited until the button stood still | 0 of 120 | 0 of 120 |
+| Only opened the page | 0 of 60 | 2 of 60 |
+| Only opened the page, without the extension | 0 of 60 | 1 of 60 |
+
+In each of the 25 the mouse hit something else, because the page moved between finding the button and pressing it, and a second click worked. GitHub scrolls smoothly and still loads
+parts of the page, which is enough in Chromium, with the extension and without. In Firefox it was the warning: it goes away when the script takes its lure out, and what is below moves up
+while the page is still scrolling. A reader sees that only when the text of a post changes in that moment. Without scrolling, both browsers keep the place: the button moved by 0 pixels
+when a warning came or went above it. So the extension stays as it is, and the script now waits until the page stands still.
 
 Not tried:
 
 - With an account. GitHub then builds some pages differently, and goes from a pull request to its files without a reload. Without an account it reloads there.
-- Google Chrome and Edge themselves. They take no extension from the command line, and **Load unpacked** needs somebody at the screen.
+- **Load unpacked** by hand in Google Chrome and Edge. The script installs the extension through the driver of the browser.
 - The colour themes that only an account can choose, such as high contrast.
 
 ### From 2.4.1 to 2.5.1
