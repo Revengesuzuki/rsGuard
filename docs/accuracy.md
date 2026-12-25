@@ -444,7 +444,7 @@ A fifth reading tried honest sentences on the same rules, such as "Is it safe to
 a label and no longer do. That change can only take labels away, so it was not measured again.
 A sixth reading, on 25 December 2026, looked at the phrases of the other languages. "No me funcionó", "nicht geholfen" and "не помогло" counted as "it worked", so
 an honest reply of a new account, with the command it had tried, would have been hidden. English had the same mistake in "this never fixed it for me". Such a
-post now only asks for a review. That was tried on 87 sentences written for it, not on the archive.
+post now only asks for a review. That was first tried on 87 sentences written for it, and [later on the archive](#it-did-not-work-in-the-archive).
 The same reading made `target-trigger` and `weaker-workflow` read the other ways to write the same setting, with quotes or as a list.
 A seventh reading on the same day found the same mistake in questions such as "Has anyone solved this?" and in "nobody has solved it". `target-trigger` and
 `weaker-workflow` had also read settings that stand in a comment.
@@ -454,6 +454,30 @@ From the ninth reading on, such sentences were put together from parts instead o
 corrected, most of them with "nothing", "none", "cannot" or "no longer". The last two readings changed nothing: 991 honest sentences in 16 languages, and
 336 lures in 16 languages, all of which are still found. On 7,206 texts mixed from the samples and the pages of this repository the verdict stayed the same as before.
 All of these sentences were written for the test, so somebody who knows a language will still find others.
+
+### "It did not work" in the archive
+
+On 25 December 2026 the phrases for "it worked" ran on 240 random hours of 2025 and 2026, one of them cut short by a broken download. The last 80 were
+opened after the corrections described below:
+
+| | First 160 hours | Other 80 hours |
+|---|---:|---:|
+| Posts | 335,359 | 171,885 |
+| Posts that say "it worked", according to 2.5.0 | 2,676 | 1,320 |
+| according to 2.5.1 | 2,499 | 1,227 |
+
+2.5.1 no longer counts 271 of the posts that 2.5.0 did. Most of them ask "have you solved it?" or report that something did not help. In about 20
+somebody did say that something had worked, at least partly. With such a post rsGuard is more careful than it has to be, and asks for a review.
+
+If every author had a new account, 2.5.0 would label two honest posts here because of such a sentence, and 2.5.1 neither. 2.5.0 would not
+have hidden an honest comment in these hours. Both versions hide the same two comments, which are lures of the December campaign.
+
+In 24 of the first hours, the 703 posts that still counted were searched for words such as "not" and "neither". Four of them were about something that did
+not work or worked only in part. "Doesn't appear to have fixed it" and "neither Sharp nor Jimp resolved it" are corrected.
+
+A typing mistake had kept "Das hat bei mir funktioniert" from counting in German. The corrected phrase ran on the 244 German posts with "bei mir" or
+"für mich" from 450 other hours, where 28 posts count instead of 18. All ten say that something works. Two that say it used to work were left out after a
+first try. In 81 such posts from 200 more hours it is seven instead of six. No verdict changed.
 
 ### Files of pull requests
 

@@ -34,6 +34,7 @@ disguise that is new here, or carries one of the new labels on top of a dangerou
   expected output in a test got `hidden-code`.
 - "It did not work" and "did it work?" no longer count as "it worked". In English and most of the other languages an honest reply such as "no me funcionó", with the command that
   was tried, could be hidden when the account was less than a week old. Now it only asks for a review. 2.4.1 and 2.5.0 do this too.
+- The German "Das hat bei mir funktioniert" counts as "it worked". A typing mistake in the list had kept it out.
 - A sweep reads up to 800 older comments of long discussions. It used to look at the last 40 of each, so a new reply below an older one was skipped without
   a word. When there are more, the summary says so.
 - `target-trigger` and `weaker-workflow` also read a setting that is written as a list or in quotes, and no longer one in a comment.
