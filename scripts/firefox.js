@@ -34,7 +34,8 @@ async function drive(command, args, alwaysMatch, env = {}) {
   const actions = (...list) => call('POST', `${at}/actions`, { actions: list });
   const key = (type, value) => ({ type, value });
   return {
-    version: capabilities.browserVersion,
+    version: `${capabilities.browserName} ${capabilities.browserVersion}`,
+    socket: capabilities.webSocketUrl,
     run,
     go: (url) => call('POST', `${at}/url`, { url }),
     post: (path, sent) => call('POST', `${at}${path}`, sent),
@@ -71,11 +72,25 @@ export async function openFirefox({ prefs = {} } = {}) {
   };
 }
 
-/** Chromium takes an extension only at its start, and Google Chrome not even then. */
+/** Chromium, and also Google Chrome and Edge, which take no extension from the command line. So WebDriver installs it. */
 export async function openChromium({ extension, binary, args = [] }) {
+  const edge = /msedge|microsoft-edge/i.test(binary);
   const sandbox = process.env.CI || process.getuid?.() === 0 ? ['--no-sandbox'] : [];
-  const f = await drive(process.env.CHROMEDRIVER ?? 'chromedriver', (port) => [`--port=${port}`], { browserName: 'chrome', 'goog:chromeOptions': {
-    binary, args: ['--headless=new', '--window-size=1280,900', `--disable-extensions-except=${extension}`, `--load-extension=${extension}`, ...sandbox, ...args],
-  } });
-  return { ...f, theme: (name) => f.post('/goog/cdp/execute', { cmd: 'Emulation.setEmulatedMedia', params: { features: [{ name: 'prefers-color-scheme', value: name }] } }) };
+  // the driver starts the browser with a new, empty profile and deletes it at the end
+  const [folder, name] = edge ? [process.env.EDGEWEBDRIVER, 'msedgedriver'] : [process.env.CHROMEWEBDRIVER, 'chromedriver']; // the machines of GitHub name the folder
+  const f = await drive(process.env.CHROMEDRIVER ?? (folder ? join(folder, name) : name), (port) => [`--port=${port}`], {
+    browserName: edge ? 'MicrosoftEdge' : 'chrome', webSocketUrl: true,
+    [edge ? 'ms:edgeOptions' : 'goog:chromeOptions']: { binary, args: ['--headless=new', '--window-size=1280,900', '--enable-unsafe-extension-debugging', '--remote-debugging-pipe', ...sandbox, ...args] },
+  });
+  if (extension) {
+    const socket = new WebSocket(f.socket);
+    const answer = await new Promise((done) => {
+      socket.onmessage = (m) => done(JSON.parse(m.data));
+      socket.onerror = () => done({ message: 'no connection' });
+      socket.onopen = () => socket.send(JSON.stringify({ id: 1, method: 'webExtension.install', params: { extensionData: { type: 'path', path: extension } } }));
+    });
+    socket.close();
+    if (!answer.result) { await f.close(); throw new Error(`The extension could not be installed: ${answer.message}`); }
+  }
+  return { ...f, theme: (name) => f.post(`/${edge ? 'ms' : 'goog'}/cdp/execute`, { cmd: 'Emulation.setEmulatedMedia', params: { features: [{ name: 'prefers-color-scheme', value: name }] } }) };
 }
