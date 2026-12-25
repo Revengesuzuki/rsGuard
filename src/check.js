@@ -55,9 +55,9 @@ export function readYaml(text) {
     let col = s.search(/\S/);
     let rest = s.slice(col);
     const wasOpen = depth > 0;
-    if (wasOpen || /^(?:-\s+)*(?:[^\s"'{[][^:]*:\s+|["'][^"']*["']:\s+)?[[{]/.test(rest)) for (const c of rest.replace(/"[^"]*"|'[^']*'/g, '')) depth += '[{'.includes(c) ? 1 : ']}'.includes(c) ? -1 : 0;
+    if (wasOpen || /^(?:-\s+){0,20}(?:[^\s"'{[][^:]*:\s+|["'][^"']*["']:\s+)?[[{]/.test(rest)) for (const c of rest.replace(/"[^"]*"|'[^']*'/g, '')) depth += '[{'.includes(c) ? 1 : ']}'.includes(c) ? -1 : 0;
     if (wasOpen) { lines.at(-1).text += ` ${rest}`; continue; }
-    for (let m; (m = /^-(?:\s+|$)/.exec(rest)); col += m[0].length, rest = rest.slice(m[0].length)) lines.push({ col, dash: true });
+    for (let m, n = 0; n < 20 && (m = /^-(?:\s+|$)/.exec(rest)); n++, col += m[0].length, rest = rest.slice(m[0].length)) lines.push({ col, dash: true });
     if (rest = rest.replace(/^&\S+\s*/, '')) lines.push({ col, text: rest });
     if (/(?:^|\s)[|>][-+\d]*$/.test(rest)) block = col;
   }
@@ -132,7 +132,7 @@ export function readWorkflow(text) {
   return {
     uses, events: new Set(EVENTS.filter((e) => e in on)),
     live: Object.keys(LIVE).filter((e) => e in on && (!on[e]?.types || [on[e].types].flat().includes(LIVE[e]))),
-    stored: /^[^#]*\bactions\/cache(?:\/save)?@/m.test(text),
+    stored: /^[^#\n]*\bactions\/cache(?:\/save)?@/m.test(text),
   };
 }
 
