@@ -30,10 +30,15 @@ const PS_HINT = /\b(?:powershell|pwsh|irm|iwr|iex|invoke-\w{3,20}|new-object|dow
 const FOLDER = '(?:\\/[\\w./-]{0,60}\\/)?';
 // "| python3 -c 'print(...)'" and "| python3 parse.py" only read the answer, unless the code runs what it gets
 const READS = `(?![\\d.]{0,5}\\s{1,5}(?:-m\\s{1,3}json\\.tool\\b|(?:-\\w{1,8}\\s{1,3}){0,3}-\\w{0,6}[cep]\\b(?![\\s\\S]{0,1500}(?:exec|eval|\\b(?:system|popen|spawn|subprocess|child_process|passthru|qx|vm|runpy|importlib|getattr|globals|__\\w{1,20}__|new\\s{1,3}function)\\b))|[\\w./~-]{1,100}\\.(?:py|m?js|rb|pl|php)\\b))`;
-const INTERPRETER = `(?:(?:sudo|doas|exec|nohup|command)\\s{1,5}(?:(?:-[ugp]\\s{1,3}[\\w-]{1,32}|-[\\w=-]{1,30})\\s{1,5}){0,4}){0,3}(?:${FOLDER}env\\s{1,5})?(?:\\w{1,40}=\\S{0,80}\\s{1,5}){0,4}${FOLDER}(?:(?:(?:ba|z|da|k|fi)?sh|osascript)\\b|(?:python3?|perl|ruby|node|php)\\b${READS})`;
+const STARTERS = 'sudo|doas|exec|nohup|command|time|timeout|nice|setsid|stdbuf|busybox';
+const INTERPRETER = `(?:[({]\\s{0,3}(?:cd\\s[^\\n|&;]{1,60}(?:&&|;)\\s{0,3})?)?(?:(?:${STARTERS})\\s{1,5}(?:(?:-[ugpn]\\s{1,3}[\\w-]{1,32}|-[\\w=-]{1,30}|\\d{1,6}[smhd]?)\\s{1,5}){0,4}){0,3}(?:${FOLDER}env\\s{1,5})?(?:\\w{1,40}=\\S{0,80}\\s{1,5}){0,4}["'\\\\]?${FOLDER}(?:(?:(?:ba|z|da|k|fi|a|c|tc)?sh|osascript)\\b|\\$\\{?SHELL\\b|(?:\\.|source)\\s{1,3}/dev/(?:stdin|fd/0)\\b|(?:python3?|perl|ruby|node|php)\\b${READS})`;
 // they pass on what they get
-const FILTERS = '(?:\\s{0,5}(?:tee|tac|rev|cat|head|tail|gunzip|gzip|zcat|xz|unxz|bunzip2|tr|sed|awk|grep|cut|jq|sort|iconv|dos2unix|base64|xxd|openssl|perl|python3?|ruby|node|php)\\b[^\\n|]{0,120}\\|&?){0,3}';
-const SH_PIPE = new RegExp(`\\b(?:curl|wget)\\b[^\\n|]{0,600}(?:\\|&?${FILTERS}|>\\s{1,3}>\\()\\s{0,5}${INTERPRETER}`, 'i');
+const FILTER = `\\s{0,5}(?:sudo\\s{1,5})?${FOLDER}(?:tee|tac|rev|cat|head|tail|gunzip|g?zip|zcat|xz|unxz|xzcat|bunzip2|bzip2|bzcat|zstd|unzstd|zstdcat|lz4|brotli|funzip|tar|gpg|pv|tr|sed|awk|grep|cut|jq|sort|uniq|fold|iconv|dos2unix|base64|base32|xxd|openssl|perl|python3?|ruby|node|php)\\b`;
+// a | in quotes does not end the command, as in sed 's|a|b|'. A \| does, because a table on GitHub needs the \ and does not show it.
+const QUOTED = `(?:[^\\n|'"\\\\]|\\\\(?:[^\\n|]|(?=\\|))|'(?:[^'\\n]{0,300}'|(?![^'\\n]{0,300}'))|"(?:(?:[^"\\\\\\n]|\\\\[^\\n]){0,300}"|(?!(?:[^"\\\\\\n]|\\\\[^\\n]){0,300}")))`;
+const pipeInto = (before, char) => new RegExp(`${before}\\b(?:curl|wget)\\b${char}{0,600}(?:\\|&?(?:${FILTER}${char}{0,120}\\|&?){0,20}(?:\\s{0,5}tee\\b${char}{0,120}>\\()?|>\\s{1,3}>\\()\\s{0,5}${INTERPRETER}`, 'i');
+// where the whole command stands in quotes, the next quote ends it: echo 'curl ...' | sh
+const SH_PIPES = [pipeInto('', QUOTED), pipeInto(`["'][^"'\\n|]{0,80}`, '[^\\n|]')];
 const CURL_TALK = /\b(?:curl|wget)(?:\s{1,3}-{1,2}[\w-]{1,20}){0,4}\s{0,3}(?:\.{2,3}|<[\w -]{1,20}>|url)?\s{0,3}\|/i;
 const SH_SUBST = /\b(?:(?:ba|z|da)?sh\s{1,5}-c|eval|source|python3?\s{1,5}-c|osascript\s{1,5}-e)\s{1,5}["']?(?:\$\(|<\(|`)\s{0,5}(?:curl|wget)\b|(?:\b(?:ba|z|da)?sh|\bsource|(?:^|[;&]\s{0,3})\.)\s{1,5}<\(\s{0,5}(?:curl|wget)\b|\b(?:ba|z|da)?sh\s{0,3}<<<\s{0,3}["']?(?:\$\(|`)\s{0,5}(?:curl|wget)\b/im;
 const SH_FETCH = /\b(?:curl|wget)\b[^\n]{0,600}/i;
@@ -461,7 +466,7 @@ function commandSignals(raw, isSafe, depth = 0) {
   const hiddenAddress = runs && built && !urls.length && JOINED.test(plain);
 
   if (fetches && runs && (urls.length || revealed || charCodes || built || /\bresolve-dnsname\b/i.test(plain))) hits.add('ps-download-run');
-  if (SH_PIPE.test(plain) || SH_SUBST.test(plain)) hits.add('shell-download-run');
+  if (SH_PIPES.some((re) => re.test(plain)) || SH_SUBST.test(plain)) hits.add('shell-download-run');
   if (SH_FETCH.test(plain) && SH_THEN_RUN.test(plain)) hits.add('shell-download-run');
   if (COVERT_TOOL.some((re) => re.test(plain))) hits.add('covert-tool');
   if (CMD_THEN_RUN.test(plain)) hits.add('system-tool-remote');

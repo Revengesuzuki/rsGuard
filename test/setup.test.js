@@ -184,7 +184,7 @@ test('the setup check reads every way to write events', () => {
 const example = (name) => readFileSync(new URL(`../examples/${name}.yml`, import.meta.url), 'utf8');
 const good = { 'rsguard.yml': example('protect'), 'rsguard-sweep.yml': example('protect-sweep') };
 /** What the check says about these files, by state. */
-async function look(files, { fail = {}, before = 0 } = {}) {
+async function look(files, { fail = {}, before = 0, runs = {} } = {}) {
   const list = Object.keys(files).map((name) => ({ name, path: `.github/workflows/${name}` }));
   const all = [...Array.from({ length: before }, (_, n) => ({ id: 1000 + n, path: `x${n}` })), ...list.map((f, id) => ({ id, path: f.path, state: 'active' }))];
   const stop = (path) => { if (fail[path]) throw Object.assign(new Error(`returned ${fail[path]}`), { status: fail[path] }); };
@@ -196,7 +196,7 @@ async function look(files, { fail = {}, before = 0 } = {}) {
       if (path.startsWith('/contents')) return list;
       const page = Number(/[?&]page=(\d+)/.exec(path)?.[1] ?? 1);
       if (path.startsWith('/actions/workflows?')) return { workflows: all.slice(page * 100 - 100, page * 100) };
-      if (path.includes('/runs')) return { workflow_runs: ['schedule', 'issues'].map((event) => ({ event, conclusion: 'success', status: 'completed', created_at: time })) };
+      if (path.includes('/runs')) return { workflow_runs: runs[list[/workflows\/(\d+)\/runs/.exec(path)[1]].name] ?? ['schedule', 'issues'].map((event) => ({ event, conclusion: 'success', status: 'completed', created_at: time })) };
       return { has_discussions: true };
     },
   }, 'acme/app', { label: 'a', reviewLabel: 'b' });
@@ -232,6 +232,50 @@ test('the setup check does not call a broken setup good', async () => {
     'two versions in one file': [{ ...good, 'rsguard.yml': `${good['rsguard.yml']}\n      - uses: Revengesuzuki/rsguard@v1.0.0\n` }, /different versions/],
   };
   for (const [name, [files, text]] of Object.entries(bad)) assert.match(texts((await look(files)).problem), text, name);
+});
+test('the setup check asks a file only for the permissions that its events need', async () => {
+  const lacks = async (files) => texts((await look(files)).problem);
+  assert.equal(await lacks({ ...good, 'pr.yml': example('pull-requests') }), '', 'all three files of the README');
+  assert.equal(await lacks({ 'rsguard.yml': example('shared'), 'rsguard-sweep.yml': example('shared-sweep'), 'pr.yml': example('pull-requests') }), '');
+  const job = (on, may, more = '') => `on: ${on}\npermissions: {${may}}\njobs:\n  a:\n    steps:\n      - uses: Revengesuzuki/rsguard@v2\n        with: {mode: protect${more}}`;
+  const needs = async (...args) => (await look({ 'x.yml': job(...args) })).problem?.find((x) => /lacks/.test(x.text))?.text.match(/lacks (.*)\./)[1];
+  assert.equal(await needs('issues', 'issues: write'), undefined);
+  assert.equal(await needs('issues', 'issues: write', ', state-file: x'), '`pull-requests: write`', 'after a quiet hour it looks at pull requests');
+  assert.equal(await needs('issue_comment', 'issues: write'), '`pull-requests: write`');
+  assert.equal(await needs('discussion', 'discussions: write'), undefined);
+  assert.equal(await needs('discussion_comment', 'issues: write'), '`discussions: write`');
+  assert.equal(await needs('release', 'contents: read'), undefined);
+  assert.equal(await needs('schedule', 'issues: write'), '`pull-requests: write` and `discussions: write`');
+});
+test('the setup check says it when the runs for pull requests fail or none has checked anything', async () => {
+  const files = { ...good, 'pr.yml': example('pull-requests') };
+  const run = (event, conclusion) => ({ event, conclusion, status: 'completed', created_at: time, html_url: 'https://github.com/acme/app/actions/runs/1' });
+  const failed = await look(files, { runs: { 'pr.yml': [run('pull_request_target', 'failure'), run('pull_request_target', 'success')] } });
+  assert.match(texts(failed.problem), /last run of `pr\.yml` for a pull request ended with failure: https:/);
+  assert.doesNotMatch(texts(failed.ok), /pr\.yml/);
+  assert.match(texts((await look(files, { runs: { 'pr.yml': [run('pull_request_target', 'success')] } })).ok), /GitHub starts `pr\.yml` for pull requests/);
+  // comments of maintainers start a run too, and it skips the job
+  const quiet = await look(good, { runs: { 'rsguard.yml': Array.from({ length: 50 }, () => run('issue_comment', 'skipped')) } });
+  assert.match(texts(quiet.unknown), /last 50 runs of `rsguard\.yml` were skipped/);
+  assert.doesNotMatch(texts(quiet.unknown), /has not run yet/);
+  assert.match(texts((await look(good, { runs: { 'rsguard.yml': [] } })).unknown), /`rsguard\.yml` has not run yet/);
+});
+test('without a sweep the setup check names only what nothing else reads', async () => {
+  const says = async (files) => texts((await look(files)).problem);
+  assert.match(await says({ 'rsguard.yml': good['rsguard.yml'] }), /so pull requests from forks, reviews and commit comments are not checked/);
+  assert.match(await says({ 'rsguard.yml': good['rsguard.yml'], 'pr.yml': example('pull-requests') }), /so reviews and commit comments are not checked/);
+});
+test('rsGuard in an action or a workflow of somebody else is not called missing', async () => {
+  const on = 'on:\n  issues:\n  issue_comment:\n  schedule:\n    - cron: "1 * * * *"\njobs:\n  a:\n';
+  for (const [text, name] of [['    uses: acme/.github/.github/workflows/guard.yml@main\n', 'acme/.github/.github/workflows/guard.yml@main'], ['    steps:\n      - uses: actions/checkout@v5\n      - uses: ./.github/actions/guard\n', './.github/actions/guard']]) {
+    const found = await look({ 'guard.yml': on + text });
+    assert.equal(texts(found.problem), '');
+    assert.ok(texts(found.unknown).includes(`\`${name}\``), name);
+  }
+  // actions that everybody uses say nothing, and a file of this repository is read by itself
+  for (const text of ['    steps:\n      - uses: actions/checkout@v5\n', '    uses: ./.github/workflows/other.yml\n']) assert.match(texts((await look({ 'ci.yml': on + text })).problem), /^No workflow on the default branch runs rsGuard/);
+  // nor does it matter when nothing is missing
+  assert.doesNotMatch(texts((await look({ ...good, 'ci.yml': `${on}    uses: acme/ci/.github/workflows/a.yml@main\n` })).unknown), /acme/);
 });
 test('the examples only use inputs and outputs that exist, with the permissions their mode needs', () => {
   const action = setup.readYaml(readFileSync(new URL('../action.yml', import.meta.url), 'utf8'));
