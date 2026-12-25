@@ -269,6 +269,7 @@ Then please [report it](https://github.com/Revengesuzuki/rsguard/issues/new/choo
   ones. rsGuard fetches the risky ones up to 3 MB. The report says how many were not read.
 - **Languages:** it knows the usual wording in English and 16 other languages, but it was only tested on real attacks in
   English. In the others only false alarms were measured: [9 labels on 101,092 posts, and nothing hidden](docs/accuracy.md#honest-posts-in-other-languages).
+  Hindi is the weakest of them, with only 103 posts read.
 - **It does not read** images, wikis or the pages behind links.
 
 Other tools do some things better. [docs/comparison.md](docs/comparison.md) says which.
