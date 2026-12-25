@@ -191,6 +191,7 @@ const TIDY = new RegExp([
   '\\b(?:block|deny|black|filter|allow)[\\s-]?lists?\\b|\\bblock(?:ed|ing|er)?\\b|\\bspam\\b|\\babuse\\b|\\bphishing\\b|\\bmalware\\b|\\bhacked\\b|\\bdatasets?\\b',
   '\\b(?:classif(?:y|ier|ication)|detect(?:s|ed|or|ion|ing)?|moderation)\\b|垃圾(?:评论|信息|广告)|屏蔽|黑名单|举报|拦截|数据集|洗钱|反诈',
   '\\b(?:deteksi|klasifikasi|(?:mem|di|pem)blokir(?:an)?|diretas|skripsi)\\b|phát hiện|bộ lọc|chặn|\\b(?:engelle|tespit|filtre|sınıfland)|차단|분류|탐지|필터|스팸|блокир|фильтр|классифи|спам|ตรวจจับ|บล็อก|สแปม',
+  '\\b(?:terinfeksi|disusupi|peretas(?:an)?|(?:ter)?kena\\s{1,3}hack\\w{0,6})\\b|bị\\s(?:hack|tấn công)|nhiễm\\s(?:mã độc|virus|malware)|hackle(?:n|di)|взлом|(?:โดน|ถูก)แฮก|挂马|掛馬|해킹 ?당',
 ].join('|'), 'iu');
 
 // "I lost my savings, a hacker got them back, write to him on WhatsApp". The FBI warns of these.
@@ -208,15 +209,18 @@ const recoversInEnglish = (t) => [COIN, GET_BACK, LOSS, HIRED, REACH_THEM].every
 // The same ad in another language. It is mostly a translation, and the name of the service stays English: "Mighty Hacker Recovery".
 const ANY_COIN = /\b(?:bitcoin|btc|usdt|eth(?:ereum)?|tether|solana|[ck]r[iy]pto)|биткоин|биткойн|біткоїн|крипт[оа]|比特币|比特幣|加密货币|加密貨幣|虚拟货币|虛擬貨幣|虚拟币|虛擬幣|数字货币|數位貨幣|泰达币|泰達幣|비트코인|암호화폐|가상화폐|가상자산|이더리움|ビットコイン|仮想通貨|暗号資産|暗号通貨|بيتكوين|بتكوين|كريبتو|العملات (?:الرقمية|المشفرة)|बिटकॉइन|क्रिप्टो|tiền\s(?:ảo|điện\stử|mã\sh(?:oá|óa)|số)/iu;
 const ENGLISH_NAME = /\b(?:hack\w{0,6}|cyber\w{0,12}|wizard|spyware|adware)\s{1,3}(?:[\w-]{1,20}\s{1,3}){0,2}(?:recovery|retrieval)\b|\b(?:recovery|retriev\w{1,4})\s{1,3}(?:hack\w{0,6}|experts?|wizards?|firm|agency)\b/i;
+// "CYBER TECH WIZARD", "Salvage Asset Recovery": a name in English in the middle of another language
+const SERVICE_NAME = /\b(?:[A-Z][\w-]{0,20}\s{1,3}){1,4}(?:R(?:ecovery|ECOVERY)|R(?:etrieval|ETRIEVAL)|W(?:izards?|IZARDS?))\b|\b(?:[A-Z][\w-]{0,20}\s{1,3}){2,4}H(?:ackers?|ACKERS?)\b|\b(?:C(?:yber|YBER)|H(?:ack|ACK))\w{0,12}\s{1,3}(?:[\w-]{1,20}\s{1,3}){0,2}(?:T(?:ech|ECH)|F(?:orce|ORCE)|P(?:ro|RO)|E(?:xperts?|XPERTS?)|S(?:olutions?|OLUTIONS?)|S(?:ervices?|ERVICES?)|I(?:ntelligence|NTELLIGENCE)|A(?:gency|GENCY)|S(?:pecialists?|PECIALISTS?))\b/;
+const NO_SERVICE = /\bhacker\s?news\b|\b(?:cyber\s?security|cyber\s?punk\w{0,6})\b|\b(?:wallet|account|disaster|data|error|crash|password|seed|social|key|system|automatic)\s{1,3}recovery\b/gi;
 const MESSENGER = '(?:whats?\\s?app|telegram|signal|skype|zalo|wechat|line\\s?id|ватсап|вотсап|вацап|телеграмм?|тг|вайбер|微信|薇信|威信|电报|電報|飞机|飛機|카카오톡|카톡|텔레그램|왓츠앱|ライン|テレグラム|واتس\\s?(?:اب|آب|أب)|واتساب|تيليجرام|تلغرام|تلجرام|تيليغرام|व्हाट्स\\s?(?:ऐप|एप|अप)|व्हाट्सएप|व्हाट्सऐप|टेलीग्राम)';
-const WRITE_TO = new RegExp(`${MESSENGER}[^\\n]{0,20}(?:[:：@]|\\d{4})|\\d{4}[^\\n]{0,20}${MESSENGER}|\\b(?:t|wa)\\.me/|[\\w.+-]{2,64}\\s{0,2}(?:@|\\(@\\))\\s{0,2}[a-z][\\w-]{1,40}\\s{0,2}\\.\\s{0,2}[a-z]{2,10}\\b|\\+\\d[\\d\\s().-]{8,20}\\d`, 'iu');
+const WRITE_TO = new RegExp(`${MESSENGER}[^\\n]{0,20}(?:[:：@+]|\\d{3})|\\d{4}[^\\n]{0,20}${MESSENGER}|\\b(?:t|wa)\\.me/|[\\w.+-]{2,64}\\s{0,2}(?:@|\\(@\\))\\s{0,2}[a-z][\\w-]{1,40}\\s{0,2}\\.\\s{0,2}[a-z]{2,10}\\b|\\+\\d[\\d\\s().-]{8,20}\\d`, 'iu');
 /** One stretch of the text has to say all of it. An article about crypto names each of these things somewhere. */
 function recoversElsewhere(text) {
   const t = text.replace(/[\u0640\u064b-\u0652]/g, ''); // vowel signs and stretched letters of Arabic
   if (!ANY_COIN.test(t) || !WRITE_TO.test(t) || BUG_REPORT.test(t)) return false;
   for (let at = 0; at === 0 || at < t.length - 1500; at += 1500) {
     const part = t.slice(at, at + 3500);
-    if (ANY_COIN.test(part) && WRITE_TO.test(part) && (ENGLISH_NAME.test(part) ? says('backOrLoss', part) : says('lostCoins', part) && (HIRED.test(part) || says('rescuer', part)))) return true;
+    if (ANY_COIN.test(part) && WRITE_TO.test(part) && (ENGLISH_NAME.test(part) ? says('backOrLoss', part) : says('lostCoins', part) && (HIRED.test(part) || SERVICE_NAME.test(part.replace(NO_SERVICE, ' ')) || says('rescuer', part)))) return true;
   }
   return false;
 }
