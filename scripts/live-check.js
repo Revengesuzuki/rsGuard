@@ -131,8 +131,14 @@ await part('issue', async () => {
       const before = await f.run(`window.liveOld = new Set([...document.querySelectorAll('p')].map((p) => p.textContent)); const b = [...document.querySelectorAll('button')].find((x) => /^load (?:more|all)/i.test(x.textContent.trim())); if (!b) return false; b.dataset.live = 'more'; b.scrollIntoView({ block: 'center' }); return true;`);
       say(before, 'issue: there is a button for more comments');
       if (before) {
-        await f.click('[data-live="more"]');
-        const later = await until(() => f.run(`const p = [...document.querySelectorAll('p')].find((x) => x.textContent.trim().length > 40 && !window.liveOld.has(x.textContent) && !x.closest('.rsguard-banner') && x.getClientRects().length); if (p) p.dataset.live = 'later'; return !!p;`), 15_000);
+        // the page may still move, or an open menu takes the first click
+        let later = false;
+        for (let n = 0; n < 3 && !later; n++) {
+          if (!await f.run('const b = document.querySelector(\'[data-live="more"]\'); window.liveHit = ""; window.addEventListener("click", (e) => { window.liveHit = e.target.closest("[data-live]")?.dataset.live ?? e.target.tagName; }, { capture: true, once: true }); return !!b;')) break;
+          await f.click('[data-live="more"]');
+          later = await until(() => f.run(`const p = [...document.querySelectorAll('p')].find((x) => x.textContent.trim().length > 40 && !window.liveOld.has(x.textContent) && !x.closest('.rsguard-banner') && x.getClientRects().length); if (p) p.dataset.live = 'later'; return !!p;`), n ? 15_000 : 7000);
+          if (!later) lines.push(`     click ${n + 1} hit ${await f.run('return window.liveHit') || 'nothing'}`);
+        }
         say(later, 'issue: more comments arrive');
         if (later) { await sleep(1000); await harmless('comments that came later'); await lure('a comment that came later', 'later'); await clean(); }
       }
