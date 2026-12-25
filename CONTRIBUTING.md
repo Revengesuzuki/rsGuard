@@ -36,7 +36,7 @@ GitHub for the tags and fails when an example, a workflow or a page names a rele
    - the headings "Not released yet" in `CHANGELOG.md` and "Check after version ..." in `docs/accuracy.md`
 2. Open a pull request. One test fails, "no page and no example names a release that is not published". All others have to pass.
 3. Publish the release with the last commit of this branch as its target and `rsguard-extension.zip` attached, the zipped content of `extension/`. GitHub can ask for your phone first.
-4. Run the failed job again. It passes now, and the branch can be merged.
+4. Run the failed job again. It passes now. Merge with "Create a merge commit", so that the commit of the tag becomes part of `main`.
 
 If a release was published from `main` before its examples changed, run `npm run use-version` with its number afterwards. The pages of GitHub show a branch before a tag of the same name, so
 a link to a file of a release says `blob/refs/tags/v2.5.0/`.
