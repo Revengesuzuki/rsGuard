@@ -3,7 +3,8 @@
 // Additional terms: see NOTICE
 
 // Does the extension still fit the pages of GitHub? Opens a few public pages in Firefox, without an account, and only reads.
-// With CHROMIUM set to the path of Chromium or Chrome for Testing it uses that and chromedriver. EXTENSION names another folder to load.
+// With CHROMIUM set to the path of Chromium, Google Chrome or Edge it uses that, with its driver from the path or from CHROMEDRIVER.
+// EXTENSION names another folder to load.
 // It adds an invented lure to a post in its own browser window, where nobody else sees it, and looks whether the extension
 // notices. Posts are found by their words and not by class names, so a page that GitHub has rebuilt fails here.
 // Run it by hand: Actions > live check > Run workflow, or `node scripts/live-check.js` with geckodriver installed.
@@ -55,6 +56,27 @@ async function open(url, words) {
 }
 async function harmless(where) { say(await count() === 0, `${where}: no warning on harmless posts`); }
 
+/** Presses something and looks whether the click got there. GitHub's pages still move while they load, and then the mouse hits what is there now. */
+async function press(selector) {
+  for (let n = 0; n < 5; n++) {
+    const there = await f.run(`const e = document.querySelector(arguments[0]); if (!e) return false; window.liveHit = false;
+      window.addEventListener('click', (x) => { window.liveHit = e.contains(x.target); }, { capture: true, once: true }); return true;`, selector);
+    if (!there) return false;
+    // GitHub scrolls smoothly, and what goes or comes above meanwhile takes the place away. So wait until it stands still.
+    for (let same = 0, last = null, k = 0; same < 4 && k < 40; k++) {
+      const top = await f.run('const e = document.querySelector(arguments[0]); if (e && arguments[1]) e.scrollIntoView({ block: "center", behavior: "instant" }); return e && Math.round(e.getBoundingClientRect().top);', selector, k === 0);
+      same = top === last ? same + 1 : 0;
+      last = top;
+      await sleep(100);
+    }
+    await f.click(selector);
+    if (await f.run('return window.liveHit !== false')) return true; // also when the click has opened another page
+    lines.push(`     the page moved, and a click missed ${selector}`);
+    await sleep(700);
+  }
+  return false;
+}
+
 /** Adds the lure next to the words, tries to copy it, and takes it away again. */
 async function lure(where, name = 'here') {
   // GitHub draws some pages again a moment later, and the mark is gone with the old text
@@ -68,16 +90,9 @@ async function lure(where, name = 'here') {
     await f.run('document.activeElement?.blur(); getSelection().selectAllChildren(document.querySelector("#live-lure"))');
     await f.press(KEY.copy, 'c');
     say(await stopped(), `${where}: it cannot be copied`);
-    // The page may still move, and then the mouse hits something else. That says nothing about the extension, so try again.
-    let hit = '';
-    for (let n = 0; n < 4 && hit !== 'live-link'; n++) {
-      if (n) await sleep(1000);
-      await f.run('window.liveHit = ""; window.addEventListener("click", (e) => { window.liveHit = e.target.id || e.target.tagName; }, { capture: true, once: true });');
-      await f.click('#live-link');
-      hit = await f.run('return window.liveHit');
-    }
+    const hit = await press('#live-link');
     const asked = await until(() => f.run('return !!document.querySelector("dialog[open]")'), 1500);
-    say(asked, `${where}: its link asks first${asked ? '' : ` (the mouse hit ${hit || 'nothing'})`}`);
+    say(asked, `${where}: its link asks first${asked || hit ? '' : ' (the mouse did not hit it)'}`);
     await f.press(KEY.escape);
   }
   return got;
@@ -104,7 +119,7 @@ await part('issue', async () => {
     const link = 'return [...document.querySelectorAll("main a, a")].find((a) => a.pathname === "/microsoft/TypeScript/issues/9998" && a.textContent.trim().length > 15);';
     await change(link, 'list of issues: a bad title is marked', 'return !!document.querySelector(".rsguard-mark")');
     await f.run(`window.liveSame = true; (() => { ${link} })().dataset.live = 'link';`);
-    await f.click('[data-live="link"]');
+    await press('[data-live="link"]');
     const there = await find(ISSUE);
     say(there, 'from the list to the issue');
     if (there) {
@@ -120,10 +135,10 @@ await part('issue', async () => {
       if (await lure('comment of an issue', 'reply')) {
         // the menu of the comment, with its "Copy Markdown"
         const menu = await f.run(`for (let e = document.querySelector('#live-lure'); e; e = e.parentElement) { const b = [...e.querySelectorAll('button[aria-haspopup]')].find((x) => /action|option/i.test(x.getAttribute('aria-label') ?? document.getElementById(x.getAttribute('aria-labelledby'))?.textContent ?? '')); if (b) { b.dataset.live = 'menu'; b.scrollIntoView({ block: 'center' }); return true; } } return false;`);
-        if (menu) await f.click('[data-live="menu"]');
+        if (menu) await press('[data-live="menu"]');
         const item = menu && await until(() => f.run(`const i = [...document.querySelectorAll('[role="menuitem"]')].find((x) => /copy markdown/i.test(x.textContent) && x.getClientRects().length); if (i) i.dataset.live = 'item'; return !!i;`), 3000);
         say(item, 'comment of an issue: its menu has "Copy Markdown"');
-        if (item) { await f.click('[data-live="item"]');  say(await stopped(), 'comment of an issue: "Copy Markdown" is stopped, and the focus says why'); }
+        if (item) { await press('[data-live="item"]');  say(await stopped(), 'comment of an issue: "Copy Markdown" is stopped, and the focus says why'); }
       }
       await clean();
 
@@ -131,14 +146,7 @@ await part('issue', async () => {
       const before = await f.run(`window.liveOld = new Set([...document.querySelectorAll('p')].map((p) => p.textContent)); const b = [...document.querySelectorAll('button')].find((x) => /^load (?:more|all)/i.test(x.textContent.trim())); if (!b) return false; b.dataset.live = 'more'; b.scrollIntoView({ block: 'center' }); return true;`);
       say(before, 'issue: there is a button for more comments');
       if (before) {
-        // the page may still move, or an open menu takes the first click
-        let later = false;
-        for (let n = 0; n < 3 && !later; n++) {
-          if (!await f.run('const b = document.querySelector(\'[data-live="more"]\'); window.liveHit = ""; window.addEventListener("click", (e) => { window.liveHit = e.target.closest("[data-live]")?.dataset.live ?? e.target.tagName; }, { capture: true, once: true }); return !!b;')) break;
-          await f.click('[data-live="more"]');
-          later = await until(() => f.run(`const p = [...document.querySelectorAll('p')].find((x) => x.textContent.trim().length > 40 && !window.liveOld.has(x.textContent) && !x.closest('.rsguard-banner') && x.getClientRects().length); if (p) p.dataset.live = 'later'; return !!p;`), n ? 15_000 : 7000);
-          if (!later) lines.push(`     click ${n + 1} hit ${await f.run('return window.liveHit') || 'nothing'}`);
-        }
+        const later = await press('[data-live="more"]') && await until(() => f.run(`const p = [...document.querySelectorAll('p')].find((x) => x.textContent.trim().length > 40 && !window.liveOld.has(x.textContent) && !x.closest('.rsguard-banner') && x.getClientRects().length); if (p) p.dataset.live = 'later'; return !!p;`), 15_000);
         say(later, 'issue: more comments arrive');
         if (later) { await sleep(1000); await harmless('comments that came later'); await lure('a comment that came later', 'later'); await clean(); }
       }
@@ -158,7 +166,7 @@ await part('pull request', async () => {
     if (await find('The mentioned issue is fixed in', 'reply')) await lure('comment of a pull request', 'reply'); else say(false, 'pull request: the comment was not found');
     await clean();
     await f.run(`window.liveSame = true; const a = [...document.querySelectorAll('a')].find((x) => /\\/pull\\/50322\\/(?:files|changes)$/.test(x.pathname) && x.getClientRects().length); a.dataset.live = 'files'; a.scrollIntoView({ block: 'center' });`);
-    await f.click('[data-live="files"]');
+    await press('[data-live="files"]');
     const files = await until(() => f.run('return /\\/(?:files|changes)$/.test(location.pathname) && !!document.querySelector("h1")'), 15_000);
     say(files, 'from the pull request to its files');
     if (files) {
@@ -169,7 +177,7 @@ await part('pull request', async () => {
       // between the tabs of the new page there is no reload
       for (const [tab, name] of [['commits', 'commits'], ['(?:files|changes)', 'files']]) {
         const found = await f.run(`window.liveSame = true; const a = [...document.querySelectorAll('a')].find((x) => new RegExp('/pull/50322/' + arguments[0] + '$').test(x.pathname) && x.getClientRects().length); if (a) a.dataset.live = 'tab'; return !!a;`, tab);
-        if (found) await f.click('[data-live="tab"]');
+        if (found) await press('[data-live="tab"]');
         const moved = found && await until(() => f.run('return new RegExp("/" + arguments[0] + "$").test(location.pathname)', tab), 10_000);
         say(moved, `pull request: to the ${name} again`);
         if (!moved) break;
@@ -236,7 +244,8 @@ await part('themes', async () => {
 });
 await f.close();
 
-const summary = bad ? `${bad} of ${lines.length} checks failed. GitHub may have changed its pages, see the selectors at the top of extension/content.js.` : `All ${lines.length} checks passed.`;
+const checks = lines.filter((l) => /^(?:ok|FAIL)/.test(l)).length; // the other lines are notes
+const summary = bad ? `${bad} of ${checks} checks failed. GitHub may have changed its pages, see the selectors at the top of extension/content.js.` : `All ${checks} checks passed.`;
 console.log(summary);
-if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, `## Live check in ${CHROMIUM ? 'Chromium' : 'Firefox'} ${f.version}\n\n${summary}\n\n\`\`\`\n${lines.join('\n')}\n\`\`\`\n`);
+if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, `## Live check in ${f.version}\n\n${summary}\n\n\`\`\`\n${lines.join('\n')}\n\`\`\`\n`);
 process.exitCode = bad ? 1 : 0;
