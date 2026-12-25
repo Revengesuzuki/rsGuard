@@ -172,6 +172,16 @@ test('the setup check reads the job of rsGuard and not its neighbours', () => {
   assert.equal(one('on: push\njobs:\n  a:\n    steps:\n      - uses: Revengesuzuki/rsguard@v2\n        with:\n          mode: ${{ vars.MODE }}').mode, null);
   assert.equal(readWorkflow('on: push\njobs:\n  a:\n    steps:\n      - run: |\n          uses: Revengesuzuki/rsguard@v2\n        name: x\n      # - uses: Revengesuzuki/rsguard@v2'), null);
 });
+test('the setup check stays fast on odd files', () => {
+  const uses = 'on: push\njobs:\n  a:\n    steps:\n      - uses: Revengesuzuki/rsguard@v2\n';
+  for (const s of ['\n', '\r\n', '- ', '# a\n', 'a\n', 'a: |\n', '{a: b}\n']) {
+    const t = performance.now();
+    readWorkflow(uses + s.repeat(200_000 / s.length));
+    assert.ok(performance.now() - t < 1500, `${JSON.stringify(s)} took ${Math.round(performance.now() - t)} ms`);
+  }
+  const cache = (line) => readWorkflow(`${uses}      ${line}\n`).stored;
+  assert.deepEqual(['- uses: actions/cache@v5', '- uses: actions/cache/save@v5 # x', '- uses: actions/cache/restore@v5', '# - uses: actions/cache@v5'].map(cache), [true, true, false, false]);
+});
 test('the setup check reads every way to write events', () => {
   const live = (on) => readWorkflow(`${on}\n${CI}`).live;
   const both = ['issues', 'issue_comment'];

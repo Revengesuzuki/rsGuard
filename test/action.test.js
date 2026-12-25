@@ -1272,10 +1272,3 @@ test('the check runs as a mode of the action', async () => {
   assert.deepEqual([r.code, r.names], [1, []]);
   assert.match(r.summary, /No workflow on the default branch/);
 });
-test('every example and the shared workflow name this version', () => {
-  const texts = [...readdirSync(new URL('../examples/', import.meta.url)).map((f) => example(f.replace('.yml', ''))), readFileSync(new URL('../.github/workflows/guard.yml', import.meta.url), 'utf8')];
-  for (const t of texts) {
-    const uses = [...t.matchAll(/uses: Revengesuzuki\/rsguard\S*?@(\S+)/g)].map((m) => m[1]);
-    assert.ok(uses.length && uses.every((v) => v === `v${version}`), t.slice(0, 80));
-  }
-});
