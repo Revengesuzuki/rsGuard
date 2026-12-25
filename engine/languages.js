@@ -453,7 +453,7 @@ function compile(language) {
   const any = (key, extra = []) => {
     const list = [...(language[key] ?? []), ...(language[key] ? extra : [])]
       .map((p) => (accents ? p.replace(/[‘’]/g, "'") : bare(p)).replace(/\((?!\?)/g, '(?:')
-        .replace(/ … /g, `\\s${gap}(?<!\\S)`).replace(/ (?!\?)/g, '\\s{1,3}').replace(/~/g, '[\\p{L}\\p{M}]{0,12}'));
+        .replace(/ … /g, `\\s${gap}(?<!\\S)`).replace(/ \?/g, '\\s?').replace(/ (?!\?)/g, '\\s{1,3}').replace(/~/g, '[\\p{L}\\p{M}]{0,12}'));
     return list.length ? (dense ? `(?:${list.join('|')})` : `${START}(?:${list.join('|')})${END}`) : null;
   };
   const near = (a, b, between = gap) => (a && b ? `${a}${between}${b}|${b}${between}${a}` : null);

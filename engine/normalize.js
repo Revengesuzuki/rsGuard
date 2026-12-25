@@ -4,7 +4,7 @@
 
 // Undoes the usual tricks for hiding a command. Works on text only, nothing is run.
 
-const INVISIBLE = /[\u00AD\u034F\u061C\u115F\u1160\u17B4\u17B5\u180E\u200B-\u200F\u202A-\u202E\u2060-\u2069\u3164\uFEFF\uFFA0]/g;
+const INVISIBLE = /[\0-\x08\x0E-\x1F\x7F-\x84\x86-\x9F\u00AD\u034F\u061C\u115F\u1160\u17B4\u17B5\u180B-\u180F\u200B-\u200F\u202A-\u202E\u2060-\u206F\u3164\uFE00-\uFE0F\uFEFF\uFFA0\uFFF9-\uFFFB]|[\u{1D173}-\u{1D17A}\u{E0000}-\u{E01EF}]/gu;
 const FOLD_LIMIT = 16_000;
 
 // Cyrillic and Greek letters that look Latin
@@ -66,7 +66,8 @@ export function decodeEntities(text) {
 }
 
 export function clean(text) {
-  return text.replace(/\r\n?/g, '\n').normalize('NFKC').replace(INVISIBLE, '').replace(/[\u{E0000}-\u{E01EF}]/gu, '');
+  // PowerShell takes U+0085 for a space
+  return text.replace(/\r\n?/g, '\n').normalize('NFKC').replace(INVISIBLE, '').replace(/\x85/g, ' ');
 }
 
 /** Entities and what they stand for, &#8203; and &zwnj; too. Bots write @&#8203;name so that nobody gets a message, and that stays no mention. */
