@@ -961,8 +961,8 @@ const LANGUAGES = {
   },
   de: {
     none: ['nichts', 'niemand', 'kein~', 'nicht (einmal|mal)'],
-    not: ['nicht', 'nie', 'niemals', 'nichts'], amid: ['wirklich', 'richtig', 'ganz', 'vollständig', 'komplett', 'dauerhaft'], late: ['nicht'],
-    fix: ['(hat|haben) … (geholfen|geklappt|behoben|gelöst)', '(bei|für) mi(r|ch)(?! (\\S{1,12} ){0,2}(noch|früher|vorher|bisher) ) … (funktioniert|geholfen|geklappt)', 'funktioniert bei mir', '(läuft|lief|geht|ging) (es )?(jetzt|wieder|bei mir)', '(problem|fehler) … (behoben|gelöst|weg|verschwunden)', '(behebt|löst) (das|den|dieses)'],
+    not: ['nicht', 'nie', 'niemals', 'nichts'], amid: ['wirklich', 'richtig', 'ganz', 'vollständig', 'komplett', 'dauerhaft'], late: ['nicht', 'nichts', 'nie', 'kein~ (davon|von|der|dieser)'],
+    fix: ['(hat|haben) … (geholfen|geklappt|behoben|gelöst)', '(bei|für) mi(r|ch)(?! (\\S{1,12} ){0,2}(noch|früher|vorher|bisher) [^,.\\n]{0,40}(funktioniert|geholfen|geklappt)) … (funktioniert|geholfen|geklappt)', 'funktioniert bei mir', '(läuft|lief|geht|ging) (es )?(jetzt|wieder|bei mir)', '(problem|fehler) … (behoben|gelöst|weg|verschwunden)', '(behebt|löst) (das|den|dieses)'],
     same: ['(gleiche|selbe|dasselbe|identische)~ (problem|fehler)'], doubt: ['(ist|sind) … (sicher|seriös|echt|virus|malware|betrug|schadsoftware)'],
     run: ['führe', 'führen sie', 'ausführen', 'ausführt', 'eingeben', 'gib', 'geben sie', 'starte', 'nutze', 'verwende', 'benutze'],
     thing: ['befehl~', 'kommando~', 'den code', 'diesen code', 'skript'], place: ['eingabeaufforderung', 'konsole', 'kommandozeile'],
@@ -1502,13 +1502,14 @@ const MAIL_REPLY = /(?<!-)-{2,}\s{0,3}(?:replied|original|forwarded)\s{1,3}messa
 
 // English is above, the other languages are in languages.js
 // "this never fixed it for me", "nobody has solved it" and "not sure this fixes it" claim nothing
-const NO_FIX_CLAIM = new RegExp('(?:(?:\\b(?:not|cannot|no\\s{1,3}longer|never|nothing|nobody|no\\s{1,3}one|hardly|barely|partly|partially|sometimes|(?:none\\s{1,3}of|not\\s{1,3}even|nothing\\s{1,3}(?:in|on|from|of|here|above|below|about))(?:\\s{1,3}(?!(?:but|until|except|unless|then|so)\\b)\\w{1,15}){0,5}|no\\s{1,3}(?:version|solution|fix|answer|command|script|suggestion|workaround|update|comment|advice|tip|method|option|patch)(?:\\s{1,3}(?!(?:but|until|except|unless|then|so|this|that|it)\\b)\\w{1,15}){0,5}|(?:none|neither|not\\s{1,3}(?:a\\s{1,3}single\\s{1,3})?one)(?:\\s{1,3}of\\s{1,3}(?:this|that|these|those|them|it))?|neither\\s{1,3}[\\w.-]{1,20}(?:\\s{1,3}nor\\s{1,3}(?:the\\s{1,3})?[\\w.-]{1,20})?|nothing\\s{1,3}(?:i|we)(?:[\'’]ve)?(?:\\s{1,3}\\w{1,12}){1,3})|n[\'’]t)'
+const NO_FIX_CLAIM = new RegExp('(?:(?:\\b(?:not|cannot|no\\s{1,3}longer|never|nothing|nobody|no\\s{1,3}one|hardly|barely|partly|partially|sometimes|(?:none\\s{1,3}of|not\\s{1,3}even|nothing\\s{1,3}(?:in|on|from|of|here|above|below|about))(?:\\s{1,3}(?!(?:but|until|except|unless|then|so)\\b)\\w{1,15}){0,5}|no\\s{1,3}(?:version|solution|fix|answer|command|script|suggestion|workaround|update|comment|advice|tip|method|option|patch|amount)(?:\\s{1,3}(?!(?:but|until|except|unless|then|so|this|that|it)\\b)\\w{1,15}){0,5}|(?:none|neither|not\\s{1,3}(?:a\\s{1,3}single\\s{1,3})?one)(?:\\s{1,3}of\\s{1,3}(?:this|that|these|those|them|it))?|neither\\s{1,3}\\w{1,12}|neither(?:\\s{1,3}[\\w.-]{0,19}\\w){1,3}?\\s{1,3}nor(?:\\s{1,3}(?!(?:but|until|except|unless|then|so|this|that|it)\\b)[\\w.-]{0,19}\\w){1,3}|nothing\\s{1,3}(?:i|we)(?:[\'’]ve)?(?:\\s{1,3}\\w{1,12}){1,3})|n[\'’]t)'
   + '|\\b(?:not\\s{1,3}sure|unsure|unclear|wonder|doubt|can(?:not|[\'’]t)\\s{1,3}say|don[\'’]t\\s{1,3}(?:think|believe))\\s{1,3}(?:(?:if|that|whether)\\s{1,3})?(?:this|that|it))\\s{1,3}'
   + '(?:(?:have|has|had|been|be|really|actually|yet|fully|completely|even|ever|seem|appear|to)\\s{1,3}){0,3}(?:fix(?:ed|es)?|solve[ds]?|resolve[ds]?|cleared|sorted|work(?:s|ed)?)\\b', 'gi');
-const claimsInEnglish = (t) => {
-  const said = t.replace(NO_FIX_CLAIM, ' - ');
+// a sentence ends at an empty line, and at a line break when the next line starts with a capital
+const claimsInEnglish = (t) => FIX_CLAIM.test(t) && t.split(/\n[^\S\n]*(?:\n|(?=[A-Z]))/).some((part) => {
+  const said = part.replace(NO_FIX_CLAIM, ' - ');
   return [...said.matchAll(new RegExp(FIX_CLAIM, 'gi'))].some((m) => !isAsked(said.slice(m.index + m[0].length, m.index + m[0].length + 80)));
-};
+});
 const claimsFix = (t) => claimsInEnglish(t) || says('fix', t);
 // "same error here" is how honest bug reports start as well
 const sameHere = (t) => SAME_HERE.test(t) || says('same', t);
