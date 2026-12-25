@@ -88,7 +88,7 @@ warning in the thread.
 4. Check the setup. Copy [`examples/check.yml`](examples/check.yml), and run **rsGuard check** from the **Actions** tab. It
    says what works, what is broken and what it cannot see.
 
-rsGuard trusts [250 well-known installers](engine/installers.js) and the install commands in your README. If yours is
+rsGuard trusts [255 well-known installers](engine/installers.js) and the install commands in your README. If yours is
 written down somewhere else, add its address:
 
 ```yaml
