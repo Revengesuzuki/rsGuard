@@ -24,8 +24,8 @@ jobs:
     outputs:
       result: ${{ steps.rsguard.outputs.result }}
     steps:
-      # Safer: replace v2.5.1 with the full commit SHA of the release, followed by "# v2.5.1".
-      - uses: Revengesuzuki/rsguard@v2.5.1
+      # Safer: replace v2.6.0 with the full commit SHA of the release, followed by "# v2.6.0".
+      - uses: Revengesuzuki/rsguard@v2.6.0
         id: rsguard
         with:
           mode: report
