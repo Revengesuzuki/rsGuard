@@ -28,11 +28,25 @@ Rules:
 - Variation selectors, control characters and old format signs between two letters no longer hide a word. No page shows them. U+0085 counts as a space, as in PowerShell.
 - Ads for stolen coins are also found when tabs stand between the words.
 
+Commands from public reports that are missing here were tried as well. Of 52 commands in one collection 39 were found, now 51 are. New are:
+
+- `finger` behind carets, in a `for /f` loop or found by a file mask, `pcalua -a`, `pushd` or `rundll32` on a WebDAV share, and `net use` with a web address.
+- Commands put together from variables in `cmd`, words with extra signs that `-replace` takes out, and `'htps'.Insert(2,'t')`.
+- PowerShell that runs the text in the clipboard, a script copied out of the browser cache, `InstallProduct` of the Windows Installer, and a saved script that `start powershell -f` runs.
+- On macOS a disk image that is downloaded, mounted and opened, and a link that opens Script Editor with the command in it. Python that downloads a script and runs it in one line is found on every system.
+- `secret-reader` reads workflows. It reports one that sends secrets to a bare IP address or a collector site, and one that takes all secrets with `toJSON(secrets)` and sends or uploads them.
+  It also reports a link that points to a file with secrets.
+
+`fake-notice` ended up on the release notes of rsGuard itself, because they quote "GitHub Support: https://...". An address without a letter or digit no longer counts as a link.
+
 The examples on `main` name the last published release, and a test makes sure of it. For some hours they had named 2.6.1 before it was out, and a workflow that was copied then did not start.
 
 The setup check took seconds for a workflow file with tens of thousands of empty lines. It does not any more.
 
 `examples/before-ai.yml` says what the check cannot cover: a comment that is posted or edited between the check and the moment the assistant reads the thread.
+
+README, SECURITY and the pages in `docs/` were compared with the code. Corrected are: when a plain download command gets the label, how long Dependabot waits, what can still change in a published release,
+how often honest changes touch a file that runs by itself, which attacks in other languages are known, and the numbers and links for the December 2026 campaign.
 
 ## 2.6.1
 

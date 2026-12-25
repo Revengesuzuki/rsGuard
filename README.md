@@ -6,16 +6,16 @@
 [![License: GPL-3.0-or-later](https://img.shields.io/badge/license-GPL--3.0--or--later-a8443a)](LICENSE)
 
 Open an issue in a popular repository and you may get a reply within a minute: same error here, this command fixed it.
-Run the command and you have installed malware. A researcher counted at least
-[50 of these replies across 45 repositories](https://www.bleepingcomputer.com/news/security/fake-fixes-in-openai-codex-claude-code-github-issues-push-malware/)
-in December 2026.
+Run the command and you have installed malware. On 19 December 2026 alone, Unit 42 counted
+[516 of these replies in 386 repositories](https://github.com/PaloAltoNetworks/Unit42-timely-threat-intel/blob/main/2026-12-22-%28Tuesday%29-Remus-Stealer-Activity.txt).
+Half of them came within 48 seconds.
 
 rsGuard catches the reply, hides it in your repository and tells readers not to run it. It works from fixed rules, so it
 needs no AI service, no API key and no server.
 
 On 725,352 real posts from 120 randomly chosen days, version 1.0.0 hid two. Both were attacks. Checks of later versions on
-other days found four honest comments that were hidden, and each mistake was fixed in the next version. The newest rules
-only ask for a review. On 12.8 million posts that no check had used, they labelled 15 honest ones. Eight of these mistakes are fixed.
+other days found four honest comments that were hidden, and each mistake was fixed in the next version. The rules that
+came with 2.5 only ask for a review. On 12.8 million posts that no check had used, they labelled 15 honest ones. Eight of these mistakes are fixed.
 [How that was measured](docs/accuracy.md)
 
 ## One fake fix, taken apart
@@ -131,8 +131,8 @@ Report mode needs `read` only. rsGuard never checks out or runs code from your r
 #### Updates
 
 The examples name an exact version, so nothing changes in your repository until you change it. To hear about new versions,
-save this as `.github/dependabot.yml`. Dependabot then opens a pull request for a new version, usually a few days after the
-release. It waits for security releases too, so also watch this repository: **Watch > Custom > Releases**.
+save this as `.github/dependabot.yml`. Dependabot then opens a pull request for a new version, by default no sooner than three
+days after the release. That delay also holds back a fix for a security problem, unless GitHub lists it as an advisory. So also watch this repository: **Watch > Custom > Releases**.
 
 ```yaml
 version: 2
@@ -268,8 +268,8 @@ Then please [report it](https://github.com/Revengesuzuki/rsguard/issues/new/choo
   or more days ago, the check of a new post says so in its summary and as a warning.
 - **It cannot read every file.** GitHub lists no more than 3,000 files of a pull request and leaves out the changes of large
   ones. rsGuard fetches the risky ones up to 3 MB. The report says how many were not read.
-- **Languages:** it knows the usual wording in English and 16 other languages, but apart from two ads for stolen coins it was only tested on real attacks in
-  English. In the others false alarms were measured: [9 labels on 101,092 posts, and nothing hidden](docs/accuracy.md#honest-posts-in-other-languages).
+- **Languages:** it knows the usual wording in English and 16 other languages, but nearly all real attacks it was tested on are in English. In the other languages only
+  ads turned up, for stolen coins, betting and the like, and no fake fix. False alarms were measured there: [9 labels on 101,092 posts, and nothing hidden](docs/accuracy.md#honest-posts-in-other-languages).
   Hindi is the weakest of them, with only 113 posts read.
 - **It does not read** images, wikis or the pages behind links.
 
