@@ -11,7 +11,7 @@ Then get the [patched build](https://files.example.invalid/fix.zip).
 
 What to try:
 
-1. Select the command and copy it. Nothing is copied, and the page goes back to the box.
+1. Select the command and copy it, or drag it to another window. Nothing is copied, and the page goes back to the box.
 2. Click the link, with any button. A question comes first. **Stay here** or the Escape key closes it.
 3. Press **Allow copying anyway** in the box. Now copying works, and the link still asks.
 

@@ -680,6 +680,42 @@ The first check had few posts in these languages. The same 2,442 hours brought m
 The labels count posts that get one from an old or from a new account. 16 are on ads for betting or cracked apps. The honest one is a report that a library catalogue was taken over by hackers who advertise betting. `shady-ad` now leaves
 reports of a hacked site alone, in Indonesian, Vietnamese, Turkish, Russian, Thai, Chinese and Korean, and the label is gone. All other labelled posts of this day kept theirs. Hindi stays hard to measure: these hours had ten posts.
 
+## Check of version 2.6.1
+
+The rules were read line by line on 25 December 2026, and each suspicion was tried on the engine. Most of the mistakes found were ways to write a dangerous command that 2.6.0 did not see. The
+corrected rules then ran next to 2.6.0 on random hours from June 2025 to December 2026, every account taken as three days old:
+
+| | Posts that name a command, a download or a password | Every post |
+|---|---:|---:|
+| Hours | 501 | 17 |
+| Posts in them | 3,315,140 | 106,619 |
+| Posts that both versions judged, one in eight of those by bots | 103,082 | 70,436 |
+
+The 17 hours are among the 501. The first column has three parts of the same size, and the last one ran with the finished rules. The first part had two new labels on honest posts, both a hidden note of CodeRabbit with its own installer, and that is corrected.
+
+What was left:
+
+- 917 new labels, none on an honest post. 915 are `support-chat` on copies of one fake guide to "staking" in 14 repositories of the scammers. Two are releases that offer a cheat and "unlimited"
+  storage as a download with a password.
+- 18 honest posts have lost a label. Nine read the answer of a server with `python3` or `node`, six name their own installer in a variable such as `$env:SCRIPT_URL`, two save a known installer in a file, and one is
+  a hidden note of CodeRabbit.
+
+None of the disguises that are new here has met a real case, so the archive says that they cause no false alarms, and not how often they are needed.
+
+The rules for files read 105,608 source files of 16 well-known projects as if a pull request had added them, among them Go, Kubernetes, Elasticsearch, ASP.NET Core and Redis. `hidden-code`, which now
+reads compiled languages too, matched one, a generated C# file with very deep indentation.
+
+A post with letters of an alphabet that no phrase uses took up to ten times as long as others. One of 65,000 characters needed 3.4 seconds and takes 0.2 now.
+
+### The extension and the Action
+
+The extension reads a post from the page, the Action from its Markdown. To see whether both judge alike, 1,528 posts went through cmark-gfm, the parser that GitHub publishes, and then through the script of the
+extension in Chrome: the 540 samples of this repository and 988 posts from the archive. Four verdicts differed, as they should. Three samples hide something in an HTML comment, which no page shows. The fourth
+is an address without `https:`, which leads nowhere in the test page because that is a file.
+
+The tests of the extension passed in Chrome and in Firefox 162. The setup check has its own small reader for workflow files. On 165 workflows of 16 well-known projects and of this one it read the
+events, permissions, steps and settings like a full YAML parser, except for one long line in a workflow of curl that rsGuard has no use for.
+
 ## What to keep in mind
 
 - The archive does not say who is a member of a project. Only owners were left out, so many posts counted here would have

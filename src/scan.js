@@ -109,7 +109,7 @@ const restItem = (c, kind, parent = '') => ({
 const gqlItem = (n, kind, thread, body = n.body) => ({
   kind, body: body ?? '', nodeId: n.id, url: n.url, createdAt: n.createdAt, updatedAt: n.updatedAt,
   login: n.author?.login, userType: n.author?.__typename, association: n.authorAssociation,
-  title: n.title, threadId: thread?.id, threadCreatedAt: thread?.createdAt, threadAuthor: thread?.author?.login,
+  title: n.title, number: thread?.number, threadId: thread?.id, threadCreatedAt: thread?.createdAt, threadAuthor: thread?.author?.login,
 });
 
 const POST = 'id body url createdAt updatedAt authorAssociation author{login __typename}';
@@ -449,7 +449,8 @@ export async function inspectAll(items, opts) {
   // not all of `opts`: `learned` in it is a promise from the first group of posts on
   const ctx = { repo: opts.repo, allow: opts.allow };
   const scored = items.filter((i) => !i.hidden && !TRUSTED.has(i.association) && i.userType !== 'Bot' && analyze(i.body, ctx).score > 0);
-  const posts = scored.map((i) => ({ text: i.body, thread: i.threadId ?? `${i.number ?? i.url}`, author: i.login }));
+  // the number first, since an issue knows more of its thread than the comments below it do
+  const posts = scored.map((i) => ({ text: i.body, thread: `${i.number ?? i.threadId ?? i.url}`, author: i.login }));
   for (const n of repeatedPosts(posts)) scored[n].repeated = true;
   const out = [];
   for (const item of items) out.push(await inspect(item, opts));

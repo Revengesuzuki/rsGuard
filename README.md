@@ -31,7 +31,7 @@ only ask for a review. On 12.8 million posts that no check had used, they labell
 | **Total** | | **90** |
 
 A comment is hidden from 60 points, and only with all three kinds of evidence: something dangerous, a lure, and proof
-that it is not normal advice. From 40 points it is *suspicious* and gets a label for you to check. That is why an install
+that it is not normal advice. Only a command that nobody but malware uses needs no lure. From 40 points it is *suspicious* and gets a label for you to check. That is why an install
 command, a password in a log or a new account is not a problem by itself.
 
 These always stay visible: comments that quote or warn about an attack or ask "is this safe?", and comments by the person
@@ -88,7 +88,7 @@ warning in the thread.
 4. Check the setup. Copy [`examples/check.yml`](examples/check.yml), and run **rsGuard check** from the **Actions** tab. It
    says what works, what is broken and what it cannot see.
 
-rsGuard trusts [255 well-known installers](engine/installers.js) and the install commands in your README. If yours is
+rsGuard trusts [256 well-known installers](engine/installers.js) and the install commands in your README. If yours is
 written down somewhere else, add its address:
 
 ```yaml
@@ -157,8 +157,8 @@ In Firefox 140 or newer, open `about:debugging#/runtime/this-firefox`, click **L
 Firefox removes it when it closes, because the extension is not signed by Mozilla.
 
 It does not update itself. For a new version, replace the files in the folder and press the reload button of the extension. It runs on github.com and gist.github.com, stores nothing and sends nothing. It reads posts, the
-title of a thread, README files, commit messages and the files of a gist. In a post that looks like malware it blocks copying,
-and a link asks before it opens. In lists and search results it marks a title that looks like malware, and asks before you copy it.
+title of a thread, README files, commit messages and the files of a gist. In a post that looks like malware it blocks copying
+and dragging text out of it, and a link asks before it opens. In lists and search results it marks a title that looks like malware, and asks before you copy it.
 
 ### Command line
 
@@ -243,8 +243,8 @@ own warning. In issues and pull requests you can delete the warning too, because
 discussions it does not, so leave the warning there. With `reply: false` the label is all rsGuard has to go by, and in
 discussions it has nothing.
 
-To keep rsGuard out of a whole thread, add the label `rsguard-ignore`. It skips owners, members and collaborators. It never
-blocks a user, and the only comment it can delete is its own, when two runs posted a warning at the same moment.
+To keep rsGuard out of a whole thread, add the label `rsguard-ignore`. It skips posts by owners, members, collaborators
+and bots, but not their releases. It never blocks a user, and the only comment it can delete is its own, when two runs posted a warning at the same moment.
 
 Then please [report it](https://github.com/Revengesuzuki/rsguard/issues/new/choose), but never paste a working malicious command.
 
