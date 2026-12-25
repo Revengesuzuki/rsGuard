@@ -15,7 +15,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - run: node --version && node --test && node scripts/benchmark.js
+      - run: node --version && node scripts/benchmark.js && node --test
 
   # The browser extension in Chrome and Firefox. Their menus and keys differ between the systems.
   browsers:
