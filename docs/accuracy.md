@@ -716,6 +716,14 @@ is an address without `https:`, which leads nowhere in the test page because tha
 The tests of the extension passed in Chrome and in Firefox 162. The setup check has its own small reader for workflow files. On 165 workflows of 16 well-known projects and of this one it read the
 events, permissions, steps and settings like a full YAML parser, except for one long line in a workflow of curl that rsGuard has no use for.
 
+## Check after version 2.6.1
+
+The new rules for pipes ran next to 2.6.1 on 160 random hours from June 2025 to December 2026, every account taken as three days old. These hours have 1,040,091 posts. 9,921 of them name one of the
+commands that the change is about together with a pipe, and only those were judged. Not one got another result. So the archive shows no new false alarm, and it has no attack that needed the change either.
+
+The documentation and scripts of 14 projects, among them tldr, Docker, Kubernetes, Home Assistant and GitHub, have 1,512 different lines with such a command and a pipe. They got the same result from both
+versions too. An earlier draft of the rule lost a command in a table, where GitHub needs `\|`, and took a pattern that looks for `curl | sh` for the command itself. These lines showed both mistakes.
+
 ## What to keep in mind
 
 - The archive does not say who is a member of a project. Only owners were left out, so many posts counted here would have
