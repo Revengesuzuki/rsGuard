@@ -448,6 +448,12 @@ post now only asks for a review. That was tried on 87 sentences written for it, 
 The same reading made `target-trigger` and `weaker-workflow` read the other ways to write the same setting, with quotes or as a list.
 A seventh reading on the same day found the same mistake in questions such as "Has anyone solved this?" and in "nobody has solved it". `target-trigger` and
 `weaker-workflow` had also read settings that stand in a comment.
+An eighth reading added sentences such as "Nothing I tried has fixed the crash". It also found that a sweep skipped a new reply below an old comment when
+the discussion had more than 40 comments, and did not say so.
+From the ninth reading on, such sentences were put together from parts instead of thought up one by one. The honest ones that still counted as a claim were
+corrected, most of them with "nothing", "none", "cannot" or "no longer". The last two readings changed nothing: 991 honest sentences in 16 languages, and
+336 lures in 16 languages, all of which are still found. On 7,206 texts mixed from the samples and the pages of this repository the verdict stayed the same as before.
+All of these sentences were written for the test, so somebody who knows a language will still find others.
 
 ### Files of pull requests
 
