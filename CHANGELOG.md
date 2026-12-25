@@ -1,6 +1,6 @@
 # Changelog
 
-## Not released yet
+## 2.6.0
 
 - `coin-recovery` also finds the ad in the 16 other languages that rsGuard knows. Of 38 real English ads that a program translated into each of them it found 84%.
   In 7.9 million posts it labelled one more than 2.5.1, a real ad in Spanish, and no honest one. It only asks for a review, as before.
