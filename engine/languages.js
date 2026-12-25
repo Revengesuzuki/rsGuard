@@ -37,6 +37,7 @@
 //   back      gets something back, and loss: it was lost or stolen. Both count together, next to a word for coins
 //   hire      contact, thanks to, I found. Counts next to helper: a hacker, a recovery expert
 //   rescue    the same in one piece, "crypto recovery service"
+//   praise    "contact them", "I highly recommend". Honest help says "contact us"
 //   script    the letters of a language that is not written in Latin. Each phrase needs one of them, because rsGuard skips the
 //             language in a text without them. A test checks that.
 export const LANGUAGES = {
@@ -57,11 +58,12 @@ export const LANGUAGES = {
     support: ['destek (ekibi|sayfası|hattı|merkezi|portalı|talebi|bileti)~', 'canlı (destek|sohbet)~', 'müşteri hizmetleri~', '(temsilci|destek)~ … sohbet~'],
     help: ['destek', 'canlı destek', 'yardım', 'yardım merkezi'],
     harmless: ['virüs (değil|yok|içermiyor|içermez)', 'zararlı (değil|yazılım değil|yazılım yok)'],
-    back: ['kurtar~', 'geri (al|kazan|getir|ver|çevir)~', 'iade~', 'geri (dön|gel|öde)~'],
-    loss: ['çal(ın|dı|dır|an)~', 'kaybe(t|d)~', 'kaybol~', 'kayıp~', 'kaybım~', 'kayb(ı|ın|ını|ettiğ)~', 'dolandır~', 'hacklen~', 'mağdur~'],
+    back: ['kurtar~', 'geri (al|kazan|getir|ver|çevir)~', 'iade~', 'geri (dön|gel|öde)~', 'iade', 'tekrar eriş~'],
+    loss: ['çal(ın|dı|dır|an)~', 'kaybe(t|d)~', 'kaybol~', 'kayıp~', 'kaybım~', 'kayb(ı|ın|ını|ettiğ)~', 'dolandır~', 'hacklen~', 'mağdur~', 'kurban~', 'yok oldu'],
     hire: ['iletişim~', 'ulaş~', 'tut(tum|un|mak)', 'tavsiye~', 'öner~', 'sayesinde', 'teşekkür~', 'yardım~', 'başvur~', 'buldum', 'tanıştır~', 'rastla~', 'kirala~', 'yazın', 'arayın'],
     helper: ['hacker~'],
-    rescue: ['(kripto|kripto para|bitcoin|btc|coin|varlık|fon|para) (kurtarma|geri alma) (uzman|ekib|ekip|şirket|servis|hizmet|ajans|firma)~', '(uzman|profesyonel|etik|sertifikalı) (hacker|ekib|ekip)~', 'hacker (ekib|ekip|takım)~', 'bilgisayar korsan~', '(kurtarma|siber|adli bilişim) (uzman|ekib|ekip|şirket|hizmet|ajans|firma)~'],
+    rescue: ['(kripto|kripto para|bitcoin|btc|coin|varlık|fon|para) (kurtarma|geri alma) (uzman|ekib|ekip|şirket|servis|hizmet|ajans|firma)~', '(uzman|profesyonel|etik|sertifikalı) (hacker|ekib|ekip)~', 'hacker (ekib|ekip|takım)~', 'bilgisayar korsan~', '(kurtarma|siber|adli bilişim) (uzman|ekib|ekip|şirket|hizmet|ajans|firma)~', 'kurtarma (uzman|şirket|ekib|ekip)~', '(varlık|varlığı|fon|usdt|ethereum) kurtarma~'],
+    praise: ['onlar(la|a) (iletişim|ulaş|başvur|yaz)~', 'onunla iletişim~', 'onlara … (ulaş|yaz)~', '(sonsuza dek|sonsuza kadar|sonsuz|çok|ebediyen|her zaman) minnettar~', 'ekib~ … minnettar~', 'iletişim bilgileri~'],
   },
   es: {
     none: ['nada', 'nadie', 'ningun~', 'ni siquiera'],
@@ -87,6 +89,7 @@ export const LANGUAGES = {
     hire: ['contrat~', 'contact~', 'recom(iend|end)~', 'gracias a', 'ayuda de', 'encontr(é|e|amos)', 'acud~', 'busqu(é|e)', 'escrib~', 'me topé', 'conocí a'],
     helper: ['hacker~', 'pirata informático'],
     rescue: ['(expert|especialista|servicio|empresa|agencia|equipo|firma)~ (en|de) recuperación de (cripto~|bitcoin~|activos|fondos)', '(equipo|grupo) de (hackers|expertos)', 'hackers? (étic|profesional|certificad|confiabl)~', 'recuperación de (cripto~|bitcoin~|fondos)', '(expert|especialista|empresa|agencia|equipo|agente|firma)~ (en|de) (la )?(recuperación|rastreo|recuperar|ciber~)'],
+    praise: ['(contacte|contacta|contactar|contáctate|póngase en contacto|ponte en contacto|comuníquese) con (ellos|ellas)', 'contáctel(o|a)s', 'contácteles', '(eternamente|siempre|muy|profundamente|enormemente) agradecid~ (a|con|por) (su|ellos|el)~', 'sus? (información|datos) de contacto'],
   },
   pt: {
     none: ['nada', 'ninguém', 'nenhum~', 'nem'],
@@ -111,6 +114,7 @@ export const LANGUAGES = {
     hire: ['contrat~', 'contat~', 'contact~', 'recomend~', 'graças a~', 'ajuda d(e|o|a|os|as)', 'encontr(ei|amos)', 'procur~', 'indic(o|ou|aram)', 'escrev~', 'conheci'],
     helper: ['hacker~'],
     rescue: ['(especialista|perito|serviço|empresa|agência|equipe|equipa|firma)~ (em|de) recuperação de (cripto~|bitcoin~|ativos|activos|fundos)', '(equipe|equipa|time|grupo) de (hackers|especialistas)', 'hackers? (étic|profissiona|certificad|confiáve)~', 'recuperação de (cripto~|bitcoin~|fundos)', '(especialista|perito|empresa|agência|equipe|equipa|firma)~ (em|de|da) (recuperação|recuperar|rastreamento|ciber~)'],
+    praise: ['(entre|entrar|entrou|entrem) em contat?ct?o com (eles|elas)', '(contacte|contate|contactá|contatá)-(os|as|los|las)', '(eternamente|muito|sempre|profundamente) grat(o|a) (a|à|ao|por)', 'suas informações de contato', 'os seus dados de contacto'],
   },
   fr: {
     none: ['rien', 'aucun~', 'personne', 'même pas'],
@@ -130,11 +134,12 @@ export const LANGUAGES = {
     support: ['(page|équipe|centre|portail|service|ligne|ticket|agent) (d\'|de |du )(assistance|support|aide)', '(assistance|support) (technique|en ligne|en direct|officiel~)', 'chat en direct', 'service client'],
     help: ['assistance', 'centre d\'(aide|assistance)', 'chat en direct'],
     harmless: ['(pas|aucun|sans) (un |de )?(virus|malware)'],
-    back: ['récup(ér|èr)~', 'restitu~', 'rembours~', 'rendu~', 'retrouv~'],
-    loss: ['vol(é|ée|és|ées|er|eurs|eur)', 'perd(u|ue|us|ues|re|ais)', 'perte~', 'arnaqu~', 'escro~', 'fraude~', 'frauduleu~', 'victime~', 'piraté~'],
+    back: ['récup(ér|èr)~', 'restitu~', 'rembours~', 'rendu~', 'retrouv~', 'recouvr~'],
+    loss: ['vol(é|ée|és|ées|er|eurs|eur)', 'perd(u|ue|us|ues|re|ais)', 'perte~', 'arnaqu~', 'escro~', 'fraude~', 'frauduleu~', 'victime~', 'piraté~', 'disparu~'],
     hire: ['contact~', 'engag(é|er|ez)', 'embauch~', 'recommand~', 'grâce (à|au|aux)', 'aide (de|d\'un|du)', 'trouvé', 'tombé~ sur', 'fait appel', 'écri(vez|re)', 'remerci~'],
     helper: ['hackers?', 'hackeurs?', 'pirate informatique'],
-    rescue: ['(expert|spécialiste|service|société|agence|équipe|cabinet)~ (en|de) récupération de (crypto~|bitcoin~|fonds|actifs)', 'récupération d\'actifs', '(équipe|groupe) (de |d\'|des )(hackers|experts)', 'hackers? (éthique|professionnel|certifié)~', 'experts? en récupération', '(expert|spécialiste|société|agence|équipe|cabinet)~ (en|de) (la )?(récupération|récupérer|traçage|cyber~)'],
+    rescue: ['(expert|spécialiste|service|société|agence|équipe|cabinet)~ (en|de) récupération de (crypto~|bitcoin~|fonds|actifs)', 'récupération d\'actifs', '(équipe|groupe) (de |d\'|des )(hackers|experts)', 'hackers? (éthique|professionnel|certifié)~', 'experts? en récupération', '(expert|spécialiste|société|agence|équipe|cabinet)~ (en|de) (la )?(récupération|récupérer|traçage|cyber~)', '(expert|spécialiste|société|agence|équipe|entreprise)~ (en|de) (rétablissement|redressement|recouvrement|récupération)'],
+    praise: ['les (contacter|joindre)', 'contactez-(les|la|le)', '(éternellement|très|extrêmement|profondément) reconnaissant~ (à|envers|pour)', 'leurs (coordonnées|informations de contact)'],
   },
   de: {
     none: ['nichts', 'niemand', 'kein~', 'nicht (einmal|mal)'],
@@ -153,11 +158,12 @@ export const LANGUAGES = {
     support: ['(support|hilfe)-?(seite|team|center|zentrum|portal|chat|ticket)', 'kundendienst', 'kundenservice', 'live-?chat', 'kundensupport'],
     help: ['hilfe', 'kundensupport', 'kundenservice', 'hilfe-?center'],
     harmless: ['(kein|keine|keinen|ohne) (virus|viren|trojaner|malware|schadsoftware)'],
-    back: ['zurück', 'zurück(geholt|holen|bekommen|erhalten|erhielt|gewinnen|gewonnen|zubekommen|zuholen|zugewinnen|erobert|erlangt)', 'wiederher~', 'rückhol~', 'wiederbeschaff~', 'wiedererlang~', 'wiederbekommen', 'zurück(gegeben|geben|gezahlt|gebracht)'],
-    loss: ['gestohl~', 'gestohlen~', 'verlor~', 'verlier~', 'verlust~', 'betrog~', 'betrug~', 'betrüg~', 'geklaut~', 'opfer'],
+    back: ['zurück', 'zurück(geholt|holen|bekommen|erhalten|erhielt|gewinnen|gewonnen|zubekommen|zuholen|zugewinnen|erobert|erlangt)', 'wiederher~', 'rückhol~', 'wiederbeschaff~', 'wiedererlang~', 'wiederbekommen', 'zurück(gegeben|geben|gezahlt|gebracht)', 'wiedergefunden', 'zurück(zu)?fordern', 'rückgewinn~'],
+    loss: ['gestohl~', 'gestohlen~', 'verlor~', 'verlier~', 'verlust~', 'betrog~', 'betrug~', 'betrüg~', 'geklaut~', 'opfer', 'verschwunden', 'weg'],
     hire: ['kontaktier~', 'kontaktaufnahme', 'beauftrag~', 'engagier~', 'empfehl~', 'empfohlen', 'empfahl', 'dank', 'dankbar', 'hilfe von', 'stieß auf', 'gefunden', 'fand', 'wenden sie sich', 'wende dich', 'schreib~', 'anheuern', 'angeheuert'],
     helper: ['hackers?', 'hackerin'],
-    rescue: ['(krypto|bitcoin|btc|krypto-?währungs|vermögens)-?(wiederherstellung|recovery|rückholung)s?-?(expert|spezialist|dienst|firma|team|agentur|service|unternehmen)~', '(team|gruppe) (aus|von) … hackern', '(zertifiziert|professionell|ethisch)~ hackern?', '(wiederherstellungs|recovery|rückhol|cyber|bergungs|forensik)-?(expert|spezialist|firma|team|agentur|unternehmen)~', '(experten?|spezialisten?|firma|agentur|team) (für|zur) … (wiederherstellung|rückholung|wiederbeschaffung)'],
+    rescue: ['(krypto|bitcoin|btc|krypto-?währungs|vermögens)-?(wiederherstellung|recovery|rückholung)s?-?(expert|spezialist|dienst|firma|team|agentur|service|unternehmen)~', '(team|gruppe) (aus|von) … hackern', '(zertifiziert|professionell|ethisch)~ hackern?', '(wiederherstellungs|recovery|rückhol|cyber|bergungs|forensik)-?(expert|spezialist|firma|team|agentur|unternehmen)~', '(experten?|spezialisten?|firma|agentur|team) (für|zur) … (wiederherstellung|rückholung|wiederbeschaffung)', '(genesungs|erholungs|rückgewinnungs)-?(expert|spezialist|unternehmen|firma)~', '(krypto)?währungswiederherstellung~'],
+    praise: ['kontaktieren sie (sie|ihn)', 'kontaktiere (sie|ihn)', 'sie zu kontaktieren', 'wenden sie sich an (sie|ihn)', '(ewig|für immer|unendlich|äußerst|zutiefst) dankbar', 'ihre kontakt(informationen|daten)'],
   },
   it: {
     none: ['niente', 'nulla', 'nessun~', 'neanche', 'nemmeno', 'neppure'],
@@ -176,11 +182,12 @@ export const LANGUAGES = {
     support: ['(pagina|centro|portale|servizio|team|ticket|agente) (di |d\')(assistenza|supporto)', 'assistenza (clienti|tecnica|in diretta)', '(della )?chat (dal vivo|in diretta|live)'],
     help: ['assistenza', 'supporto', 'centro assistenza'],
     harmless: ['(non è|nessun|senza) (un )?(virus|malware)'],
-    back: ['recuper~', 'restitu~', 'riott~', 'riav~', 'riport~'],
-    loss: ['rubat~', 'rub(ato|are|ano)', 'pers(o|a|i|e)', 'perd(ere|uto|uta|uti|ute|ita|ite)', 'truff~', 'frod(e|i)', 'ingannat~', 'vittim~'],
+    back: ['recuper~', 'restitu~', 'riott~', 'riav~', 'riport~', 'restituit~'],
+    loss: ['rubat~', 'rub(ato|are|ano)', 'pers(o|a|i|e)', 'perd(ere|uto|uta|uti|ute|ita|ite)', 'truff~', 'frod(e|i)', 'ingannat~', 'vittim~', 'sparit(i|e|o|a)', 'cadut(o|a) vittima'],
     hire: ['contatt~', 'assu(mere|nto|mi|mete)', 'ingaggi~', 'consigli~', 'raccomand~', 'grazie (a|al|all\'|ai|alla)', 'aiuto (di|del|della)', 'trovato', 'imbattut~', 'rivol(gi|gersi|to|ta|gete)~', 'scriv~', 'scritto'],
     helper: ['hacker', 'pirata informatico'],
     rescue: ['(espert|specialist|servizi|aziend|società|agenzi|squadr|team)~ (in|di|nel|del|per il) recupero (di |dei |delle )?(cripto~|criptovalut~|bitcoin~|fondi|beni)', '(squadra|team|gruppo) di (hacker|esperti)', 'hacker (etic|professionist|certificat)~', '(espert|specialist)~ (in|nel|di) recupero', '(espert|specialist|aziend|società|agenzi|squadr|team)~ (in|di|nel|del|per il) (recupero|recuperare|tracciamento|cyber~)'],
+    praise: ['contatta(li|teli|telo|rli)', '(per sempre|eternamente|molto|profondamente|estremamente) grat(o|a) (a|al|alla|per)', 'le (loro )?informazioni di contatto'],
   },
   pl: {
     none: ['nic', 'nikt', 'żad~', 'nawet nie'],
@@ -200,10 +207,11 @@ export const LANGUAGES = {
     help: ['wsparcie', 'pomoc', 'centrum pomocy'],
     harmless: ['(to nie|bez|nie ma|żaden) (wirus|malware|trojan)~'],
     back: ['odzysk~', 'zwróc~', 'zwrot~', 'odebra~'],
-    loss: ['skradzi~', 'ukradzi~', 'ukrad~', 'strac~', 'utrac~', 'strat(a|ę|y)', 'oszuk~', 'oszust~', 'ofiar~'],
+    loss: ['skradzi~', 'ukradzi~', 'ukrad~', 'strac~', 'utrac~', 'strat(a|ę|y)', 'oszuk~', 'oszust~', 'ofiar~', 'zniknę~', 'padłem', 'padłam'],
     hire: ['skontakt~', 'kontakt~', 'wynaj~', 'zatrudni~', 'polec~', 'dzięki', 'pomoc(y|ą|)', 'znalaz~', 'trafi(łem|łam)', 'zwróć się', 'napisz~', 'natknę~'],
     helper: ['haker~', 'hacker~'],
-    rescue: ['(ekspert|specjalist|firm|usług|agencj|zespo)~ (od |do |ds )?odzyskiwania (krypto~|bitcoin~|środków|aktywów)', '(zespół|grupa) (hakerów|ekspertów|specjalistów)', '(etyczn|profesjonaln|certyfikowan)~ haker~', '(ekspert|specjalist|firm|agencj|zespo)~ (od|do|ds) (odzyskiwania|spraw odzyskiwania|cyber~)', '(ekspert|specjalist|firm|agencj|zespo)~ odzyskiwania'],
+    rescue: ['(ekspert|specjalist|firm|usług|agencj|zespo)~ (od |do |ds )?odzyskiwania (krypto~|bitcoin~|środków|aktywów)', '(zespół|grupa) (hakerów|ekspertów|specjalistów)', '(etyczn|profesjonaln|certyfikowan)~ haker~', '(ekspert|specjalist|firm|agencj|zespo)~ (od|do|ds) (odzyskiwania|spraw odzyskiwania|cyber~)', '(ekspert|specjalist|firm|agencj|zespo)~ odzyskiwania', '(firma|specjalista|ekspert) (naprawcza|ds odzyskiwania)', '(firm|specjalist|ekspert)~ … odzyskiwani~'],
+    praise: ['(skontaktuj się|skontaktować się|skontaktujcie się|kontakt) z nimi', 'z nimi (się )?skontaktować', '(dozgonnie|bardzo|ogromnie|niezmiernie|zawsze) wdzięczn~', 'ich dane kontaktowe'],
   },
   ru: {
     script: '\\p{Script=Cyrillic}',
@@ -223,10 +231,11 @@ export const LANGUAGES = {
     help: ['поддержка', 'служба поддержки', 'центр поддержки', 'справочный центр( \\p{L}{1,20})?'],
     harmless: ['(не|нет) (вирус|троян|вредонос)~', '(вирус|троян)~ нет', 'без вирусов'],
     back: ['верну~', 'возвра~', 'вернё~', 'верне~', 'восстанов~', 'отыск~'],
-    loss: ['укра(л|ден|дут|сть)~', 'украд~', 'потеря~', 'утра(т|ч)~', 'похи(т|щ)~', 'мошен~', 'обману~', 'обман~', 'жертв~', 'взлома~'],
+    loss: ['укра(л|ден|дут|сть)~', 'украд~', 'потеря~', 'утра(т|ч)~', 'похи(т|щ)~', 'мошен~', 'обману~', 'обман~', 'жертв~', 'взлома~', 'пропал(и|а|о)?', 'исчез~'],
     hire: ['свяж~', 'связа(ть|л)~', 'обрат(ил|ит)~', 'обраща~', 'наня~', 'нанима~', 'рекоменд~', 'посовет~', 'благодаря', 'спасибо', 'помощ~', 'помог~', 'нашёл', 'наш(ел|ла|ли)', 'пиши~', 'напиши~'],
     helper: ['хакер~'],
-    rescue: ['(специалист|эксперт|служб|компани|агентств|команд|фирм|сервис)~ по (возврат|восстановлени)~ (крипто|биткоин|биткойн|средств|актив|денег)~', '(проверенн|этичн|профессиональн|сертифицированн|бел)~ хакер~', 'команда (хакеров|специалистов|экспертов)', 'возврат~ (криптовалют|usdt|биткоин)~', '(специалист|эксперт|компани|агентств|команд|фирм)~ (по|для) (возврат|восстановлени|кибер|розыск)~'],
+    rescue: ['(специалист|эксперт|служб|компани|агентств|команд|фирм|сервис)~ по (возврат|восстановлени)~ (крипто|биткоин|биткойн|средств|актив|денег)~', '(проверенн|этичн|профессиональн|сертифицированн|бел)~ хакер~', 'команда (хакеров|специалистов|экспертов)', 'возврат~ (криптовалют|usdt|биткоин)~', '(специалист|эксперт|компани|агентств|команд|фирм)~ (по|для) (возврат|восстановлени|кибер|розыск)~', '(компани|специалист|эксперт|сервис|служб)~ … (по )?восстановлени~ (криптовалют~|средств|активов)', '(компани|специалист|эксперт)~ по восстановлени~'],
+    praise: ['(свяжитесь|связаться|связывайтесь) с (ними|ним|ней)', '(обратитесь|обращаться|обращайтесь) к (ним|нему)', '(вечно|всегда|очень|бесконечно|безмерно) благодар(ен|на|ны)', 'их контактн~'],
   },
   uk: {
     script: '\\p{Script=Cyrillic}',
@@ -244,11 +253,12 @@ export const LANGUAGES = {
     support: ['(сторінк|служб|центр|портал|команд|посиланн|агент|чат)~ (\\p{L}{1,20} )?підтримк~', 'чат~ з (агентом|оператором)', 'жив~ чат~'],
     help: ['підтримка', 'служба підтримки', 'центр підтримки'],
     harmless: ['не (вірус|шкідлив)~', 'вірусів немає'],
-    back: ['поверн~', 'поверта~', 'відновл~', 'відновит~'],
-    loss: ['вкра(в|ли|ден)~', 'викра~', 'украд~', 'втра(т|ч)~', 'шахра~', 'обману~', 'ошука~', 'жертв~', 'зламал~'],
+    back: ['поверн~', 'поверта~', 'відновл~', 'відновит~', 'отрима(в|ла) … назад'],
+    loss: ['вкра(в|ли|ден)~', 'викра~', 'украд~', 'втра(т|ч)~', 'шахра~', 'обману~', 'ошука~', 'жертв~', 'зламал~', 'зникл~', 'обдур~'],
     hire: ['зв\'яж~', 'зв\'яза~', 'зверн~', 'зверта~', 'найня~', 'найма~', 'рекоменд~', 'порад~', 'завдяки', 'дякую', 'дякуючи', 'допомог~', 'допомож~', 'знайш~', 'пиш(іть|и)', 'напиш~'],
     helper: ['хакер~'],
     rescue: ['(спеціаліст|фахів|фахівц|експерт|служб|компані|агентств|команд|фірм|сервіс)~ (з|із|зі) (поверненн|відновленн)~ (крипто|біткоїн|коштів|активів)~', '(перевірен|етичн|професійн|сертифікован|біл)~ хакер~', 'команд~ … хакер~', 'повернення (криптовалют|usdt|біткоїн)~', '(спеціаліст|фахів|фахівц|експерт|компані|агентств|команд|фірм)~ (з|із|зі|для) (поверненн|відновленн|кібер|розшук)~'],
+    praise: ['зв\'я(жіться|затися) з (ними|ним|нею)', '(зверніться|звертатися|звертайтеся) до (них|нього)', '(вічно|завжди|дуже|безмежно) вдячн~', 'їх(ня|ні)? контактн~'],
   },
   id: {
     none: ['tidak (ada|satu)'],
@@ -267,11 +277,12 @@ export const LANGUAGES = {
     support: ['(halaman|tim|pusat|portal|layanan|tiket|agen) (dukungan|bantuan)', '(obrolan|chat) langsung', 'layanan pelanggan'],
     help: ['dukungan', 'bantuan', 'pusat bantuan'],
     harmless: ['bukan (virus|malware)', 'tidak berbahaya'],
-    back: ['memulihkan', 'pulihkan', 'dipulihkan', 'pemulihan', 'mendapatkan (kembali|lagi)', 'mengembalikan', 'kembalikan', 'dikembalikan', '(uang|dana|bitcoin|kripto|crypto|aset)~ … kembali'],
+    back: ['memulihkan', 'pulihkan', 'dipulihkan', 'pemulihan', 'mendapatkan (kembali|lagi)', 'mengembalikan', 'kembalikan', 'dikembalikan', '(uang|dana|bitcoin|kripto|crypto|aset)~ … kembali', 'memulihkannya', 'mengambil kembali'],
     loss: ['dicuri', 'curian', 'pencurian', 'hilang', 'kehilangan', 'ditipu', 'tertipu', 'penipu~', 'korban', 'kerugian'],
     hire: ['hubungi', 'menghubungi', 'menyewa', 'sewa', 'merekomendasikan', 'rekomendasi~', 'terima kasih', 'berkat', 'bantuan', 'menemukan', 'bertemu'],
     helper: ['hacker', 'peretas'],
-    rescue: ['(ahli|pakar|spesialis|layanan|jasa|perusahaan|agen|tim) pemulihan (kripto~|crypto~|bitcoin~|aset|dana)', 'tim (hacker|peretas|ahli)', '(hacker|peretas) (etis|profesional|bersertifikat|terpercaya)', '(ahli|pakar|spesialis|perusahaan|agen|tim) (pemulihan|pelacakan|siber)'],
+    rescue: ['(ahli|pakar|spesialis|layanan|jasa|perusahaan|agen|tim) pemulihan (kripto~|crypto~|bitcoin~|aset|dana)', 'tim (hacker|peretas|ahli)', '(hacker|peretas) (etis|profesional|bersertifikat|terpercaya)', '(ahli|pakar|spesialis|perusahaan|agen|tim) (pemulihan|pelacakan|siber)', '(spesialis|ahli|perusahaan|tim) pemulihan'],
+    praise: ['(hubungi|menghubungi|kontak) mereka', '(selamanya|sangat|selalu|amat) (berterima kasih|bersyukur)', 'informasi kontak~'],
   },
   // without its accents Vietnamese looks like English ("gõ" is "go")
   vi: {
@@ -292,11 +303,12 @@ export const LANGUAGES = {
     support: ['(trang|đội ngũ|trung tâm|cổng|nhân viên|yêu cầu) hỗ trợ', 'trò chuyện trực tiếp', 'chăm sóc khách hàng'],
     help: ['hỗ trợ', 'trung tâm (hỗ trợ|trợ giúp)'],
     harmless: ['không (phải|có) (là )?(virus|mã độc)'],
-    back: ['lấy lại', 'khôi phục', 'thu hồi', 'hoàn (trả|lại|tiền)', 'đòi lại', 'nhận lại'],
+    back: ['lấy lại', 'khôi phục', 'thu hồi', 'hoàn (trả|lại|tiền)', 'đòi lại', 'nhận lại', 'phục hồi', 'được trả lại'],
     loss: ['đánh cắp', 'lấy cắp', 'bị mất', 'đã mất', 'mất (tiền|hết|sạch|trắng)', 'bị lừa', 'lừa đảo', 'lừa gạt', 'nạn nhân'],
     hire: ['liên hệ', 'thuê', 'giới thiệu', 'cảm ơn', 'nhờ', 'giúp đỡ', 'tìm thấy', 'tìm đến', 'nhắn tin'],
     helper: ['tin tặc', 'hacker (mũ trắng|chuyên nghiệp|đạo đức|uy tín)'],
-    rescue: ['(chuyên gia|dịch vụ|công ty|đội ngũ|nhóm) (khôi phục|thu hồi|lấy lại) (tiền|bitcoin|crypto|tài sản|quỹ)~', '(đội|nhóm|đội ngũ) hacker', '(chuyên gia|công ty|đội ngũ|nhóm) (khôi phục|thu hồi|lấy lại|truy vết|an ninh mạng)'],
+    rescue: ['(chuyên gia|dịch vụ|công ty|đội ngũ|nhóm) (khôi phục|thu hồi|lấy lại) (tiền|bitcoin|crypto|tài sản|quỹ)~', '(đội|nhóm|đội ngũ) hacker', '(chuyên gia|công ty|đội ngũ|nhóm) (khôi phục|thu hồi|lấy lại|truy vết|an ninh mạng)', '(chuyên gia|công ty|đội ngũ|nhóm) phục hồi'],
+    praise: ['(liên hệ|liên lạc) (với )?họ', '(mãi mãi|rất|vô cùng|luôn) biết ơn', 'thông tin (liên hệ|liên lạc) của họ'],
   },
   ar: {
     script: '\\p{Script=Arabic}',
@@ -316,11 +328,12 @@ export const LANGUAGES = {
     support: ['(صفحة|فريق|مركز|بوابة|خدمة|وكيل|تذكرة) (الدعم|المساعدة)', '(الدردشة|دردشة) (المباشرة|الحية|مباشرة)', 'خدمة العملاء'],
     help: ['الدعم', 'مركز (المساعدة|الدعم)'],
     harmless: ['(ليس|لا يوجد|بدون) فيروس~'],
-    back: ['(ا|أ|ن|ي|ت|س)?(ستعاد|سترد|سترجاع|سترجع|ستعيد|ستعدت|ستردت|ستعادة|سترداد)~', '(و|ب|ل)?(الا|لا|ا)(ستعادة|سترداد|سترجاع)~', '(أ|ي|ت|ن)ستعيد~', '(أ|ي|ت|ن)سترد~', '(و|ف)?أعاد(وا|ت|)~', '(و|ف)?(أ|ا)عيد~', 'يعيد~', 'نعيد~'],
-    loss: ['(ال)?مسروق~', '(و|ف)?سرق~', '(ال)?مفقود~', '(و|ف)?فقد~', '(و|ف)?خسر~', 'خسار~', '(ال)?احتيال~', 'احتال~', 'نصب', '(ال)?ضحي(ة|ه|ا)~', 'ضحايا', '(ال)?محتال~'],
+    back: ['(ا|أ|ن|ي|ت|س)?(ستعاد|سترد|سترجاع|سترجع|ستعيد|ستعدت|ستردت|ستعادة|سترداد)~', '(و|ب|ل)?(الا|لا|ا)(ستعادة|سترداد|سترجاع)~', '(أ|ي|ت|ن)ستعيد~', '(أ|ي|ت|ن)سترد~', '(و|ف)?أعاد(وا|ت|)~', '(و|ف)?(أ|ا)عيد~', 'يعيد~', 'نعيد~', '(و|ف)?(استعادوا|استعدت|استردت|استعدنا)'],
+    loss: ['(ال)?مسروق~', '(و|ف)?سرق~', '(ال)?مفقود~', '(و|ف)?فقد~', '(و|ف)?خسر~', 'خسار~', '(ال)?احتيال~', 'احتال~', 'نصب', '(ال)?ضحي(ة|ه|ا)~', 'ضحايا', '(ال)?محتال~', 'اختفت', '(ل)?(ال)?خداع', 'ضحية'],
     hire: ['(و|ف)?اتصل~', '(ال)?تواصل~', '(و|ف)?تواصلت', 'استأجر~', 'توظيف', '(أ|ا)وص(ي|ى)~', '(أ|ا)نصح~', 'بفضل', 'شكر(ا|اً|ًا)?', 'بمساعدة', 'مساعدة', 'وجدت', 'راسل~'],
     helper: ['(ب|ل)?(ال)?هاكر~', '(ب|ل)?(ال)?مخترق~', '(ال)?قراصنة'],
-    rescue: ['(خبير|خبراء|شركة|خدمة|خدمات|فريق|متخصص|وكالة)~ (في )?(استرداد|استعادة|استرجاع) (ال)?(عملات|بيتكوين|أموال|أصول|كريبتو)~', '(خبير|خبراء|فريق)~ (في )?(استعادة|استرداد|استرجاع) (ال)?(أموال|اموال)', 'فريق … (هاكر|مخترقين|قراصنة)', '(خبير|خبراء|شركة|فريق|متخصص|وكالة)~ (في )?(ال)?(استرداد|استعادة|استرجاع|تتبع)~'],
+    rescue: ['(خبير|خبراء|شركة|خدمة|خدمات|فريق|متخصص|وكالة)~ (في )?(استرداد|استعادة|استرجاع) (ال)?(عملات|بيتكوين|أموال|أصول|كريبتو)~', '(خبير|خبراء|فريق)~ (في )?(استعادة|استرداد|استرجاع) (ال)?(أموال|اموال)', 'فريق … (هاكر|مخترقين|قراصنة)', '(خبير|خبراء|شركة|فريق|متخصص|وكالة)~ (في )?(ال)?(استرداد|استعادة|استرجاع|تتبع)~', '(ال)?متسللين', '(أخصائي|اخصائي|خبير|شركة|خدمة)~ … (استرداد|استعادة|الإنعاش|الاسترداد)'],
+    praise: ['(اتصل|تواصل) (بهم|معهم|به|بها)', 'الاتصال بهم', '(ممتن|شاكر)~ (إلى الأبد|للغاية|جدا|دائما)', 'معلومات الاتصال'],
   },
   hi: {
     script: '\\p{Script=Devanagari}',
@@ -338,11 +351,12 @@ export const LANGUAGES = {
     support: ['(सहायता|सपोर्ट) (पृष्ठ|पेज|टीम|केंद्र|पोर्टल|टिकट)', 'लाइव चैट', 'ग्राहक सेवा'],
     help: ['सहायता', 'सहायता केंद्र'],
     harmless: ['वायरस नहीं'],
-    back: ['पुनर्प्राप्त~', 'पुनः प्राप्त~', 'वापस (पा|मिल|प्राप्त|ला|दिला|ले|कर|हासिल)~', 'रिकवर~', 'वसूल~', 'लौटा~', 'वापस मिल~', 'वापस दिला~'],
-    loss: ['चोरी', 'चुरा~', 'खोया', 'खोए', 'खोने', 'खो (दिया|दिए|दी|गया|गए|गई|चुके)', 'धोखा~', 'धोखे~', 'ठग~', 'घोटाल~', 'स्कैम~', 'पीड़ित~', 'गबन'],
+    back: ['पुनर्प्राप्त~', 'पुनः प्राप्त~', 'वापस (पा|मिल|प्राप्त|ला|दिला|ले|कर|हासिल)~', 'रिकवर~', 'वसूल~', 'लौटा~', 'वापस मिल~', 'वापस दिला~', 'वापस कर~', 'वापस मिल~'],
+    loss: ['चोरी', 'चुरा~', 'खोया', 'खोए', 'खोने', 'खो (दिया|दिए|दी|गया|गए|गई|चुके)', 'धोखा~', 'धोखे~', 'ठग~', 'घोटाल~', 'स्कैम~', 'पीड़ित~', 'गबन', 'शिकार', 'स्कैमर्स'],
     hire: ['संपर्क', 'धन्यवाद', 'शुक्रिया', 'सिफारिश~', 'सिफ़ारिश~', 'मदद', 'सहायता', 'किराए', 'नियुक्त', 'जानकारी दी', 'बताया', 'मिला', 'पाया'],
     helper: ['हैकर~'],
-    rescue: ['(क्रिप्टो|क्रिप्टोकरेंसी|बिटकॉइन|फंड|धन) (रिकवरी|पुनर्प्राप्ति) (विशेषज्ञ|एक्सपर्ट|सेवा|कंपनी|फर्म|टीम|एजेंसी)~', '(एथिकल|प्रोफेशनल|पेशेवर|प्रमाणित) हैकर~', '(रिकवरी|साइबर|पुनर्प्राप्ति) (विशेषज्ञ|एक्सपर्ट|कंपनी|फर्म|फर्मों|टीम|एजेंसी)~', '(फर्म|कंपनी) विशेषज्ञ'],
+    rescue: ['(क्रिप्टो|क्रिप्टोकरेंसी|बिटकॉइन|फंड|धन) (रिकवरी|पुनर्प्राप्ति) (विशेषज्ञ|एक्सपर्ट|सेवा|कंपनी|फर्म|टीम|एजेंसी)~', '(एथिकल|प्रोफेशनल|पेशेवर|प्रमाणित) हैकर~', '(रिकवरी|साइबर|पुनर्प्राप्ति) (विशेषज्ञ|एक्सपर्ट|कंपनी|फर्म|फर्मों|टीम|एजेंसी)~', '(फर्म|कंपनी) विशेषज्ञ', '(रिकवरी|वसूली|पुनर्प्राप्ति) (विशेषज्ञ|एक्सपर्ट|कंपनी|सेवा|टीम|फर्म)~', '(साइबर~|साइबरस्पेस|साइबर टेक|ट्रस्ट गीक्स) (हैक|टेक|विज़ार्ड|रिकवरी)~', 'विज़ार्ड~', 'हैक (टेक|प्रो|विशेषज्ञ|एक्सपर्ट)', 'हैक(थॉन|ाथॉन) (टेक|तकनीक)', '(एसेट|वेब|फंड) रिकवरी'],
+    praise: ['उनसे संपर्क~', '(हमेशा|सदा|बहुत|बेहद) आभारी', 'उनकी संपर्क'],
   },
   // these are written without spaces between words
   zh: {
@@ -364,11 +378,12 @@ export const LANGUAGES = {
     support: ['(在线|在線|人工|官方|联系|聯繫|聯絡)(客服|支持|支援)', '(支持|支援|客服|帮助|幫助)(页面|頁面|团队|團隊|中心|人员|人員|专员|門戶|门户)', '(实时|即時|在线|在線)聊天'],
     help: ['(在线|在線|官方)?客服', '(帮助|幫助|支持|支援|客服)中心', '(技术|技術|官方)(支持|支援)'],
     harmless: ['(不是|没有|沒有|无|無) ?(恶意|惡意|病毒|木马|木馬)'],
-    back: ['找回', '追回', '追讨', '追討', '挽回', '(拿|要|取)回', '恢复', '恢復', '復原', '(拿|要|回|退)回(来|來|了)', '都回来了', '退还', '退還'],
+    back: ['找回', '追回', '追讨', '追討', '挽回', '(拿|要|取)回', '恢复', '恢復', '復原', '(拿|要|回|退)回(来|來|了)', '都回来了', '退还', '退還', '收回', '退还', '重新获得'],
     loss: ['被盗', '被盜', '被偷', '盗走', '盜走', '丢失', '丟失', '遗失', '遺失', '(被|受)?骗', '(被|受)?騙', '损失', '損失', '诈骗', '詐騙', '受害', '没了', '沒了', '套牢'],
     hire: ['联系', '聯繫', '聯絡', '咨询', '諮詢', '雇佣', '僱用', '聘请', '聘請', '推荐', '推薦', '感谢', '感謝', '多亏', '多虧', '帮助', '幫助', '帮我', '幫我', '找到了'],
     helper: ['黑客', '駭客'],
-    rescue: ['(加密货币|加密貨幣|比特币|比特幣|虚拟货币|虛擬貨幣|虚拟币|虛擬幣|数字货币|数字资产|资金|資金|资产|資產)(追回|找回|恢复|恢復|追讨)(专家|專家|团队|團隊|公司|服务|服務|机构|機構)', '(专业|專業|正规|正規|白帽)(的)?(黑客|駭客)', '(黑客|駭客)(团队|團隊)', '(追回|找回|恢复|恢復|追踪|追蹤|追讨)(专家|專家|团队|團隊|公司|机构|機構)'],
+    rescue: ['(加密货币|加密貨幣|比特币|比特幣|虚拟货币|虛擬貨幣|虚拟币|虛擬幣|数字货币|数字资产|资金|資金|资产|資產)(追回|找回|恢复|恢復|追讨)(专家|專家|团队|團隊|公司|服务|服務|机构|機構)', '(专业|專業|正规|正規|白帽)(的)?(黑客|駭客)', '(黑客|駭客)(团队|團隊)', '(追回|找回|恢复|恢復|追踪|追蹤|追讨)(专家|專家|团队|團隊|公司|机构|機構)', '(康复|康復|恢复|恢復|找回)(专家|專家|公司|机构|專員)'],
+    praise: ['(联系|聯繫|聯絡|咨询)(他们|他們|她们)', '(永远|永遠|非常|十分)感激', '(他们|他們)的(联系|聯繫|聯絡)'],
   },
   ja: {
     script: '\\p{Script=Han}\\p{Script=Hiragana}\\p{Script=Katakana}',
@@ -387,11 +402,12 @@ export const LANGUAGES = {
     support: ['サポート(ページ|チーム|センター|窓口|デスク|担当)', 'ライブチャット', 'カスタマー ?(サポート|サービス)', 'ヘルプ(センター|デスク)'],
     help: ['(公式)?サポート', 'サポートセンター', 'ヘルプセンター'],
     harmless: ['(ウイルス|マルウェア)(では|じゃ)(ない|ありません|なく)'],
-    back: ['取り戻', '取戻', '回収', '返金', '奪還', '復旧', '戻って(き|来)', '戻りました'],
-    loss: ['盗まれ', '盗難', '失っ', '失い', '失った', '紛失', '騙さ', 'だまさ', '詐欺', '被害'],
+    back: ['取り戻', '取戻', '回収', '返金', '奪還', '復旧', '戻って(き|来)', '戻りました', '回復', 'お金を返'],
+    loss: ['盗まれ', '盗難', '失っ', '失い', '失った', '紛失', '騙さ', 'だまさ', '詐欺', '被害', 'なくな(った|って|り)'],
     hire: ['連絡', '依頼', '雇', 'お勧め', 'おすすめ', '推薦', '紹介', 'おかげ', '感謝', '助け', '見つけ', '相談'],
     helper: ['ハッカー'],
-    rescue: ['(仮想通貨|暗号資産|暗号通貨|ビットコイン|資金|資産)(の)?(回収|リカバリー|復旧|奪還)(の)?(専門家|サービス|会社|業者|チーム)', 'ハッカー(チーム|集団)', '(ホワイト|プロの|優秀な)ハッカー', '(回収|リカバリー|復旧|追跡)(の)?(専門家|会社|業者|チーム|エージェント)'],
+    rescue: ['(仮想通貨|暗号資産|暗号通貨|ビットコイン|資金|資産)(の)?(回収|リカバリー|復旧|奪還)(の)?(専門家|サービス|会社|業者|チーム)', 'ハッカー(チーム|集団)', '(ホワイト|プロの|優秀な)ハッカー', '(回収|リカバリー|復旧|追跡)(の)?(専門家|会社|業者|チーム|エージェント)', '(回復|復旧|回収|リカバリー)(の)?(専門家|会社|スペシャリスト|エキスパート)', '(サイバー|サイバーフォース|フォース|アセット|ウィザード|ハック|ハッカー|ウェブ)・?リカバリー', 'ウィザード'],
+    praise: ['(彼ら|彼女ら)に(連絡|相談)', '遠慮なく(ご)?連絡', '永遠に感謝', '(ご)?連絡先は', 'まで(ご)?連絡'],
   },
   ko: {
     script: '\\p{Script=Hangul}',
@@ -411,11 +427,12 @@ export const LANGUAGES = {
     support: ['(고객|기술) ?(지원|센터)', '지원 ?(페이지|팀|센터|포털|티켓)', '(실시간|라이브) ?(채팅|상담)', '상담원'],
     help: ['고객 ?센터', '고객 ?지원', '지원 ?센터'],
     harmless: ['(바이러스|악성 ?코드|악성)(가|는|은)? ?(아니|아닙|없)'],
-    back: ['되찾', '회수', '환수', '복구', '돌려 ?받'],
-    loss: ['도난', '훔', '도둑', '잃', '분실', '사기', '해킹당', '해킹 ?피해', '피해자'],
+    back: ['되찾', '회수', '환수', '복구', '돌려 ?받', '회복', '돌려 ?(받|줬|주)'],
+    loss: ['도난', '훔', '도둑', '잃', '분실', '사기', '해킹당', '해킹 ?피해', '피해자', '희생', '사라졌'],
     hire: ['연락', '문의', '고용', '추천', '덕분', '감사', '도움', '소개', '찾았', '의뢰'],
     helper: ['해커'],
-    rescue: ['(암호화폐|가상화폐|가상자산|비트코인|코인|자금|자산) ?(복구|회수|환수) ?(전문가|업체|서비스|회사|팀|기관)', '(화이트|전문|윤리적) ?해커', '해커 ?(팀|그룹)', '(복구|회수|추적|사이버) ?(전문가|업체|회사|팀|기관)'],
+    rescue: ['(암호화폐|가상화폐|가상자산|비트코인|코인|자금|자산) ?(복구|회수|환수) ?(전문가|업체|서비스|회사|팀|기관)', '(화이트|전문|윤리적) ?해커', '해커 ?(팀|그룹)', '(복구|회수|추적|사이버) ?(전문가|업체|회사|팀|기관)', '(회복|복구) ?(전문가|회사|팀|업체)', '(사이버|위저드|마법사|해커|해킹) ?(테크|복구|리커버리)', '자산 ?복구'],
+    praise: ['(그들|그분들)(에게|께) ?연락', '(영원히|진심으로|매우) ?감사', '그들의 ?연락처'],
   },
 };
 
@@ -464,7 +481,7 @@ function compile(language) {
     // Someone's coins are gone and come back. The two words can stand anywhere, but in the same language.
     lostCoins: `^(?=[^]*?${any('back')})(?=[^]*?${any('loss')})`,
     backOrLoss: `${any('back')}|${any('loss')}`,
-    rescuer: `${near(any('hire'), any('helper'), gap.replace('\\n', '\\n.!?。！？'))}|${any('rescue')}`, // both in one sentence
+    rescuer: `${near(any('hire'), any('helper'), gap.replace('\\n', '\\n.!?。！？'))}|${any('rescue')}|${any('praise')}`, // both in one sentence
     help: language.help && `^[\\s*_]{0,4}${any('help')}[\\s*_]{0,4}$`,
   };
 }

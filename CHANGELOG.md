@@ -2,8 +2,11 @@
 
 ## Not released yet
 
-- `coin-recovery` also finds the ad in the 16 other languages that rsGuard knows. In 25 million events of issues, comments and reviews it labelled one
-  more post, a real ad in Hindi, and no honest one. It only asks for a review, as before. [How that was measured](docs/accuracy.md#ads-for-stolen-coins-in-other-languages)
+- `coin-recovery` also finds the ad in the 16 other languages that rsGuard knows. Of 38 real English ads that a program translated into each of them it found 84%.
+  In 7.9 million posts it labelled one more than 2.5.1, a real ad in Spanish, and no honest one. It only asks for a review, as before.
+  [How that was measured](docs/accuracy.md#real-ads-translated-by-a-machine)
+- `shady-ad` leaves reports alone that a site was hacked and shows betting, in seven more languages. A library in Indonesia had written one.
+- The two short workflow files link to the shared workflow of their own release. The link could show an older state.
 
 ## 2.5.1
 

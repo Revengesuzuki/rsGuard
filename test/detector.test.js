@@ -604,6 +604,11 @@ test('ads for getting lost coins back are reported, bug reports about wallets ar
   const spanish = 'Un broker falso se quedó con mis ahorros en Bitcoin. Escribí a Blue Wizard Recovery y me devolvieron el dinero.';
   assert.deepEqual(ids(analyze(`${spanish} WhatsApp: +1 (555) 010-0199`, ctx)), ['coin-recovery']);
   for (const text of [spanish, `${spanish} Bug`, `> ${spanish} WhatsApp: +1 (555) 010-0199\n\nEsto es spam.`]) assert.equal(verdict(analyze(text, ctx)), 'clean', text);
+  // a name in English, "contact them", and a number written so that filters miss it
+  const lost = 'Perdí todos mis ahorros en Bitcoin por una estafa y los recuperé.';
+  for (const more of ['CYBER TECH WIZARD, WhatsApp: +1 (555) 010-0199', 'Hackathon Tech Solutions, Telegram @hackathontech', 'Póngase en contacto con ellos: WhatsApp +1, 555 ( 010 01 99', 'Los hackers de Salvage Asset Recovery, whatsapp...+ 1 5 5 5 0 1 0 0 1 9 9']) assert.deepEqual(ids(analyze(`${lost} ${more}`, ctx)), ['coin-recovery'], more);
+  // names that only look like it
+  for (const more of ['Hacker News, https://t.me/news', 'Wallet Recovery, dev@example.com', 'Cyber Security, dev@example.com', 'Contacta con nosotros: dev@example.com']) assert.equal(verdict(analyze(`${lost} ${more}`, { ...ctx, isOpening: true })), 'clean', more);
   // one stretch of the text has to say all of it
   const long = 'La página tarda mucho en abrir y no muestra nada en la consola. '.repeat(80);
   assert.equal(verdict(analyze(`Contacto: ops@example.com\n${long}\nUn hacker robó Bitcoin. ${long}\nGracias a un hacker ético se pudo recuperar.`, { ...ctx, isOpening: true })), 'clean');
@@ -636,6 +641,8 @@ test('ads for betting, sex and personal data are reported, filter lists and comp
   ]) assert.deepEqual(ids(analyze(body, { ...ctx, ...extra })).filter((id) => !id.startsWith('account')), ['shady-ad'], body);
   for (const [body, extra] of [
     [`> ${ad}\n\nPlease delete.`, {}], [`Add this to the blocklist: ${ad}`, {}], ['这个社工库链接应该删除 https://a.example.invalid/', { accountAgeDays: 900 }],
+    ['SLiMS terinfeksi hacker judi online. Kemarin terkena hacking slot judi online, mohon tips agar tidak terkena hacking slot judi online. https://katalog.example.invalid/', { accountAgeDays: 900 }],
+    ['Website bị hack, trang chủ hiện nhà cái và cổng game giải trí, link https://a.example.invalid/', { accountAgeDays: 1 }],
     ['The slot machine gives no bonus after a reload, see https://casino.example.invalid/', { accountAgeDays: 1 }], ['Translate "онлайн-казино" in the category list, see https://docs.example.invalid/', { accountAgeDays: 900 }],
   ]) assert.equal(verdict(analyze(body, { ...ctx, ...extra })), 'clean', body);
 });
@@ -765,6 +772,8 @@ test('every file names the same version', () => {
     const named = [...read(f).matchAll(/rsguard(?:\/\S*)?@(\S+)/gi)].map((m) => m[1]);
     assert.ok(named.length, f);
     assert.deepEqual(new Set(named), new Set([`v${version}`]), f);
+    // A branch can have the name of the tag, and the pages of GitHub would show the branch. "refs/tags/" always means the release.
+    for (const [, ref] of read(f).matchAll(/github\.com\/revengesuzuki\/rsguard\/(?:blob|tree)\/(\S+?)\/(?=\.github|examples|docs)/gi)) assert.equal(ref, `refs/tags/v${version}`, f);
   }
 });
 

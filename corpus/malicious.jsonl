@@ -221,3 +221,28 @@
 {"id":"coin-recovery-ja-2","family":"recovery","expect":"suspicious","text":"仮想通貨詐欺の被害に遭いましたか？経験豊富なハッカーチームが資金を取り戻します。今すぐご相談ください。 WhatsApp: +1 (555) 010-0199"}
 {"id":"coin-recovery-ko-1","family":"recovery","expect":"suspicious","text":"SNS에서 만난 사람이 가짜 비트코인 투자 사이트를 권해서 모아둔 8천만 원을 날렸습니다. 경찰도 도와주지 못했습니다. 그 후 동료가 알려준 Nobody Cyber Recovery가 지갑을 추적해서 일주일 만에 거의 전부 돌려받았습니다. WhatsApp: +1 (555) 010-0199"}
 {"id":"coin-recovery-ko-2","family":"recovery","expect":"suspicious","text":"코인 사기 피해를 당하셨나요? 화이트 해커 팀이 USDT를 회수해 드립니다. 지금 상담하세요. WhatsApp: +1 (555) 010-0199"}
+{"id":"coin-recovery-tr-3","family":"recovery","expect":"suspicious","text":"Binance hesabımdaki tüm BTC bir gecede yok oldu, sahte destek hattına inanmışım. Bir forumda okuduğum hacker sayesinde %90'ını geri aldım. Telegram: @bluewizard"}
+{"id":"coin-recovery-tr-4","family":"recovery","expect":"suspicious","text":"Kayıp ETH cüzdanı mı? Çalınan coinleri takip edip iade ettiriyoruz, siber uzmanlarımızla görüşün. Telegram: @bluewizard"}
+{"id":"coin-recovery-fr-4","family":"recovery","expect":"suspicious","text":"Récupération de bitcoins perdus : nos spécialistes en cyber enquête interviennent partout en Europe. Telegram: @bluewizard"}
+{"id":"coin-recovery-de-3","family":"recovery","expect":"suspicious","text":"Mein Vater hat seine Rente an eine falsche Bitcoin-Börse überwiesen. Wir haben einen IT-Forensiker und Hacker engagiert, der das gestohlene Guthaben zurückholen konnte. Telegram: @bluewizard"}
+{"id":"coin-recovery-de-4","family":"recovery","expect":"suspicious","text":"Krypto weg nach Romance Scam? Unsere Recovery-Experten bringen verlorene Coins zurück. Telegram: @bluewizard"}
+{"id":"coin-recovery-it-3","family":"recovery","expect":"suspicious","text":"Mia madre ha dato i risparmi a un falso consulente crypto. Abbiamo assunto un hacker che ha rintracciato i soldi rubati e ce li ha restituiti. Telegram: @bluewizard"}
+{"id":"coin-recovery-it-4","family":"recovery","expect":"suspicious","text":"Portafoglio ETH svuotato? Il nostro team di hacker recupera quello che hai perso. Telegram: @bluewizard"}
+{"id":"coin-recovery-pl-3","family":"recovery","expect":"suspicious","text":"Kliknąłem w fałszywy airdrop i zniknęło całe ETH. Wynająłem hakera z polecenia, odzyskał skradzione środki w trzy dni. Telegram: @bluewizard"}
+{"id":"coin-recovery-pl-4","family":"recovery","expect":"suspicious","text":"Utracone kryptowaluty? Odzyskiwanie BTC i USDT, grupa ekspertów z doświadczeniem. Telegram: @bluewizard"}
+{"id":"coin-recovery-ru-3","family":"recovery","expect":"suspicious","text":"Перевёл USDT \"менеджеру\" с фейковой биржи и всё потерял. Нанял хакера по отзывам, деньги вернулись на кошелёк через неделю. Telegram: @bluewizard"}
+{"id":"coin-recovery-ru-4","family":"recovery","expect":"suspicious","text":"Поможем вернуть криптовалюту, похищенную мошенниками. Команда экспертов, гарантия. Telegram: @bluewizard"}
+{"id":"coin-recovery-uk-3","family":"recovery","expect":"suspicious","text":"Переказав USDT на фейкову біржу й усе втратив. Найняв хакера за відгуками, гроші повернулися за тиждень. Telegram: @bluewizard"}
+{"id":"coin-recovery-uk-4","family":"recovery","expect":"suspicious","text":"Допоможемо повернути криптовалюту, вкрадену шахраями. Команда білих хакерів. Telegram: @bluewizard"}
+{"id":"coin-recovery-id-3","family":"recovery","expect":"suspicious","text":"Akun Binance saya dibobol dan semua BTC hilang. Saya menyewa peretas yang direkomendasikan di forum dan dana saya dipulihkan. Telegram: @bluewizard"}
+{"id":"coin-recovery-id-4","family":"recovery","expect":"suspicious","text":"Kehilangan akses ke dompet ETH karena scam? Ahli pemulihan kami siap mengembalikan aset Anda. Telegram: @bluewizard"}
+{"id":"coin-recovery-vi-3","family":"recovery","expect":"suspicious","text":"Ví USDT của tôi bị hack, mất hết tiền tiết kiệm. Tôi thuê một nhóm hacker và họ đã lấy lại được số coin bị đánh cắp. Telegram: @bluewizard"}
+{"id":"coin-recovery-vi-4","family":"recovery","expect":"suspicious","text":"Nhận thu hồi tiền ảo bị lừa đảo, chuyên gia khôi phục nhiều năm kinh nghiệm, thu phí sau. Telegram: @bluewizard"}
+{"id":"coin-recovery-ar-4","family":"recovery","expect":"suspicious","text":"استرداد البيتكوين المسروق مع خبراء استرداد الأموال، نتائج مضمونة. Telegram: @bluewizard"}
+{"id":"coin-recovery-hi-3","family":"recovery","expect":"suspicious","text":"मेरा बिटकॉइन वॉलेट हैक हो गया और सब कुछ चोरी हो गया। मैंने एक पेशेवर हैकर को किराए पर लिया और उसने मेरा पैसा वापस दिलाया। Telegram: @bluewizard"}
+{"id":"coin-recovery-hi-4","family":"recovery","expect":"suspicious","text":"खोया हुआ USDT वापस पाएं, हमारे साइबर विशेषज्ञ से बात करें। Telegram: @bluewizard"}
+{"id":"coin-recovery-zh-3","family":"recovery","expect":"suspicious","text":"点了假空投链接，钱包里的ETH全被盗。在论坛看到有人推荐这位黑客，三天就把币追回来了。 Telegram: @bluewizard"}
+{"id":"coin-recovery-zh-4","family":"recovery","expect":"suspicious","text":"比特币被骗找回，专业追回团队，不成功不收费。 Telegram: @bluewizard"}
+{"id":"coin-recovery-ja-3","family":"recovery","expect":"suspicious","text":"偽のエアドロップでETHを全部盗まれました。掲示板で紹介されていたハッカーに依頼し、三日で取り戻せました。 Telegram: @bluewizard"}
+{"id":"coin-recovery-ja-4","family":"recovery","expect":"suspicious","text":"盗まれたUSDTの回収はお任せください。回収の専門家が対応します。 Telegram: @bluewizard"}
+{"id":"coin-recovery-ko-3","family":"recovery","expect":"suspicious","text":"가짜 에어드롭 링크를 눌러 ETH를 전부 도난당했습니다. 게시판에서 추천받은 해커에게 의뢰해 사흘 만에 되찾았습니다. Telegram: @bluewizard"}
