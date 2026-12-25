@@ -1,6 +1,6 @@
 # Changelog
 
-## Not released yet
+## 2.6.2
 
 The command line, the setup check and the files in `examples/` were read line by line, as the rules were for 2.6.1.
 
