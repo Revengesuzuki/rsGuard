@@ -724,6 +724,15 @@ commands that the change is about together with a pipe, and only those were judg
 The documentation and scripts of 14 projects, among them tldr, Docker, Kubernetes, Home Assistant and GitHub, have 1,512 different lines with such a command and a pipe. They got the same result from both
 versions too. An earlier draft of the rule lost a command in a table, where GitHub needs `\|`, and took a pattern that looks for `curl | sh` for the command itself. These lines showed both mistakes.
 
+### Odd and very long input
+
+26,357 texts of up to 66,000 characters were put together from pieces of commands, Markdown, HTML, YAML and the phrases of all languages, and went through the rules for posts and files, the README reader and the
+setup check. None made the rules stop with an error, and none took a second. The time grows with the length and not faster. Brackets nested thousands of times stop the reader for
+workflow files, and the setup check then says that it could not read that file. The command line read files of up to 20 MB to their end, in one to four seconds per megabyte.
+
+The dangerous samples of this repository were also changed in 29 ways, most of which no reader sees, such as other spaces, other line breaks and signs without a width. That showed the variation selectors and control
+characters that hid a word. The corrected version ran next to the one before it on the same 160 hours. 87,620 posts have such a sign or a tab in them, and none got another result.
+
 ## What to keep in mind
 
 - The archive does not say who is a member of a project. Only owners were left out, so many posts counted here would have
