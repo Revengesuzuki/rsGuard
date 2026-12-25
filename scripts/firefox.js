@@ -2,7 +2,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Additional terms: see NOTICE
 
-// Drives Firefox for the tests. It speaks the WebDriver protocol to geckodriver, so there is nothing to install with npm.
+// Drives Firefox for the tests, and Chromium for the live check. It speaks the WebDriver protocol to geckodriver and chromedriver,
+// so there is nothing to install with npm.
 import { spawn, spawnSync } from 'node:child_process';
 import { createServer } from 'node:net';
 import { join } from 'node:path';
@@ -15,10 +16,9 @@ export const KEY = { ctrl: '\uE009', shift: '\uE008', tab: '\uE004', enter: '\uE
 
 const freePort = () => new Promise((done) => { const s = createServer().listen(0, '127.0.0.1', () => { const { port } = s.address(); s.close(() => done(port)); }); });
 
-export async function openFirefox({ prefs = {} } = {}) {
+async function drive(command, args, alwaysMatch, env = {}) {
   const port = await freePort();
-  // the tests ask Firefox itself what its menu shows, and that needs system access. Older versions want the option, newer ones the variable.
-  const child = spawn(geckodriver, ['--port', String(port), '--allow-system-access'], { stdio: 'ignore', env: { ...process.env, MOZ_REMOTE_ALLOW_SYSTEM_ACCESS: '1' } });
+  const child = spawn(command, args(port), { stdio: 'ignore', env: { ...process.env, ...env } });
   const call = async (method, path, body) => {
     const res = await fetch(`http://127.0.0.1:${port}${path}`, { method, body: body && JSON.stringify(body), headers: { 'content-type': 'application/json' } });
     const { value } = await res.json();
@@ -28,9 +28,7 @@ export async function openFirefox({ prefs = {} } = {}) {
   for (let n = 0; ; n++) {
     try { await call('GET', '/status'); break; } catch (e) { if (n > 50) throw e; await new Promise((r) => { setTimeout(r, 200); }); }
   }
-  const binary = process.env.FIREFOX ? { binary: process.env.FIREFOX } : {};
-  const { sessionId, capabilities } = await call('POST', '/session', { capabilities: { alwaysMatch: { browserName: 'firefox', 'moz:firefoxOptions': { args: process.env.HEADED ? [] : ['-headless'], prefs, ...binary } } } })
-    .catch((e) => { child.kill(); throw e; });
+  const { sessionId, capabilities } = await call('POST', '/session', { capabilities: { alwaysMatch } }).catch((e) => { child.kill(); throw e; });
   const at = `/session/${sessionId}`;
   const run = (script, ...args) => call('POST', `${at}/execute/sync`, { script, args });
   const actions = (...list) => call('POST', `${at}/actions`, { actions: list });
@@ -39,12 +37,7 @@ export async function openFirefox({ prefs = {} } = {}) {
     version: capabilities.browserVersion,
     run,
     go: (url) => call('POST', `${at}/url`, { url }),
-    install: (path) => call('POST', `${at}/moz/addon/install`, { path, temporary: true }),
-    /** Runs a script in Firefox itself and not in the page. */
-    async inside(script, ...args) {
-      await call('POST', `${at}/moz/context`, { context: 'chrome' });
-      try { return await run(script, ...args); } finally { await call('POST', `${at}/moz/context`, { context: 'content' }); }
-    },
+    post: (path, sent) => call('POST', `${at}${path}`, sent),
     /** Presses the last key while the others are held down. */
     press: (...keys) => actions({ type: 'key', id: 'keys', actions: [...keys.map((k) => key('keyDown', k)), ...keys.toReversed().map((k) => key('keyUp', k))] }),
     async click(selector, { button = 0, hold = [], times = 1, ms = 0 } = {}) {
@@ -59,4 +52,30 @@ export async function openFirefox({ prefs = {} } = {}) {
     },
     async close() { await call('DELETE', at).catch(() => {}); child.kill(); },
   };
+}
+
+export async function openFirefox({ prefs = {} } = {}) {
+  // the tests ask Firefox itself what its menu shows, and that needs system access. Older versions want the option, newer ones the variable.
+  const binary = process.env.FIREFOX ? { binary: process.env.FIREFOX } : {};
+  const f = await drive(geckodriver, (port) => ['--port', String(port), '--allow-system-access'],
+    { browserName: 'firefox', 'moz:firefoxOptions': { args: process.env.HEADED ? [] : ['-headless'], prefs, ...binary } }, { MOZ_REMOTE_ALLOW_SYSTEM_ACCESS: '1' });
+  return {
+    ...f,
+    install: (path) => f.post('/moz/addon/install', { path, temporary: true }),
+    /** Runs a script in Firefox itself and not in the page. */
+    async inside(script, ...args) {
+      await f.post('/moz/context', { context: 'chrome' });
+      try { return await f.run(script, ...args); } finally { await f.post('/moz/context', { context: 'content' }); }
+    },
+    theme(name) { return this.inside('Services.prefs.setIntPref("layout.css.prefers-color-scheme.content-override", arguments[0])', name === 'dark' ? 0 : 1); },
+  };
+}
+
+/** Chromium takes an extension only at its start, and Google Chrome not even then. */
+export async function openChromium({ extension, binary, args = [] }) {
+  const sandbox = process.env.CI || process.getuid?.() === 0 ? ['--no-sandbox'] : [];
+  const f = await drive(process.env.CHROMEDRIVER ?? 'chromedriver', (port) => [`--port=${port}`], { browserName: 'chrome', 'goog:chromeOptions': {
+    binary, args: ['--headless=new', '--window-size=1280,900', `--disable-extensions-except=${extension}`, `--load-extension=${extension}`, ...sandbox, ...args],
+  } });
+  return { ...f, theme: (name) => f.post('/goog/cdp/execute', { cmd: 'Emulation.setEmulatedMedia', params: { features: [{ name: 'prefers-color-scheme', value: name }] } }) };
 }
