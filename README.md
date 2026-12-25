@@ -107,7 +107,8 @@ More settings are in [`action.yml`](action.yml).
 If your repository has an assistant that answers issues or comments, let rsGuard look first.
 [`examples/before-ai.yml`](examples/before-ai.yml) starts it only when the output `result` is `not-flagged`. The other values are
 `flagged` and `unchecked`, when something could not be read. rsGuard finds commands, disguised links and hidden text. It does
-not understand orders written in plain words, so do not give the assistant secrets that a stranger must not have.
+not understand orders written in plain words, so do not give the assistant secrets that a stranger must not have. A comment that is
+posted or edited after the check is not covered by it, so let the assistant leave out what is newer than the comment that started it.
 
 After a false alarm, read the thread and add the label `rsguard-ignore`. With `maintainer-approval: true` that approves the
 posts which were there before. A later post or an edit counts again, and so do the files of a pull request. In discussions it does not work,

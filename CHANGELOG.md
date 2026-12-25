@@ -1,5 +1,33 @@
 # Changelog
 
+## Not released yet
+
+The command line, the setup check and the files in `examples/` were read line by line, as the rules were for 2.6.1.
+
+Setup check:
+
+- `examples/pull-requests.yml` in a repository with discussions was called a problem, because it does not ask for `discussions: write`. It does not need it.
+  Each file is now asked only for the permissions that its own events need.
+- When the runs for pull requests fail, that is a problem now. They used to be listed under "Works".
+- A workflow of another repository or an action in a folder of your own can run rsGuard too. The check says that it does not look there, and no longer that rsGuard is missing.
+- "Has not run yet" is only said when that is true, and not when the last 50 runs were skipped because maintainers wrote the posts.
+- Without a sweep it names only what no other workflow reads.
+
+Command line:
+
+- `scan` with the old name of a renamed repository took the project's own install command for somebody else's. It uses the new name now.
+- `check` ends with exit code 2 when the text is empty. In `gh issue view 7 | rsguard check -` that was "clean" when `gh` had failed.
+- `check -` waits for a slow program in front of the pipe. It could stop with `EAGAIN`.
+- `scan` ends with one line when GitHub refuses to show the repository or is down, and not with one for each part.
+
+Rules:
+
+- A shell is found behind up to 20 filters. The limit was three, and `uniq`, `zstd`, `tar`, `gpg` and others did not count as filters.
+- A `|` in quotes no longer ends the command, as in `curl ... | sed 's|a|b|' | sh`. That also ends a false alarm about `curl ... | grep -E 'bash|zsh'`.
+- A shell in brackets or quotes is found, and so are `$SHELL`, `. /dev/stdin`, `tee >(sh)` and a shell behind `timeout`, `nice`, `time`, `setsid`, `stdbuf` or `busybox`.
+
+`examples/before-ai.yml` says what the check cannot cover: a comment that is posted or edited between the check and the moment the assistant reads the thread.
+
 ## 2.6.1
 
 The rules, the browser extension and the Action were read line by line. What follows are mistakes in them, there are no new rules. Some comments are hidden now that 2.6.0 leaves visible,
