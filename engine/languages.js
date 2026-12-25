@@ -115,8 +115,8 @@ export const LANGUAGES = {
   },
   de: {
     none: ['nichts', 'niemand', 'kein~', 'nicht (einmal|mal)'],
-    not: ['nicht', 'nie', 'niemals', 'nichts'], amid: ['wirklich', 'richtig', 'ganz', 'vollständig', 'komplett', 'dauerhaft'], late: ['nicht'],
-    fix: ['(hat|haben) … (geholfen|geklappt|behoben|gelöst)', '(bei|für) mi(r|ch)(?! (\\S{1,12} ){0,2}(noch|früher|vorher|bisher) ) … (funktioniert|geholfen|geklappt)', 'funktioniert bei mir', '(läuft|lief|geht|ging) (es )?(jetzt|wieder|bei mir)', '(problem|fehler) … (behoben|gelöst|weg|verschwunden)', '(behebt|löst) (das|den|dieses)'],
+    not: ['nicht', 'nie', 'niemals', 'nichts'], amid: ['wirklich', 'richtig', 'ganz', 'vollständig', 'komplett', 'dauerhaft'], late: ['nicht', 'nichts', 'nie', 'kein~ (davon|von|der|dieser)'],
+    fix: ['(hat|haben) … (geholfen|geklappt|behoben|gelöst)', '(bei|für) mi(r|ch)(?! (\\S{1,12} ){0,2}(noch|früher|vorher|bisher) [^,.\\n]{0,40}(funktioniert|geholfen|geklappt)) … (funktioniert|geholfen|geklappt)', 'funktioniert bei mir', '(läuft|lief|geht|ging) (es )?(jetzt|wieder|bei mir)', '(problem|fehler) … (behoben|gelöst|weg|verschwunden)', '(behebt|löst) (das|den|dieses)'],
     same: ['(gleiche|selbe|dasselbe|identische)~ (problem|fehler)'], doubt: ['(ist|sind) … (sicher|seriös|echt|virus|malware|betrug|schadsoftware)'],
     run: ['führe', 'führen sie', 'ausführen', 'ausführt', 'eingeben', 'gib', 'geben sie', 'starte', 'nutze', 'verwende', 'benutze'],
     thing: ['befehl~', 'kommando~', 'den code', 'diesen code', 'skript'], place: ['eingabeaufforderung', 'konsole', 'kommandozeile'],
