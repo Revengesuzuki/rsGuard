@@ -55,6 +55,26 @@ test('what cannot be read is never called clean', () => {
   assert.match(two.err, /one file at a time/);
   for (const r of [binary, folder, two]) assert.deepEqual([r.code, r.out], [2, '']);
 });
+test('an empty text is not called clean either', () => {
+  // "gh issue view 7 | rsguard check -" is empty when gh failed
+  for (const input of ['', ' \n\n', '\ufeff']) {
+    const r = spawnSync(process.execPath, ['bin/rsguard.js', 'check', '-'], { encoding: 'utf8', input });
+    assert.match(r.stderr, /^The input is empty/);
+    assert.deepEqual([r.status, r.stdout], [2, '']);
+    assert.match(cli('check', file('empty.txt', input)).err, /empty\.txt is empty/);
+  }
+});
+test('a program that takes its time is waited for', { skip: process.platform === 'win32' && 'Windows has no such pipes' }, async () => {
+  // The first program looks at the pipe while the second one starts, and from then on the pipe says "nothing there yet"
+  const first = `require('child_process').spawn(process.execPath, ['bin/rsguard.js', 'check', '-'], { stdio: 'inherit' }).on('close', (c) => process.exit(c)); process.stdin;`;
+  const child = spawn(process.execPath, ['-e', first]);
+  let out = '';
+  child.stdout.on('data', (d) => { out += d; });
+  child.stderr.on('data', (d) => { out += d; });
+  setTimeout(() => child.stdin.end(LURE), 700);
+  assert.equal(await new Promise((r) => { child.on('close', r); }), 1);
+  assert.match(out, /^suspicious \(60\)/);
+});
 test('a file that is longer than a post is read to its end', () => {
   const log = 'build step ok\n'.repeat(20_000);
   for (const [text, line] of [[`${log}\n${LURE}`, /^suspicious \(60\), in the part that starts at line 1[0-9]{4}$/m], [`${LURE}\n${log}`, /^suspicious \(60\)$/m]]) {
@@ -72,7 +92,7 @@ test('wrong usage gets one line that says what to do', () => {
     [['check'], /^Name a text file/], [['scan'], /^Name a repository/], [['scna', 'acme/app'], /^Unknown command "scna"/],
     [['scan', 'acme'], /owner\/name/], [['scan', 'https://github.com/acme/app/issues/7'], /owner\/name/],
     [['scan', 'acme/app', '--hours', 'week'], /--hours must be/], [['scan', 'acme/app', '--hours', '1e99'], /--hours must be/],
-    [['check', 'x', '--alow', 'y'], /^Unknown option '--alow'\. See/],
+    [['scan', 'acme/app', '--hours', '-5'], /^Option '--hours' argument is ambiguous/], [['check', 'x', '--alow', 'y'], /^Unknown option '--alow'\. See/],
   ]) {
     const r = cli(...args);
     assert.match(r.err, text);
@@ -102,6 +122,13 @@ test('a scan that cannot start says why, once', async () => {
   const offline = await scan(() => null, { env: { GITHUB_API_URL: 'http://127.0.0.1:59999' } });
   assert.match(offline.out, /could not be reached \(ECONNREFUSED\)/);
 });
+test('any other answer to the first question ends the scan too', async () => {
+  for (const [status, text] of [[403, /token may not read acme\/app/], [451, /answered 451/], [500, /answered 500.*later/]]) {
+    const r = await scan((path) => (path === '/repos/acme/app' ? status : null), { env: { GITHUB_TOKEN: 't' } });
+    assert.match(r.out, text);
+    assert.deepEqual([r.code, r.out.trim().split('\n').length], [2, 1]);
+  }
+});
 test('GH_TOKEN works when GITHUB_TOKEN is not set', async () => {
   const r = await scan(() => null, { env: { GH_TOKEN: 'abc' } });
   assert.equal(r.asked[0].token, 'Bearer abc');
@@ -122,4 +149,12 @@ test('a lookup that failed is not kept secret', async () => {
   const post = { ...by, node_id: 'IC_1', html_url: 'https://github.com/acme/app/issues/7#1', issue_url: 'https://api.github.com/repos/acme/app/issues/7', body: LURE.split('\n')[1] };
   const r = await scan((path) => (path.startsWith('/users/') ? 500 : path.endsWith('/issues/comments') ? [post] : path.endsWith('/readme') ? 404 : path.endsWith('/issues/7') ? { created_at: at, user: { login: 'reporter' } } : null));
   assert.match(r.out, /Not checked: .*account/);
+});
+test('a repository that was renamed knows its own installer under the new name', async () => {
+  const post = (body, n) => ({ ...by, node_id: `IC_${n}`, html_url: `https://github.com/acme/new/issues/7#${n}`, issue_url: 'https://api.github.com/repos/acme/new/issues/7', body });
+  const own = LURE.replace('fix.invalid', 'raw.githubusercontent.com/acme/new/main');
+  const r = await scan((path) => (path === '/repos/acme/app' ? { full_name: 'Acme/New' } : path.endsWith('/issues/comments') ? [post(own, 1), post(LURE, 2)] : path.endsWith('/readme') ? 404 : path.endsWith('/issues/7') ? { created_at: at, user: { login: 'reporter' } } : path.startsWith('/users/') ? { created_at: at } : null));
+  assert.match(r.out, /issues\/7#2/);
+  assert.doesNotMatch(r.out, /issues\/7#1/);
+  assert.ok(r.asked.some((x) => x.path === '/repos/Acme/New/issues'));
 });
