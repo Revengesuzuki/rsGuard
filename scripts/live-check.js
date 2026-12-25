@@ -40,7 +40,8 @@ const FIND = `const [words, name] = arguments; const walk = document.createTreeW
     if (!n.data.replace(/\\s+/g, ' ').includes(words) || n.parentElement.closest('script, style, textarea, template, title') || !n.parentElement.getClientRects().length) continue;
     (n.parentElement.closest('p, li, pre, td, h1') ?? n.parentElement).dataset.live = name; return true;
   } return false;`;
-const find = (words, name = 'here') => until(() => f.run(FIND, words, name), 15_000);
+const marked = {}; // which words a mark stands for
+const find = (words, name = 'here') => { marked[name] = words; return until(() => f.run(FIND, words, name), 15_000); };
 const count = () => f.run('return document.querySelectorAll(".rsguard-banner").length');
 
 async function open(url, words) {
@@ -53,6 +54,8 @@ async function harmless(where) { say(await count() === 0, `${where}: no warning 
 
 /** Adds the lure next to the words, tries to copy it, and takes it away again. */
 async function lure(where, name = 'here') {
+  // GitHub draws some pages again a moment later, and the mark is gone with the old text
+  if (!await f.run('return !!document.querySelector(`[data-live="${arguments[0]}"]`)', name) && !(marked[name] && await find(marked[name], name))) { say(false, `${where}: the text is gone`); return false; }
   await f.run(`const at = document.querySelector('[data-live="' + arguments[1] + '"]'); at.scrollIntoView({ block: 'center' });
     const p = document.createElement(at.matches('p, li, pre') ? 'p' : 'span'); p.id = 'live-lure'; p.textContent = '\\n' + arguments[0]; const a = document.createElement('a'); a.id = 'live-link'; a.href = 'https://files.example.invalid/fix.zip'; a.textContent = ' fix.zip'; p.append(a); at.matches('p, li, pre') ? at.after(p) : at.append(p);`, LURE, name);
   const got = await until(() => f.run(`const b = document.querySelector('.rsguard-banner'); return b && b.parentElement.contains(document.querySelector('#live-lure'));`));
