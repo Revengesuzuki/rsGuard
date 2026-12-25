@@ -12,14 +12,14 @@ Hardly any comment is hidden that 2.5.0 leaves visible: only one that stands beh
 disguise that is new here, or carries one of the new labels on top of a dangerous command. The rest asks for a review:
 
 - `fake-notice` reads links in HTML, links whose address is further down, and "GitHub Support: https://...". It also works when
-  the post has a real link to GitHub next to the false one.
+  the post has a real link to GitHub next to the false one, and when its words are spelled with letters of another alphabet.
 - Harmless text around a lure no longer switches off `archive-password`, `side-job`, `coin-recovery` and the look into HTML comments. In a
   text of more than 3,000 characters a link with a password only gets the label.
 - `repeated-text` compares all posts of an author. It used to stop after the first 400 posts of a run.
 - `unknown-script`: a reply whose PowerShell command runs a script from an unknown address gets the label, whatever its language and however
   old the account is. Until now an old account needed words that rsGuard knows.
-- Two more disguises are read: signs of a command that are written by their HTML name, and other spellings of an address on GitHub that serve
-  the code of a pull request. Such an address passed as part of a trusted project.
+- Three more disguises are read: signs of a command that are written by their HTML name, an address with backslashes such as `https:\\example.com`,
+  which Windows accepts, and other spellings of an address on GitHub that serve the code of a pull request. Such an address passed as part of a trusted project.
 - New rule `phone-scam`: you were charged for something, call this number.
 - New rule `agent-secret`: tells an AI assistant to give out secrets or to install something first. It knows the texts of published attacks, among
   them the issue title that got the assistant of Cline to install a stranger's package in January 2026. In HTML comments, a polite request to an

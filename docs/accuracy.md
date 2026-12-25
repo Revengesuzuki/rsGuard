@@ -518,22 +518,23 @@ A program ([eld](https://github.com/nitotm/efficient-language-detector-js)) and 
 that and are not in the table. Many of the Indonesian posts are copies of a few templates. In the last five rows there are so few posts that a missing false alarm says
 little, so four of these languages got a second run below. No fake fix turned up in these languages, so how well the word lists catch one is still unknown.
 
-Later that day Turkish, Arabic, Hindi and Ukrainian were searched for in 2,400 more hours from October 2024 to December 2026, and then Hindi and Ukrainian in 3,670 hours
-from January 2024 on. No check had used any of them. Only lines with letters that these languages have and English and Russian lack were read, so posts written without
-them are missing.
+Later that day Turkish, Arabic, Hindi and Ukrainian were searched for in 2,400 more hours from October 2024 to December 2026, and then Hindi and Ukrainian in 4,499 hours
+from January 2024 on. A fourth run looked for Hindi only, in 2,047 hours from the same time that fall between 4:00 and 18:00 UTC, when it is day in India. No check had
+used any of these hours. Only lines with letters that these languages have and English and Russian lack were read, so posts written without them are missing.
 
-| Language | First run | Second run | Third run | Together | Labelled | Honest among them | True rate, with 95% confidence |
-|---|---:|---:|---:|---:|---:|---:|---:|
-| Ukrainian | 260 | 2,039 | 3,695 | 5,994 | 2 | 0 | below 1 in 2,001 |
-| Turkish | 216 | 1,211 | not run | 1,427 | 0 | 0 | below 1 in 476 |
-| Arabic | 117 | 569 | not run | 686 | 0 | 0 | below 1 in 229 |
-| Hindi | 9 | 24 | 33 | 66 | 0 | 0 | below 1 in 22 |
+| Language | First run | Second run | Third run | Fourth run | Together | Labelled | Honest among them | True rate, with 95% confidence |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| Ukrainian | 260 | 2,039 | 4,521 | not run | 6,820 | 2 | 0 | below 1 in 2,277 |
+| Turkish | 216 | 1,211 | not run | not run | 1,427 | 0 | 0 | below 1 in 476 |
+| Arabic | 117 | 569 | not run | not run | 686 | 0 | 0 | below 1 in 229 |
+| Hindi | 9 | 24 | 42 | 28 | 103 | 0 | 0 | below 1 in 34 |
 
 Both labels are on ads for casinos. If every account were a day old, one honest post would get a label, an Arabic mail reply about a file. No rule was changed.
 
 An earlier version of this page gave 291 posts for Hindi after two runs. Most of those were Sanskrit, from a few projects that publish old texts, and the program that tells the languages apart called them
-Hindi. All 590 such posts of the three runs were sorted again by common Hindi words, and what was left was read one by one. In more than 6,000 hours there are only 66, so
-rsGuard can hardly be measured in Hindi.
+Hindi. All 926 such posts of the four runs were sorted again by common Hindi words, and what was left was read one by one. In more than 9,300 hours there are only 103, so
+rsGuard can hardly be measured in Hindi. One of the 103 is an ad for somebody who gets stolen coins back. It got no label, because
+`coin-recovery` only knows English.
 
 ### Files of pull requests
 
