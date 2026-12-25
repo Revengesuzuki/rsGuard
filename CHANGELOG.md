@@ -1,5 +1,10 @@
 # Changelog
 
+## Not released yet
+
+- `coin-recovery` also finds the ad in the 16 other languages that rsGuard knows. In 25 million events of issues, comments and reviews it labelled one
+  more post, a real ad in Hindi, and no honest one. It only asks for a review, as before. [How that was measured](docs/accuracy.md#ads-for-stolen-coins-in-other-languages)
+
 ## 2.5.1
 
 This is the first version under the GPL, version 3 or later. [The end of this page](#license) says more.
