@@ -479,6 +479,11 @@ A typing mistake had kept "Das hat bei mir funktioniert" from counting in German
 "für mich" from 450 other hours, where 28 posts count instead of 18. All ten say that something works. Two that say it used to work were left out after a
 first try. In 81 such posts from 200 more hours it is seven instead of six. No verdict changed.
 
+Reading these changes again showed three new mistakes in them. In "Neither helped. Solved it with this" the full stop did not end the first sentence, so a real claim was
+lost. At a line break without a full stop 2.5.1 had that mistake from the start. And "Bei mir funktioniert gar nichts" counted as "it worked". All three
+are corrected. After that, two readings in a row found nothing: 20,000 lures and 20,000 honest sentences put together from other parts, and 100 more hours of the archive.
+Of their 236,717 posts 1,843 say "it worked" according to 2.5.0 and 1,699 according to 2.5.1. The corrections changed no verdict in them.
+
 ### Files of pull requests
 
 The archive has no files, so the file rules ran on the last 400 to 500 commits of the main branch of popular public repositories, each as if a stranger had
