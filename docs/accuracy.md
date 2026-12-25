@@ -733,6 +733,34 @@ workflow files, and the setup check then says that it could not read that file. 
 The dangerous samples of this repository were also changed in 29 ways, most of which no reader sees, such as other spaces, other line breaks and signs without a width. That showed the variation selectors and control
 characters that hid a word. The corrected version ran next to the one before it on the same 160 hours. 87,620 posts have such a sign or a tab in them, and none got another result.
 
+### Attacks that were missed
+
+On 26 December 2026 commands from public reports were put into a reply with the usual "this fixed it, paste this", from an account three days old, and nothing was run or opened. These are the ones that
+rsGuard labelled or would have hidden:
+
+| Source | Commands | Before | Now |
+|---|---:|---:|---:|
+| [Threat-Hunting-KQL-Queries](https://github.com/Sergio-Albea-Git/Threat-Hunting-KQL-Queries), a collection of commands seen in attacks on Windows | 52 | 39 | 51 |
+| [Unit 42 reports](https://github.com/PaloAltoNetworks/Unit42-timely-threat-intel) that show the pasted command | 15 | 9 | 13 |
+| Own list with other reports and with ways to do the same that nobody has reported | 48 | 27 | 35 |
+
+The rules were then written with these commands in view, so "Now" does not predict the next attack, and "Before" is the better guess. The one that is left in the first row only downloads a file. In the second row one
+has its address taken out by the report, and one was cut off when it was copied. In the third row these are left out, most of them because honest replies use them too: `pip install`, `cargo install`, `go run`, `deno run`,
+`docker run` and `brew` with an address, `winget`, `certutil -decode`, `ftp -s`, a shell that connects to a server, and "clone this and run it".
+
+The new rules ran next to the version before them on 128 random hours from June 2025 to December 2026, every account taken as three days old. These hours have 814,989 posts. 47,751 of them name one of the
+commands or signs that the change is about, and only those were judged. Not one got another result. The 1,512 lines from the documentation of 14 projects did not change either. The rules for files read the
+4,049 workflow files of 80 well-known projects as if a pull request had added them. The new parts of `secret-reader` matched none.
+
+The first draft reported the changelog of this version, because it named two of the commands in a sentence. Both rules now need the whole command.
+
+### The campaign of December 2026
+
+All 576 hours from 1 to 24 December were searched for posts that download and run something, with a wide text search that does not use rsGuard's rules. They have 647,505 posts. 92 replies by 84 accounts in 83 repositories
+belong to the campaign, and rsGuard would have hidden each, also if the account were 400 days old. 14 comments quote such a reply or warn of it and stay visible, 11 of them with a label. One more honest answer has a label. It names
+the installer of its own project, which rsGuard knows from the README in real use. Another 68 posts named a real command and got no label. All were read, and none was a lure. [Unit 42](https://github.com/PaloAltoNetworks/Unit42-timely-threat-intel/blob/main/2026-12-22-%28Tuesday%29-Remus-Stealer-Activity.txt) counted 516 replies on
+19 December alone, so the archive has only a small part of them.
+
 ## What to keep in mind
 
 - The archive does not say who is a member of a project. Only owners were left out, so many posts counted here would have
@@ -746,7 +774,7 @@ characters that hid a word. The corrected version ran next to the one before it 
 
 ## Samples in this repository
 
-`npm run benchmark` runs 248 malicious and 292 harmless samples. They were written for this project, so they only show that
+`npm run benchmark` runs 268 malicious and 305 harmless samples. They were written for this project, so they only show that
 nothing broke. They carry a `¦` inside commands and addresses, and no name in them resolves to a live download.
 
 [Back to rsGuard](../README.md)
