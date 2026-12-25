@@ -290,3 +290,16 @@
 {"id":"coins-contact-ja-2","family":"recovery","expect":"clean","text":"フレーズのバックアップを強くおすすめします。ビットコインのウォレットを失い、復元できませんでした。dev@example.com"}
 {"id":"coins-contact-ko-1","family":"recovery","expect":"clean","text":"브리지 공격으로 도난당한 ETH는 프로토콜이 돌려줬습니다. 질문은 Telegram: @bridge"}
 {"id":"coins-contact-ko-2","family":"recovery","expect":"clean","text":"문구 백업을 강력히 추천합니다. 비트코인 지갑을 잃었고 복구하지 못했습니다. dev@example.com"}
+{"id": "own-release-notes", "family": "release", "expect": "clean", "text": "Found more often:\n\n- `fake-notice` also reads links in HTML, links whose address is further down, and \"GitHub Support: https://...\".\n\nPlease update: a critical security update is included."}
+{"id": "pcalua-setup", "family": "windows", "expect": "clean", "text": "I started the old installer with `pca¦lua.exe -a setup.exe` and that is how it got compatibility mode."}
+{"id": "pushd-share", "family": "windows", "expect": "clean", "text": "The build works for me from a share:\n```\npu¦shd \\\\server\\builds\\app && dir && popd\n```"}
+{"id": "net-use-share", "family": "windows", "expect": "clean", "text": "```\nnet use Z: \\\\server\\share /persistent:no\nZ:\\tools\\make.exe --version\n```\nStill the same error."}
+{"id": "dmg-copy", "family": "unix", "expect": "clean", "text": "Our CI crashes with this step:\n```\ncu¦rl -LO https://downloads.example.com/App-1.2.dmg && hdi¦util attach App-1.2.dmg && cp -R /Volumes/App/App.app /Applications\n```"}
+{"id": "python-exec-file", "family": "unix", "expect": "clean", "text": "Same error here with `python -c \"exec(open('setup.py').read())\"` and Python 3.14."}
+{"id": "where-loop", "family": "windows", "expect": "clean", "text": "```\nfor /f \"delims=\" %%i in ('where python') do echo %%i\n```\nprints two paths on my machine."}
+{"id": "clipboard-save", "family": "powershell", "expect": "clean", "text": "I saved it with `Get-Cl¦ipboard | Set-Content notes.txt` and the line endings were wrong."}
+{"id": "carets-in-math", "family": "text", "expect": "clean", "text": "The cost grows with n^2 instead of n^1.5, and `HEAD^^` is not the same as `HEAD^2`."}
+{"id": "delayed-expansion", "family": "windows", "expect": "clean", "text": "```\nsetlocal enabledelayedexpansion\nset \"name=build\"\nset \"dir=out\"\necho !name!!dir!\n```\nprints nothing in this version."}
+{"id": "placeholder-link", "family": "text", "expect": "clean", "text": "Your GitHub account settings page says \"GitHub Support: https://...\" without an address. Critical security update or a typo?"}
+{"id": "clipboard-run-named", "family": "text", "expect": "clean", "text": "The page copies one half of the script and the command runs the other half with `Get-Clip¦board | i¦ex`. Our scanner should look for that."}
+{"id": "python-exec-named", "family": "text", "expect": "clean", "text": "New in this version: `py¦thon -c \"ex¦ec(urlopen(...))\"` is reported. A security problem in the updater is fixed."}

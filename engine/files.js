@@ -142,6 +142,19 @@ function encodesEnv(text) {
   return false;
 }
 
+// where nobody has a service that needs a secret: a bare address on the internet, or a site that shows what it was sent
+const COLLECTOR = /https?:\/\/(?!(?:127|10|192\.168|172\.(?:1[6-9]|2\d|3[01])|169\.254|0)\.)(?:\d{1,3}\.){3}\d{1,3}(?![\w.])|https?:\/\/(?:[\w-]{1,60}\.){0,4}(?:webhook\.site|requestbin\.\w{2,5}|interact\.sh|oast\.\w{2,5}|oastify\.com|ntfy\.sh|pipedream\.net|trycloudflare\.com|ngrok(?:-free)?\.(?:io|app|dev))\b/i;
+const ALL_SECRETS = /\btoJSON\(\s{0,3}secrets\s{0,3}\)/i;
+
+/** A workflow that sends the secrets of the repository away, or keeps all of them in a file for everybody. */
+function sendsSecrets(added) {
+  if (ALL_SECRETS.test(added) && (NETWORK.test(added) || ENCODED.test(added) || /\bactions\/upload-artifact\b/.test(added))) return true;
+  return /\$\{\{[^}\n]{0,80}\bsecrets\b/.test(added) && NETWORK.test(added) && COLLECTOR.test(added);
+}
+
+// a link to a file in which a computer keeps its secrets, instead of a file
+const SECRET_LINK = /^\+(?:\/|~\/|(?:\.\.\/){2,10})\S{0,200}(?:\.codespaces\/shared\/|\.ssh\/|\.aws\/|\.git-credentials|\.config\/gh\/|\.docker\/config|\.netrc|\.npmrc|environ)\S{0,100}$/;
+
 /** Does one of these scripts run the file, and not only copy it? */
 const startsFile = (scripts, name) => [...scripts.matchAll(/\b(?:node|bun|deno|tsx|ts-node|python3?|(?:ba|z)?sh)\s{1,3}((?:[^\s"'&|;\\]{1,200}\s{1,3}){0,4}[^\s"'&|;\\]{1,200})|["&|;]\s{0,3}\.\/([^\s"'&|;\\]{1,200})/g)]
   .some((m) => (m[1] ?? m[2]).split(/\s+/).some((word) => word.split('/').pop() === name));
@@ -188,6 +201,7 @@ export function analyzeFiles(files) {
       unread++;
       if (TASKS.test(f.filename) || WORKFLOW.test(f.filename)) hits.add('check-by-hand');
     }
+    if (SECRET_LINK.test(added)) hits.add('secret-reader');
     if (added && TASKS.test(f.filename)) {
       const starts = startsItself(f.patch, added);
       if (starts) hits.add(starts === 2 ? 'auto-run-task' : 'check-by-hand');
@@ -213,6 +227,7 @@ export function analyzeFiles(files) {
       const removed = lines.filter((l) => l.startsWith('-')).join('\n');
       if (weakensWorkflow(added, removed)) hits.add('weaker-workflow');
       if (addsTarget(added, removed)) hits.add('target-trigger');
+      if (sendsSecrets(live(added))) hits.add('secret-reader');
     }
     if (hits.size) ([...hits].some((id) => RULE[id].points) ? names : noted).push(f.filename);
     for (const id of hits) all.add(id);

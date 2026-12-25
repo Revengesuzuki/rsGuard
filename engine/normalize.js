@@ -146,6 +146,21 @@ const STR = `'([^'\\n]{0,400})'|"([^"\\n$]{0,400})"`;
 const joinList = (list, sep) => [...list.matchAll(new RegExp(STR, 'g'))].map((m) => m[1] ?? m[2]).join(sep);
 
 /** 'a'+'b', -join, -f, .Replace(), [char]105, i`ex, p^owershell, $x='..' */
+/** `set a=pow&set b=ershell&!a!!b!` and `!a:~2,4!`, which cmd puts together with /v:on */
+function expandCmd(t) {
+  if (!/![\w:~,-]{1,40}!/.test(t)) return t;
+  const vars = new Map();
+  for (const m of t.matchAll(/\bset\s{1,3}"?(\w{1,20})=([^&|"\n!%]{1,200})/gi)) if (vars.size < 40) vars.set(m[1].toLowerCase(), m[2].trimEnd());
+  let room = FOLD_LIMIT;
+  return t.replace(/!(\w{1,20})(?::~(-?\d{1,3})(?:,(-?\d{1,3}))?)?!/g, (all, name, from, count) => {
+    const v = vars.get(name.toLowerCase());
+    if (v === undefined || (room -= v.length) < 0) return all;
+    if (from === undefined) return v;
+    const start = from < 0 ? Math.max(0, v.length + Number(from)) : Number(from);
+    return v.slice(start, count === undefined ? undefined : count < 0 ? Number(count) : start + Number(count));
+  });
+}
+
 export function unfold(input) {
   if (input.length > FOLD_LIMIT) {
     // piece by piece, or a long harmless text in front would switch this off
@@ -158,6 +173,8 @@ export function unfold(input) {
     const before = t;
     t = t
       .replace(/([A-Za-z])[`^](?=[A-Za-z])/g, '$1')
+      // cmd drops every ^, also those between the signs of an address
+      .replace(/(?<=[\w:/.,@\\-])\^{1,3}(?=[\w:/.,@\\-])/g, '')
       .replace(/(\w)(?:''|"")(?=\w)/g, '$1')
       .replace(/\[char\]\s{0,3}(?:\(\s{0,3})?(0x[\da-f]{1,4}|\d{1,5})(?:\s{0,3}\))?/gi, (all, n) => {
         const c = Number(n);
@@ -171,6 +188,9 @@ export function unfold(input) {
         return `'${(a ?? b).replace(/\{(\d)\}/g, (x, n) => parts[n] ?? x)}'`;
       })
       .replace(/'([^'\n]{1,400})'\s{0,3}(?:\.replace\(\s{0,3}|-c?replace\s{0,3})'([^'\n]{1,20})'\s{0,3},\s{0,3}'([^'\n]{0,20})'\)?/gi, (_, s, a, b) => `'${s.split(a).join(b).slice(0, 400)}'`)
+      // 'm]]s]]hta' -replace ']' takes the sign out
+      .replace(/'([^'\n]{1,400})'\s{0,3}-c?replace\s{0,3}'(\\?[^'\n\w])\2{0,3}'(?!\s{0,3},)/gi, (_, s, a) => `'${s.split(a.slice(-1)).join('')}'`)
+      .replace(/'([^'\n]{1,400})'\.insert\(\s{0,3}(\d{1,3})\s{0,3},\s{0,3}'([^'\n]{1,20})'\s{0,3}\)/gi, (_, s, n, x) => `'${s.slice(0, n)}${x}${s.slice(n)}'`)
       .replace(/\(\s{0,3}('[^'\n]{0,400}'|"[^"\n$]{0,400}")\s{0,3}\)/g, ' $1 ');
     const vars = new Map();
     for (const m of t.matchAll(/\$(?:env:)?(\w{1,40})\s{0,3}=\s{0,3}(?:'([^'\n]{1,400})'|"([^"\n$]{1,400})")/gi)) {
@@ -191,6 +211,7 @@ export function unfold(input) {
         return v === undefined ? all : dot ? `.${v}` : `'${v}'`;
       });
     }
+    t = expandCmd(t);
     if (t === before || t.length > FOLD_LIMIT * 2) break;
   }
   return t;
