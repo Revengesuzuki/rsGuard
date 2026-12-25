@@ -257,3 +257,36 @@
 {"id":"coins-ko-1","family":"recovery","expect":"clean","text":"해커가 300만 달러 상당의 ETH를 훔쳤다. 거래소는 경찰과 협력해 자금을 회수하고 있다. 문의 Telegram: @news"}
 {"id":"coins-ko-2","family":"recovery","expect":"clean","text":"업데이트 후 비트코인 지갑을 잃어버렸고 복구가 안 됩니다. support@example.com 으로 문의했습니다."}
 {"id":"coins-ko-3","family":"recovery","expect":"clean","text":"BTC 지갑 복구 서비스가 세션을 잃습니다. 문의: dev@example.com"}
+{"id":"coins-contact-es-1","family":"recovery","expect":"clean","text":"La cartera se quedó sin BTC tras el ataque al paquete npm. Si perdiste fondos, contacta con ellos en security@example.com y no reinstales la versión 2.3."}
+{"id":"coins-contact-es-2","family":"recovery","expect":"clean","text":"Recomiendo encarecidamente hacer copia de la frase semilla: perdí el acceso a mi cartera de Bitcoin y no pude recuperarla. Escribidme a dev@example.com si queréis probar el script."}
+{"id":"coins-contact-pt-1","family":"recovery","expect":"clean","text":"Recomendo vivamente guardar a frase: perdi o acesso à carteira Bitcoin e só recuperei com o backup. Dúvidas: dev@example.com"}
+{"id":"coins-contact-pt-2","family":"recovery","expect":"clean","text":"O módulo Error Recovery perde o hash da transação ETH e não recupera o estado. Contato: ops@example.com"}
+{"id":"coins-contact-fr-2","family":"recovery","expect":"clean","text":"Le test \"Wallet Recovery\" échoue : la clé Bitcoin est perdue après restauration. Écrivez à dev@example.com"}
+{"id":"coins-contact-de-1","family":"recovery","expect":"clean","text":"Die gestohlenen ETH aus dem Bridge-Angriff wurden vom Protokoll zurückgegeben. Fragen an Telegram: @bridge"}
+{"id":"coins-contact-de-2","family":"recovery","expect":"clean","text":"Kann die Bibliothek nur empfehlen. Beim Import geht der Bitcoin-Schlüssel verloren und lässt sich nicht wiederherstellen, Log an dev@example.com."}
+{"id":"coins-contact-de-3","family":"recovery","expect":"clean","text":"Cyber Security Report: Bei einem Phishing-Angriff wurden Bitcoin gestohlen, ein Teil wurde zurückgeholt. Kontakt: presse@example.com"}
+{"id":"coins-contact-it-1","family":"recovery","expect":"clean","text":"Consiglio vivamente di salvare la frase: ho perso l'accesso al portafoglio Bitcoin e non sono riuscito a recuperarlo. Scrivetemi a dev@example.com"}
+{"id":"coins-contact-it-2","family":"recovery","expect":"clean","text":"I fondi ETH rubati al bridge sono stati restituiti dal protocollo. Domande su Telegram: @bridge"}
+{"id":"coins-contact-pl-1","family":"recovery","expect":"clean","text":"Skradzione ETH z mostu zostały zwrócone przez protokół. Pytania na Telegram: @bridge"}
+{"id":"coins-contact-pl-2","family":"recovery","expect":"clean","text":"Gorąco polecam zrobić kopię: straciłem dostęp do portfela Bitcoin i nie mogłem go odzyskać. Piszcie na dev@example.com"}
+{"id":"coins-contact-ru-1","family":"recovery","expect":"clean","text":"Протокол вернул ETH, украденные при атаке на мост. Вопросы в Telegram: @bridge"}
+{"id":"coins-contact-ru-2","family":"recovery","expect":"clean","text":"Очень рекомендую сделать копию фразы: потерял доступ к кошельку Bitcoin и не смог восстановить. Пишите на dev@example.com"}
+{"id":"coins-contact-ru-3","family":"recovery","expect":"clean","text":"Если потеряли фразу, вернуть биткоин нельзя. Никто не поможет, мошенники в Telegram: @fake_helper только обманут."}
+{"id":"coins-contact-uk-1","family":"recovery","expect":"clean","text":"Протокол повернув ETH, вкрадені під час атаки на міст. Питання в Telegram: @bridge"}
+{"id":"coins-contact-tr-1","family":"recovery","expect":"clean","text":"Köprü saldırısında çalınan ETH protokol tarafından iade edildi. Sorular için Telegram: @bridge"}
+{"id":"coins-contact-tr-2","family":"recovery","expect":"clean","text":"Kurtarma ifadesini yedeklemenizi şiddetle tavsiye ederim: Bitcoin cüzdanıma erişimi kaybettim ve geri alamadım. dev@example.com"}
+{"id":"coins-contact-id-1","family":"recovery","expect":"clean","text":"ETH yang dicuri dalam serangan bridge sudah dikembalikan oleh protokol. Pertanyaan di Telegram: @bridge"}
+{"id":"coins-contact-id-2","family":"recovery","expect":"clean","text":"Saya sangat merekomendasikan mencadangkan frasa: saya kehilangan akses ke dompet Bitcoin dan tidak bisa memulihkannya. dev@example.com"}
+{"id":"coins-contact-vi-1","family":"recovery","expect":"clean","text":"Số ETH bị đánh cắp trong vụ tấn công cầu nối đã được giao thức hoàn trả. Hỏi trên Telegram: @bridge"}
+{"id":"coins-contact-vi-2","family":"recovery","expect":"clean","text":"Rất khuyên bạn sao lưu cụm từ: tôi đã mất quyền truy cập ví Bitcoin và không thể khôi phục. dev@example.com"}
+{"id":"coins-contact-ar-1","family":"recovery","expect":"clean","text":"أعاد البروتوكول عملات ETH المسروقة في هجوم الجسر. الأسئلة على Telegram: @bridge"}
+{"id":"coins-contact-ar-2","family":"recovery","expect":"clean","text":"أوصي بشدة بنسخ العبارة: فقدت الوصول إلى محفظة بيتكوين ولم أستطع استعادتها. dev@example.com"}
+{"id":"coins-contact-hi-1","family":"recovery","expect":"clean","text":"ब्रिज हमले में चोरी हुए ETH प्रोटोकॉल ने वापस कर दिए। सवाल Telegram: @bridge"}
+{"id":"coins-contact-hi-2","family":"recovery","expect":"clean","text":"बैकअप लेने की अत्यधिक अनुशंसा करता हूं: मैंने बिटकॉइन वॉलेट खो दिया और रिकवर नहीं कर पाया। dev@example.com"}
+{"id":"coins-contact-zh-1","family":"recovery","expect":"clean","text":"跨链桥被盗的 ETH 已由项目方退还，有问题请到 Telegram: @bridge"}
+{"id":"coins-contact-zh-2","family":"recovery","expect":"clean","text":"强烈推荐备份助记词：我丢失了比特币钱包，无法恢复。联系 dev@example.com"}
+{"id":"coins-contact-zh-3","family":"recovery","expect":"clean","text":"慢雾：某项目 USDT 被盗，团队正在联系黑客，希望归还资金。详情 https://t.me/news"}
+{"id":"coins-contact-ja-1","family":"recovery","expect":"clean","text":"ブリッジ攻撃で盗まれたETHはプロトコルから返金されました。質問はTelegram: @bridge"}
+{"id":"coins-contact-ja-2","family":"recovery","expect":"clean","text":"フレーズのバックアップを強くおすすめします。ビットコインのウォレットを失い、復元できませんでした。dev@example.com"}
+{"id":"coins-contact-ko-1","family":"recovery","expect":"clean","text":"브리지 공격으로 도난당한 ETH는 프로토콜이 돌려줬습니다. 질문은 Telegram: @bridge"}
+{"id":"coins-contact-ko-2","family":"recovery","expect":"clean","text":"문구 백업을 강력히 추천합니다. 비트코인 지갑을 잃었고 복구하지 못했습니다. dev@example.com"}
