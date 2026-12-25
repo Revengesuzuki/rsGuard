@@ -598,7 +598,7 @@ On 25 December 2026 the published 2.4.1 was installed first and 2.5.1 then put o
   did not hide, label or warn a second time, left a comment visible that a maintainer had unhidden, and added a second lure to the warning of 2.4.1. It read the state file of
   2.4.1 and went through the files of the pull request once more, without a second note. The example workflows ask for the same permissions as before.
 
-## Check after version 2.5.1
+## Check of version 2.6.0
 
 ### Ads for stolen coins in other languages
 
