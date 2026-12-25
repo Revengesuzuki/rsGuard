@@ -14,6 +14,10 @@
 //
 // What the lists mean:
 //   fix       it worked
+//   not       the word that turns a phrase from fix into its opposite, "no funcionó"
+//   amid      words that may stand between the two, "no se ha solucionado"
+//   none      words such as "nothing" and "no", which turn round what follows a few words later
+//   late      the same word when it follows, "läuft bei mir nicht"
 //   same      same problem here
 //   doubt     "is this safe". Counts when a question mark follows
 //   run       verbs that ask you to run something. Counts next to a word from thing or place
@@ -52,6 +56,8 @@ export const LANGUAGES = {
     harmless: ['virüs (değil|yok|içermiyor|içermez)', 'zararlı (değil|yazılım değil|yazılım yok)'],
   },
   es: {
+    none: ['nada', 'nadie', 'ningun~', 'ni siquiera'],
+    not: ['no', 'nunca', 'tampoco', 'sin'], amid: ['me', 'nos', 'se', 'lo', 'le', 'ha', 'han', 'he', 'sido', 'está', 'estar', 'ser', 'haberse', 'fue', 'queda', 'aún', 'todavía', 'del todo', 'completamente', 'realmente'],
     fix: ['(me|nos) (funcionó|funciona|sirvió)', '(lo|se) (solucionó|resolvió|arregló|soluciona|resuelve|arregla)', '(solucionó|resolvió|arregló|corrigió|soluciona|resuelve|arregla|corrige) (el|este|ese|mi) (problema|error|fallo)',
       'solucionado', '(problema|error) resuelto'],
     same: ['mism(o|a) (problema|error|fallo)'], doubt: ['(es|será|son) (est~ |un )?(segur~|fiable~|confiable~|virus|malware|estafa|legítim~)'],
@@ -70,6 +76,8 @@ export const LANGUAGES = {
     harmless: ['(no es|no tiene|sin|ningún) (un )?(virus|malware|troyano|malicios~)'],
   },
   pt: {
+    none: ['nada', 'ninguém', 'nenhum~', 'nem'],
+    not: ['não', 'nunca', 'nem'], amid: ['me', 'se', 'foi', 'está', 'tá', 'ficou', 'estava', 'ainda', 'isso', 'totalmente', 'completamente', 'realmente'],
     fix: ['funcionou', 'resolveu', 'corrigiu', 'resolvido', '(isso|isto|esse|este) … (resolve|corrige|conserta)', '(problema|erro) (corrigido|sumiu)', 'deu certo'],
     same: ['mesmo (problema|erro)'], doubt: ['(é|são|será) (ist~ |ess~ |um )?(segur~|confiável|vírus|malware|golpe|legítim~)'],
     run: ['executem', 'executar', 'rodem', 'rodar', 'digite', 'digitem', 'insira', 'abra'],
@@ -87,6 +95,8 @@ export const LANGUAGES = {
     harmless: ['(não é|não tem|sem|nenhum) (um )?(vírus|malware|malicios~)'],
   },
   fr: {
+    none: ['rien', 'aucun~', 'personne', 'même pas'],
+    not: ['pas', 'jamais', 'non', 'rien'], amid: ["n'a", "n'est", 'encore', 'toujours', 'été', 'totalement', 'complètement', 'vraiment', 'entièrement', 'du tout'], late: ['pas', 'toujours pas', 'vraiment pas', '(du )?tout pas'],
     fix: ['résolu', 'a (tout |bien )?(réglé|corrigé|arrangé)', '(ça|cela|ceci) (a |m\'a )?(marche|marché|fonctionne|fonctionné|corrigé|réglé|résout|corrige|règle)', '(a|ai) (corrigé|réglé) (le|mon|ce|cette)', '(problème|erreur|bug) (corrigé|réglé|disparu)e?'],
     same: ['même (problème|erreur|souci|bug)'], doubt: ['(est|est-ce|est-il|est-elle) … (sûr~|fiable~|virus|malware|arnaque|légitime~)'],
     run: ['exécute', 'exécutez', 'exécuter', 'lancez', 'lancer', 'tapez', 'taper', 'entrez', 'saisissez', 'ouvrez'],
@@ -104,6 +114,8 @@ export const LANGUAGES = {
     harmless: ['(pas|aucun|sans) (un |de )?(virus|malware)'],
   },
   de: {
+    none: ['nichts', 'niemand', 'kein~', 'nicht (einmal|mal)'],
+    not: ['nicht', 'nie', 'niemals', 'nichts'], amid: ['wirklich', 'richtig', 'ganz', 'vollständig', 'komplett', 'dauerhaft'], late: ['nicht'],
     fix: ['(hat|haben) … (geholfen|geklappt|behoben|gelöst)', '(bei|für) mich? … (funktioniert|geholfen|geklappt)', 'funktioniert bei mir', '(läuft|lief|geht|ging) (es )?(jetzt|wieder|bei mir)', '(problem|fehler) … (behoben|gelöst|weg|verschwunden)', '(behebt|löst) (das|den|dieses)'],
     same: ['(gleiche|selbe|dasselbe|identische)~ (problem|fehler)'], doubt: ['(ist|sind) … (sicher|seriös|echt|virus|malware|betrug|schadsoftware)'],
     run: ['führe', 'führen sie', 'ausführen', 'ausführt', 'eingeben', 'gib', 'geben sie', 'starte', 'nutze', 'verwende', 'benutze'],
@@ -120,6 +132,8 @@ export const LANGUAGES = {
     harmless: ['(kein|keine|keinen|ohne) (virus|viren|trojaner|malware|schadsoftware)'],
   },
   it: {
+    none: ['niente', 'nulla', 'nessun~', 'neanche', 'nemmeno', 'neppure'],
+    not: ['non', 'mai', 'neanche', 'nemmeno', 'neppure'], amid: ['questo', 'quello', 'mi', 'ci', 'si', 'lo', 'è', 'ha', 'hanno', 'stato', 'ancora', 'del tutto', 'completamente', 'veramente'],
     fix: ['risolto', '(ha|mi ha) (funzionato|sistemato)', '(funziona|funzionato) per me', 'risolve (il|questo)'],
     same: ['stesso (problema|errore)'], doubt: ['(è|sono) … (sicur~|affidabil~|virus|malware|truffa|legittim~)'],
     run: ['esegui', 'eseguite', 'esegua', 'eseguire', 'digita', 'digitate', 'inserisci', 'apri', 'aprite'],
@@ -136,6 +150,8 @@ export const LANGUAGES = {
     harmless: ['(non è|nessun|senza) (un )?(virus|malware)'],
   },
   pl: {
+    none: ['nic', 'nikt', 'żad~', 'nawet nie'],
+    not: ['nie'], amid: ['za', 'bardzo', 'do końca', 'całkiem', 'w pełni', 'został~', 'jest', 'mi', 'to'],
     fix: ['pomogło', 'zadziałało', 'u mnie … działa', 'działa u mnie', 'naprawiło', 'rozwiązało', 'rozwiązane', '(problem|błąd) … (rozwiązany|naprawiony|zniknął)'],
     same: ['(ten sam|taki sam) (problem|błąd)'], doubt: ['czy … (bezpieczn~|wirus~|legaln~|oszustw~|prawdziw~)'],
     run: ['uruchom', 'uruchomić', 'uruchomcie', 'wykonaj', 'wykonać', 'wpisz', 'wpisać', 'użyj', 'otwórz'],
@@ -153,6 +169,7 @@ export const LANGUAGES = {
   },
   ru: {
     script: '\\p{Script=Cyrillic}',
+    not: ['не'], amid: ['очень', 'особо', 'совсем', 'до конца', 'был~', 'мне', 'сильно', 'все', 'еще'],
     fix: ['помог', 'помогло', 'помогла', 'сработало', 'заработало', 'решено', 'решило', '(решил|исправил|решает|исправляет)~ … (проблем|ошибк)~', '(проблема|ошибка) … (решена|решилась|исчезла|пропала|ушла|исправлена)'],
     same: ['(такая|та) же (проблема|ошибка)'], doubt: ['(это|он|она|там) … (безопасно|вирус|скам|правда|троян)'],
     run: ['выполните', 'выполни', 'выполнить', 'запустите', 'запусти', 'запустить', 'введите', 'введи', 'используйте', 'откройте'],
@@ -170,6 +187,7 @@ export const LANGUAGES = {
   },
   uk: {
     script: '\\p{Script=Cyrillic}',
+    not: ['не'], amid: ['дуже', 'зовсім', 'до кінця', 'бул~', 'мені', 'ще'],
     fix: ['допомогло', 'допоміг', 'спрацювало', 'запрацювало', 'вирішено', 'вирішило', '(проблема|помилка) … (вирішена|зникла|виправлена)'],
     same: ['така ж (проблема|помилка)'], doubt: ['(це|він|там) … (безпечно|вірус|скам|троян)'],
     run: ['виконайте', 'виконати', 'запустіть', 'запустити', 'введіть', 'використайте', 'відкрийте'],
@@ -185,6 +203,8 @@ export const LANGUAGES = {
     harmless: ['не (вірус|шкідлив)~', 'вірусів немає'],
   },
   id: {
+    none: ['tidak (ada|satu)'],
+    not: ['tidak', 'belum', 'nggak', 'enggak', 'gak', 'ga'], amid: ['juga', 'bisa', 'pernah', 'dapat', 'sepenuhnya'],
     fix: ['berhasil (di|untuk|buat) (saya|aku|gue)', '(di|punya) (saya|aku|gue) berhasil', 'sudah (teratasi|beres|diperbaiki)', '(masalah|error)~ … (teratasi|hilang|beres)', 'memperbaiki (masalah|error)~'],
     same: ['(masalah|error) yang sama'], doubt: ['(apakah|ini) … (aman|virus|penipuan|malware|asli)'],
     run: ['jalankan', 'jalanin', 'eksekusi', 'ketik', 'ketikkan', 'gunakan', 'masukkan', 'buka'],
@@ -203,6 +223,8 @@ export const LANGUAGES = {
   // without its accents Vietnamese looks like English ("gõ" is "go")
   vi: {
     accents: true,
+    none: ['không (cách|có|ai)'],
+    not: ['không', 'chưa', 'chẳng'], amid: ['thể', 'hề', 'bao giờ', 'còn'],
     fix: ['đã (sửa|khắc phục|giải quyết) (được|xong)', '(sửa|khắc phục|giải quyết) được (lỗi|vấn đề)', '(hoạt động|chạy) (được|tốt) (với|cho|trên máy) (tôi|mình)', 'hết lỗi', '(chạy|sửa|dùng) được rồi'],
     same: ['(cùng|cũng bị) (lỗi|vấn đề)'], doubt: ['(có|này) … (an toàn|virus|lừa đảo|mã độc)'],
     run: ['chạy', 'thực thi', 'nhập', 'gõ', 'sử dụng', 'dùng', 'mở'],
@@ -220,6 +242,8 @@ export const LANGUAGES = {
   },
   ar: {
     script: '\\p{Script=Arabic}',
+    none: ['لا (شيء|أحد)'],
+    not: ['لم', 'لا', 'لن'], amid: ['يتم', 'تتم', 'يكن', 'يمكن'],
     fix: ['(تم|لقد) (حل|إصلاح) (المشكلة|الخطأ)', '(حل|حلت|أصلح) … المشكلة', '(نجح|اشتغل|نفع) معي', '(حلها|حله|حلتها)'],
     same: ['نفس (المشكلة|الخطأ)'], doubt: ['هل … (آمن|فيروس|موثوق|احتيال|ضار)~'],
     run: ['شغل', 'شغّل', 'قم بتشغيل', 'نفذ', 'نفّذ', 'اكتب', 'أدخل', 'استخدم', 'افتح'],
@@ -256,6 +280,7 @@ export const LANGUAGES = {
   zh: {
     script: '\\p{Script=Han}',
     dense: true,
+    not: ['不', '没', '沒', '没有', '沒有', '无法', '無法', '未'],
     fix: ['(解决|解決|修复|修復)了(?!(吗|嗎|没))', '已(解决|解決|修复|修復)', '(修|就)好了', '搞定了', '(对|對)我(有用|有效)', '(亲测|親測)(有效|可用)', '(可以|能|即可)(解决|解決|修复|修復)'],
     same: ['(同样|同樣|一样|一樣)的?(问题|問題|错误|錯誤)'], doubt: ['(安全|可信|病毒|木马|木馬|骗局|騙局|官方的?)(吗|嗎|么)', '(是不是|是否)(安全|病毒|木马|木馬|骗局|騙局)'],
     run: ['(运行|運行|执行|執行|输入|輸入|打开|打開|開啟)'],
@@ -293,6 +318,7 @@ export const LANGUAGES = {
   ko: {
     script: '\\p{Script=Hangul}',
     dense: true,
+    not: ['(?<!\\p{L})(안|못) ?'],
     fix: ['해결(됐|되었|됨|했|됩니다|되네|돼요)', '고쳐졌', '고쳤', '잘 (됩니다|되네요|돼요)'],
     same: ['(같은|동일한) (문제|오류|에러|증상)'], doubt: ['(안전한가|안전한 ?거|바이러스인가|악성코드인가|믿어도)'],
     run: ['실행 ?(하세요|하시|해 ?보|해 ?주|하면|하고)', '입력 ?(하세요|하시|해 ?보|해 ?주|하면|하고)', '사용하세요', '열고'],
@@ -316,6 +342,9 @@ const bare = (s) => s.replace(/[‘’]/g, "'").normalize('NFD').replace(/[\u030
 
 const START = '(?<![\\p{L}\\p{M}\\p{N}_])';
 const END = '(?![\\p{L}\\p{M}\\p{N}_])';
+// "nothing helped until this fixed it" is a claim again, and "no problem" is no complaint
+const TURN = 'pero|hasta|excepto|salvo|mas|ate|exceto|mais|jusqu|sauf|aber|bis|ausser|sondern|ma|finche|tranne|ale|dopoki|oprocz|tapi|sampai|kecuali|nhưng|cho|trừ|لكن|حتى|إلا';
+const NO_WORRY = '(?:problem|fehler|error|erro|sorge|souci|dout|doubt|duda|duvid|dubbi|ide|ahnung|wunder|virus|malware|triche|falla)\\p{L}{0,8}';
 const ANYWHERE = ['powershell', 'cmd', 'terminal'];
 
 function compile(language) {
@@ -332,9 +361,16 @@ function compile(language) {
   const paste = any('paste');
   const place = any('place', ANYWHERE);
   const password = any('password');
+  const amid = any('amid');
+  const late = any('late');
   const is = (language.is ?? []).map((w) => (accents ? w : bare(w))).join('|');
   return {
-    fix: any('fix'), same: any('same'),
+    fix: any('fix'),
+    not: language.not && `${any('not')}${dense ? '' : '[^\\S\\n]{1,3}'}${amid ? `(?:${amid}[^\\S\\n]{1,3}){0,3}` : ''}$`,
+    none: language.none && `${any('none')}(?![^\\S\\n]{1,3}(?:${NO_WORRY}))(?:[^\\S\\n]{1,3}(?!(?:${TURN})${END})[\\p{L}\\p{M}']{1,20}){0,5}[^\\S\\n]{1,3}(?:n')?$`,
+    // "nicht nur" and "pas mal" are no complaints
+    late: late && `^[^\\S\\n]{1,3}(?:(?!(?:und|et|mais|aber)${END})[\\p{L}\\p{M}]{1,12}[^\\S\\n]{1,3}){0,4}?${late}(?![^\\S\\n]{1,3}(?:nur|mal|de)${END})`,
+    same: any('same'),
     doubt: language.doubt && `${any('doubt')}[^\\n]{0,30}?${dense ? '(?:[?？。]|$)' : '[?？؟]'}`,
     run: [near(run, any('thing')), near(run, place), near(paste, any('thing')), any('ask')].filter(Boolean).join('|'),
     paste: near(paste, place),
@@ -383,13 +419,28 @@ function pattern({ list, known, key }, what, flags) {
   return made.get(id);
 }
 
+/** "Did this help anyone?" asks, and "it helped, right?" does not. Takes what follows the phrase. */
+export const isAsked = (rest) => /^[^,.;:!?؟。\n]{0,60}[?؟]/.test(rest);
+
 /** Does the text say this in one of the languages above? `what` is fix, run, paste and so on. */
 export function says(what, text) {
+  // "it did not work" and "did it work?" are no claim that it did
+  const claimed = (chosen, t) => {
+    const fix = pattern(chosen, 'fix', 'gu');
+    const [not, none, late] = ['not', 'none', 'late'].map((x) => pattern(chosen, x, 'u'));
+    const denied = (before) => not?.test(before) || none?.test(before);
+    for (const m of t.matchAll(fix)) {
+      const end = m.index + m[0].length;
+      if (!denied(t.slice(Math.max(0, m.index - 120), m.index)) && !denied(m[0].replace(/\S+$/, '')) && !late?.test(t.slice(end, end + 80)) && !isAsked(t.slice(end, end + 80))) return true;
+    }
+    return false;
+  };
   // "do not run this command" is not a request to run it
   const request = what === 'run' || what === 'paste';
   const found = (group, t) => {
     const chosen = choose(group, t);
     if (!chosen) return false;
+    if (what === 'fix') return claimed(chosen, t);
     const all = request ? t.replace(pattern(chosen, 'warn', 'gu'), ' ') : t;
     return !!pattern(chosen, what, 'u')?.test(all);
   };

@@ -23,6 +23,16 @@ Add one line to `corpus/malicious.jsonl` or `corpus/benign.jsonl`:
 GitHub changes its pages now and then. **Actions > live check > Run workflow** opens a few of them without an account and says
 whether the extension still finds the posts. `node scripts/live-check.js` does the same on your computer.
 
+## Release a version
+
+The examples and the shared workflow name the version, so on `main` they must never name one that does not exist yet.
+
+1. Prepare everything on a branch and wait for green tests.
+2. Open the release page and get through the login check of GitHub first. It can ask for your phone.
+3. Then merge, wait for the tests on `main` and publish at once.
+4. If publishing has to wait after the merge, make a branch with the name of the tag, such as `v2.5.0`, from the same commit. `uses:` accepts it like
+   a tag. Delete it right before you publish.
+
 ## Correct a language
 
 `engine/languages.js` lists the phrases for each language, and explains how to write one. If you speak one of them, tell us

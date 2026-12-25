@@ -12,6 +12,7 @@ const FILE_REQUESTS = 400; // per run, because a repository gets 1,000 requests 
 const WITH_STATE = 150; // enough when the next run goes on where this one stopped
 const FILE_TIME = 4 * 60_000; // the job is stopped after 10 minutes, and nothing is hidden before everything is read
 const REVIEW_REQUESTS = 50; // per run, for reviews that the first question did not return
+const DISCUSSION_REQUESTS = 20; // the same for the older comments of a discussion
 const NO_TOKEN = { requests: 20, reserve: 25 }; // without a token GitHub allows 60 an hour, and the other posts need some too
 const RESERVE = 300; // requests in this hour that stay free for new posts and for other workflows
 const SOURCES = 10; // files of one pull request whose content is fetched when GitHub leaves it out
@@ -115,7 +116,9 @@ const POST = 'id body url createdAt updatedAt authorAssociation author{login __t
 const PAGE = 'pageInfo{hasPreviousPage}';
 const DISCUSSIONS = `query($o:String!,$r:String!,$after:String){repository(owner:$o,name:$r){hasDiscussionsEnabled
   discussions(first:15,after:$after,orderBy:{field:UPDATED_AT,direction:DESC}){pageInfo{hasNextPage endCursor}
-    nodes{${POST} title comments(last:40){${PAGE} nodes{${POST} isMinimized replies(last:20){${PAGE} nodes{${POST} isMinimized}}}}}}}}`;
+    nodes{${POST} title comments(last:40){pageInfo{hasPreviousPage startCursor} nodes{${POST} isMinimized replies(last:20){${PAGE} nodes{${POST} isMinimized}}}}}}}}`;
+const OLDER_COMMENTS = `query($id:ID!,$before:String){node(id:$id){... on Discussion{comments(last:40,before:$before){pageInfo{hasPreviousPage startCursor}
+  nodes{${POST} isMinimized replies(last:20){${PAGE} nodes{${POST} isMinimized}}}}}}}`;
 const REVIEWS = `query($o:String!,$r:String!,$after:String){repository(owner:$o,name:$r){
   pullRequests(first:25,after:$after,orderBy:{field:UPDATED_AT,direction:DESC}){pageInfo{hasNextPage endCursor}
     nodes{id number createdAt updatedAt author{login} reviews(last:40){pageInfo{hasPreviousPage startCursor} nodes{${POST} isMinimized}}}}}}`;
@@ -387,16 +390,31 @@ export async function recentItems(gh, repo, hours, nextPage) {
   const whole = (c) => !c.pageInfo.hasPreviousPage || !c.nodes.length || Date.parse(c.nodes[0].createdAt) < start;
   const add = (n, kind, thread) => { if (recent(n)) items.push({ ...gqlItem(n, kind, thread), hidden: n.isMinimized }); };
 
-  await part('discussions', () => pages(DISCUSSIONS, (x) => (x.hasDiscussionsEnabled ? x.discussions : null), (d) => {
-    items.push(gqlItem(d, 'discussion', d, titled(d)));
-    let ok = whole(d.comments);
-    for (const c of d.comments.nodes) {
-      add(c, 'discussion-comment', d);
-      ok = whole(c.replies) && ok;
-      for (const x of c.replies.nodes) add(x, 'discussion-comment', d);
+  await part('discussions', async () => {
+    let queue = [];
+    const visit = (d, comments) => {
+      let ok = true;
+      for (const c of comments.nodes) {
+        add(c, 'discussion-comment', d);
+        ok = whole(c.replies) && ok;
+        for (const x of c.replies.nodes) add(x, 'discussion-comment', d);
+      }
+      // a new reply can stand below a comment of any age, so the date of the comments says nothing
+      if (comments.pageInfo.hasPreviousPage) queue.push({ d, before: comments.pageInfo.startCursor });
+      return ok;
+    };
+    let complete = await pages(DISCUSSIONS, (x) => (x.hasDiscussionsEnabled ? x.discussions : null), (d) => {
+      items.push(gqlItem(d, 'discussion', d, titled(d)));
+      return visit(d, d.comments);
+    });
+    // one page of each at a time, so a very long discussion does not keep the others from being read
+    for (let left = DISCUSSION_REQUESTS; queue.length && left > 0; left--) {
+      const { d, before } = queue.shift();
+      const { comments } = (await gh.graphql(OLDER_COMMENTS, { id: d.id, before })).node;
+      complete = visit(d, comments) && complete;
     }
-    return ok;
-  }));
+    return complete && !queue.length;
+  });
   await part('review summaries', async () => {
     let queue = [];
     const visit = (p, reviews) => {
@@ -428,7 +446,9 @@ export async function recentItems(gh, repo, hours, nextPage) {
 }
 
 export async function inspectAll(items, opts) {
-  const scored = items.filter((i) => !i.hidden && !TRUSTED.has(i.association) && i.userType !== 'Bot' && analyze(i.body, opts).score > 0);
+  // not all of `opts`: `learned` in it is a promise from the first group of posts on
+  const ctx = { repo: opts.repo, allow: opts.allow };
+  const scored = items.filter((i) => !i.hidden && !TRUSTED.has(i.association) && i.userType !== 'Bot' && analyze(i.body, ctx).score > 0);
   const posts = scored.map((i) => ({ text: i.body, thread: i.threadId ?? `${i.number ?? i.url}`, author: i.login }));
   for (const n of repeatedPosts(posts)) scored[n].repeated = true;
   const out = [];

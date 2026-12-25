@@ -15,7 +15,7 @@ needs no AI service, no API key and no server.
 
 On 725,352 real posts from 120 randomly chosen days, version 1.0.0 hid two. Both were attacks. Checks of later versions on
 other days found four honest comments that were hidden, and each mistake was fixed in the next version. The newest rules
-ran on 3.4 million posts that no check had used. They labelled four honest ones, and those mistakes are fixed as well.
+only ask for a review. On 12.8 million posts that no check had used, they labelled 15 honest ones. Eight of these mistakes are fixed.
 [How that was measured](docs/accuracy.md)
 
 ## One fake fix, taken apart
@@ -201,7 +201,7 @@ behind codes such as `%2E`, and archives from new accounts with a random name or
 
 Fake security alerts with a link that gives an app access to your GitHub account, or whose links to "GitHub Support" and
 "change your password" lead somewhere else. Replies that send you to a "support" chat on a free web host, issues that tell you
-to move the money of a leaked wallet, and news that you were picked for free coins. Offers of side income that want to
+to move the money of a leaked wallet, offers of free coins or funding that want your wallet, and invoices with a number to call. Offers of side income that want to
 continue in a private call get a label too. Some of them ask you to sit in job interviews for somebody else. Ads for people who
 get lost or stolen coins back, for betting, for sex or for the personal data of others get one as well.
 </details>
@@ -210,7 +210,7 @@ get lost or stolen coins back, for betting, for sex or for the personal data of 
 <summary><b>Traps for AI assistants</b></summary>
 <br>
 
-Orders hidden in HTML comments or invisible text, and pull requests from outsiders that change settings, hooks or scripts of
+Orders hidden in HTML comments or invisible text, orders to give out secrets, and pull requests from outsiders that change settings, hooks or scripts of
 an AI assistant, such as `.claude/settings.json`. When files need a second look, rsGuard leaves a short note in the pull
 request. A change to written instructions such as `AGENTS.md` is only listed in the report.
 </details>
@@ -233,7 +233,7 @@ add code that reads tokens during an install, a build or a test. This is an alar
 already, so look at its log and change the secrets it could read.
 </details>
 
-All 57 rules, with their points and where each trick has been seen, are in [docs/rules.md](docs/rules.md).
+All 60 rules, with their points and where each trick has been seen, are in [docs/rules.md](docs/rules.md).
 
 ## When it gets one wrong
 

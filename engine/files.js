@@ -25,10 +25,15 @@ const INLINE_CODE = /\bnode\s{1,3}(?:-e|--eval|-p)\b|\bpython3?\s{1,3}-c\b|\b(?:
 const NETWORK = /\bcurl\s|\bwget\s|\brequests\.(?:get|post|put|request)\b|\burlopen\b|\burllib\.request\b|\burlretrieve\b|\bhttpx\.\w|\bfetch\s{0,3}\(|\bhttps?\.(?:get|request)\s{0,3}\(|\bsocket\.(?:socket|create_connection)\b|\bInvoke-(?:WebRequest|RestMethod)\b|\/dev\/tcp\/|\b(?:ureq|reqwest)::/;
 const DECODE_RUN = /\b(?:exec|eval|compile)\s{0,3}\([^\n]{0,200}(?:b64decode|fromhex|atob|decompress|Buffer\.from|marshal)|(?:b64decode|fromhex|atob)[^\n]{0,300}\b(?:exec|eval|Popen|spawn|system)\s{0,3}\(|\bbase64\s{1,3}(?:-d|-D|--decode)\b[^\n]{0,200}\|\s{0,3}(?:ba|z)?sh\b|\beval\b[^\n]{0,200}\bbase64\s{1,3}(?:-d|-D|--decode)/;
 const WHOLE_ENV = /(?:dumps|str|repr|print|urlencode|list)\(\s{0,3}(?:dict\()?\s{0,3}os\.environ\s{0,3}[),]|\b(?:json|data|params|body|content)\s{0,3}=\s{0,3}(?:[\w.]{1,20}\(){0,2}\s{0,3}os\.environ\s{0,3}[),]|JSON\.stringify\(\s{0,3}process\.env\s{0,3}[,)]|\bprintenv\b(?!\s{1,3}\w)|(?:^|[\s;&|(`])env\s{0,3}(?:\|(?!\s{0,3}(?:grep|sort\s{0,3}$))|>)|toJSON\(\s{0,3}secrets\s{0,3}\)|std::env::vars\(\)/m;
+// Without a network call the workflow log is the way out. GitHub hides secrets in it, unless they are encoded.
+const ENCODED = /\bb64encode\b|\bhexlify\b|\.hex\(\)|toString\(\s{0,3}["'](?:base64|hex)|\bbtoa\(|\|\s{0,3}(?:base64|xxd|rev|gzip|od)\b|\[::-1\]/;
 const TOKEN_STORE = /\.extraheader\b|\.git\/config\b|\.git-credentials\b|\.aws\/credentials|\.ssh\/id_|169\.254\.169\.254|ACTIONS_RUNTIME_TOKEN|ACTIONS_ID_TOKEN_REQUEST_TOKEN|\bgh\s{1,3}auth\s{1,3}token\b/;
 // the memory and environment of another program, where a workflow keeps its secrets
-const OTHER_PROCESS = /\/proc\/(?:\d+|\*|\$\w{1,20}|\$?\{\w{1,20}\})\/(?:environ|mem)\b|\bRunner\.Worker\b/;
+const OTHER_PROCESS = /\/proc\/(?:\d+|\*|\$\w{1,20}|\$?\{\w{1,20}\})\/(?:environ|mem)\b|\bRunner\.Worker\b(?!\/\w{1,60}\.cs\b)/; // @actions/core names a source file of it in a comment
 // a workflow that lists the changed files in a script runs what is in their names
+// a type in backticks, as in the names of some snapshots, and the C# ways to name a generic one, List`1.cs and List`.cs, are no commands
+// One word in backticks is the name of a task or a file. A shell would look for a program of that name, get nothing and go on.
+const TYPE_NAME = /`[A-Z]\w{0,60}`|`(?!(?:env|printenv|export|set|id|whoami|hostname|(?:ba|z)?sh|curl|wget|cat|yes|reboot|node|python3?)`)[a-z][\w-]{0,60}(?:\.\w{1,8}){0,2}`|`\d{1,2}(?=\.\w)|`{1,16}(?=\.\w{1,8}$)/g;
 const NAME_CODE = /\$\(|\$\{?IFS|`|[;|&]\s{0,3}(?:(?:ba|z)?sh|curl|wget|env|echo|cat|id|python3?|node)\b|[\n\r]/;
 const MAKEFILE = /(?:^|\/)(?:GNU)?makefile$|\.mk$/i;
 // every kind of space, and the letters that look like one
@@ -40,8 +45,8 @@ const BINARY = /\.(?:woff2?|ttf|otf|eot|png|jpe?g|gif|ico|webp|avif|bmp|mp[34]|w
 const SCRIPT = /\b(?:eval|require|import|function|atob|fromCharCode|child_process|exec|spawn)\s{0,3}\(|\bglobal(?:This)?\s{0,3}[[.]|=>\s{0,3}[{(]/;
 // names that the common JavaScript scrambler leaves behind
 const SCRAMBLED = /\b_0x[0-9a-f]{4,6}\b/g;
-const PINNED = /\buses:\s{0,5}["']?([\w./-]{3,200})@[0-9a-f]{40}\b/gi;
-const LOOSE = /\buses:\s{0,5}["']?([\w./-]{3,200})(?:@(?![0-9a-f]{40}\b)[^\s"'#]{0,100})?["']?(?=\s|$)/gi;
+const PINNED = /\buses["']?\s{0,3}:\s{0,5}["']?([\w./-]{3,200})@[0-9a-f]{40}\b/gi;
+const LOOSE = /\buses["']?\s{0,3}:\s{0,5}["']?([\w./-]{3,200})(?:@(?![0-9a-f]{40}\b)[^\s"'#]{0,100})?["']?(?=\s|$)/gi;
 
 const width = (gap) => gap.length + 3 * (gap.match(/\t/g)?.length ?? 0);
 
@@ -52,6 +57,13 @@ function onlyComment(name, before, rest) {
   if (/\.lua$/i.test(name)) return rest.startsWith('--');
   return rest.startsWith('//') || (rest.startsWith('/*') && !/\*\/\s*\S/.test(rest));
 }
+
+// The expected output of a program, as one long string in a test: a line with a single string that ends with it.
+const ONE_STRING = /^[^"'`]*(["'])(?:(?!\1)[^\\]|\\.)*\1[\s)\],;]*$/;
+const RUNS_TEXT = /\b(?:eval|exec|system|popen|spawn|subprocess|Function|compile|curl|wget|powershell|child_process|__import__)\b/i;
+
+// outside a string no program goes on with \n, a colour code or the line of a table, so the gap is really inside of it
+const isOutput = (line, rest) => /^(?:\\(?:n|x1b|u001b|033)|[\u2500-\u257f])/i.test(rest) && ONE_STRING.test(line) && !RUNS_TEXT.test(line);
 
 function hidesCode(name, added) {
   if (BINARY.test(name)) return SCRIPT.test(added);
@@ -65,7 +77,7 @@ function hidesCode(name, added) {
       if (column < 200) continue;
       const at = 1 + gap.index + gap[0].length;
       const rest = line.slice(at).trimEnd();
-      if (rest.length >= 20 && (shell ? /[(=[|;&$]/ : /[(=[]/).test(rest) && !onlyComment(name, line.slice(1, at), rest)) return true;
+      if (rest.length >= 20 && (shell ? /[(=[|;&$]/ : /[(=[]/).test(rest) && !(!shell && isOutput(line.slice(1).trimEnd(), rest)) && !onlyComment(name, line.slice(1, at), rest)) return true;
       break;
     }
   }
@@ -122,11 +134,26 @@ function runsSomething(patch) {
   return false;
 }
 
-const addsTarget = (added, removed) => /^\+\s{0,40}(?:"?on"?:.{0,200}\b)?pull_request_target\b/m.test(added) && !/\bpull_request_target\b/.test(removed);
+/** Are all variables encoded where they are read? In the bundle of a whole program the two have nothing to do with each other. */
+function encodesEnv(text) {
+  for (const m of text.matchAll(new RegExp(WHOLE_ENV, `g${WHOLE_ENV.flags}`))) if (ENCODED.test(text.slice(Math.max(0, m.index - 300), m.index + 300))) return true;
+  return false;
+}
 
-function weakensWorkflow(added, removed) {
-  if (/\bpermissions:\s{0,5}["']?write-all\b/.test(added) && !/\bwrite-all\b/.test(removed)) return true;
-  if (/\bpersist-credentials:\s{0,5}["']?true\b/i.test(added) && /\bpersist-credentials:\s{0,5}["']?false\b/i.test(removed)) return true;
+/** Does one of these scripts run the file, and not only copy it? */
+const startsFile = (scripts, name) => [...scripts.matchAll(/\b(?:node|bun|deno|tsx|ts-node|python3?|(?:ba|z)?sh)\s{1,3}((?:[^\s"'&|;\\]{1,200}\s{1,3}){0,4}[^\s"'&|;\\]{1,200})|["&|;]\s{0,3}\.\/([^\s"'&|;\\]{1,200})/g)]
+  .some((m) => (m[1] ?? m[2]).split(/\s+/).some((word) => word.split('/').pop() === name));
+
+// A setting that stands in a comment is off. Behind a quote the # can be text, so such a line stays whole.
+const live = (lines) => lines.replace(/^([+-](?:[^#"'\r\n]*[ \t])?)#.*$/gm, '$1');
+// as a key, in a list, and with quotes around it. The word alone in a comment says nothing, neither now nor before.
+const TARGET = /^[+-]\s{0,40}(?:-\s{1,10})?(?:["']?on["']?\s{0,5}:.{0,200}\b|["'])?pull_request_target\b/m;
+const addsTarget = (added, removed) => TARGET.test(live(added)) && !TARGET.test(live(removed));
+
+function weakensWorkflow(addedLines, removedLines) {
+  const [added, removed] = [live(addedLines), live(removedLines)];
+  if (/\bpermissions["']?\s{0,3}:\s{0,5}["']?write-all\b/.test(added) && !/\bwrite-all\b/.test(removed)) return true;
+  if (/\bpersist-credentials["']?\s{0,3}:\s{0,5}["']?true\b/i.test(added) && /\bpersist-credentials["']?\s{0,3}:\s{0,5}["']?false\b/i.test(removed)) return true;
   const pinned = new Set([...removed.matchAll(PINNED)].map((m) => m[1].toLowerCase()));
   const still = new Set([...added.matchAll(PINNED)].map((m) => m[1].toLowerCase()));
   return [...added.matchAll(LOOSE)].some((m) => pinned.has(m[1].toLowerCase()) && !still.has(m[1].toLowerCase()));
@@ -144,6 +171,7 @@ export function analyzeFiles(files) {
   const names = [];
   const noted = [];
   let unread = 0;
+  const scripts = files.filter((f) => PACKAGE.test(f.filename) && !VENDORED.test(f.filename)).flatMap((f) => (f.patch ?? '').match(/^\+\s{0,20}"[\w:.-]{1,60}"\s{0,3}:\s{0,3}"(?:[^"\\\n]|\\.){1,2000}/gm) ?? []).join('\n');
   for (const f of files) {
     const hits = new Set();
     const lines = (f.patch ?? '').split('\n');
@@ -161,12 +189,15 @@ export function analyzeFiles(files) {
     }
     if (hidesCode(f.filename, added)) hits.add('hidden-code');
     if (CODE.test(f.filename) && new Set(added.match(SCRAMBLED)).size >= 5) hits.add('scrambled-code');
-    if (NAME_CODE.test(f.filename) && f.status !== 'removed') hits.add('workflow-code');
+    if (NAME_CODE.test(f.filename.replace(TYPE_NAME, '')) && f.status !== 'removed') hits.add('workflow-code');
     if (added && !VENDORED.test(f.filename)) {
       const now = added.replace(/^\+/gm, '');
       if (PACKAGE.test(f.filename) && [...added.matchAll(INSTALL_HOOK)].some((m) => INLINE_CODE.test(m[1]))) hits.add('install-code');
       const steals = (WHOLE_ENV.test(now) || TOKEN_STORE.test(now)) && NETWORK.test(now);
       if ((isSelfRun(f.filename) && (steals || DECODE_RUN.test(now))) || ((CODE.test(f.filename) || isSelfRun(f.filename)) && OTHER_PROCESS.test(now))) hits.add('secret-reader');
+      if ((CODE.test(f.filename) || isSelfRun(f.filename)) && WHOLE_ENV.test(now) && (encodesEnv(now) || (steals && startsFile(scripts, f.filename.split('/').pop())))) hits.add('secret-reader');
+      // the build of a Python project then runs code from the pull request itself
+      if (/(?:^|\/)pyproject\.toml$/.test(f.filename) && /^\s{0,10}backend-path\s{0,3}=/m.test(now)) hits.add('check-by-hand');
     }
     if (ACTION.test(f.filename) && weakensWorkflow(added, lines.filter((l) => l.startsWith('-')).join('\n'))) hits.add('weaker-workflow');
     if (WORKFLOW.test(f.filename)) {

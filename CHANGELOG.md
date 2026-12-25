@@ -1,5 +1,44 @@
 # Changelog
 
+## 2.5.1
+
+This is the first version under the GPL, version 3 or later. [The end of this page](#license) says more.
+
+Fixed first: when a lure arrived and no sweep had run for an hour, rsGuard hid it, labelled the thread and posted the warning, and then stopped
+with the error "object is not iterable". The files of the newest pull requests and the issue for the maintainers were skipped, and the run
+ended red without a summary. 2.4.1 and 2.5.0 do this too.
+
+Hardly any comment is hidden that 2.5.0 leaves visible: only one that stands behind a very long HTML comment, is one of many copies, uses a
+disguise that is new here, or carries one of the new labels on top of a dangerous command. The rest asks for a review:
+
+- `fake-notice` reads links in HTML, links whose address is further down, and "GitHub Support: https://...". It also works when
+  the post has a real link to GitHub next to the false one.
+- Harmless text around a lure no longer switches off `archive-password`, `side-job`, `coin-recovery` and the look into HTML comments. In a
+  text of more than 3,000 characters a link with a password only gets the label.
+- `repeated-text` compares all posts of an author. It used to stop after the first 400 posts of a run.
+- `unknown-script`: a reply whose PowerShell command runs a script from an unknown address gets the label, whatever its language and however
+  old the account is. Until now an old account needed words that rsGuard knows.
+- Two more disguises are read: signs of a command that are written by their HTML name, and other spellings of an address on GitHub that serve
+  the code of a pull request. Such an address passed as part of a trusted project.
+- New rule `phone-scam`: you were charged for something, call this number.
+- New rule `agent-secret`: tells an AI assistant to give out secrets or to install something first. It knows the texts of published attacks, among
+  them the issue title that got the assistant of Cline to install a stranger's package in January 2026. In HTML comments, a polite request to an
+  assistant for a secret counts too.
+- `wallet-prize` also knows offers of funding or staking rewards that want your wallet or a "refundable deposit", when they are sent to many people or
+  to "GitHub contributors". 2.5.0 missed all of the fake Gitcoin, Y Combinator, Aave and Kamino offers of September 2025 and nearly half of the
+  fake OpenClaw airdrops of March 2026.
+- `secret-reader` finds code that prints all environment variables in encoded form, in any script, and a new script that a line in `package.json`
+  starts. A Python project that builds itself with code from the pull request gets `check-by-hand`.
+- Fewer false alarms about the files of a pull request. The bundled code of a GitHub Action got the label `secret-reader` because of a comment in
+  GitHub's own `@actions/core`, C# files such as ``List`1.cs`` and snapshots with one word in backticks in their name got `workflow-code`, and long lines of
+  expected output in a test got `hidden-code`.
+- "It did not work" and "did it work?" no longer count as "it worked". In English and most of the other languages an honest reply such as "no me funcionó", with the command that
+  was tried, could be hidden when the account was less than a week old. Now it only asks for a review. 2.4.1 and 2.5.0 do this too.
+- A sweep reads up to 800 older comments of long discussions. It used to look at the last 40 of each, so a new reply below an older one was skipped without
+  a word. When there are more, the summary says so.
+- `target-trigger` and `weaker-workflow` also read a setting that is written as a list or in quotes, and no longer one in a comment.
+- A post by somebody who can write to the repository no longer sets the output `result` to `flagged`.
+
 ## 2.5.0
 
 All of these only ask for a review:

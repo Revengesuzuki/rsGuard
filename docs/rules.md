@@ -5,10 +5,11 @@ only with at least one rule of each kind: **danger**, **lure** and **proof**. A 
 with a disguised address, needs no lure. Rules marked with a dash only add points.
 
 `patched-build`, `fix-archive`, `odd-archive`, `disguised-link`, `support-chat`, `side-job`, `shady-ad`, `coin-recovery`,
-`fake-notice`, `wallet-prize` and `workflow-code` only ask for a review. The first three are left out when a post also contains something dangerous, so they never help to hide a comment.
+`fake-notice`, `wallet-prize`, `phone-scam`, `agent-secret` and `workflow-code` only ask for a review. The first three are left out when a post also contains something dangerous, so they never help to hide a comment.
 
 A download command without any sales talk scores nothing, because developers post those all day. The exception is a reply
-from an account younger than 60 days, or within 2 minutes: it gets the label. When the account is the only proof, "same
+from an account younger than 60 days, or within 2 minutes: it gets the label. So does a PowerShell command in a reply that
+runs a script at once from an address which neither the README nor rsGuard knows. When the account is the only proof, "same
 error here" or "run this" is not enough to hide a comment either, because honest newcomers write that too.
 
 A post stays visible when it asks "is this safe?", warns others, quotes somebody or comes from the author of the thread. If
@@ -18,7 +19,7 @@ not count.
 The wording rules know English and 16 other languages, listed in [engine/languages.js](../engine/languages.js). Lures in
 other languages have hardly been reported on GitHub so far, so the lists are a precaution.
 
-Evidence says where the trick has been reported, as far as known on 22 December 2026. "Precaution" means no report was
+Evidence says where the trick has been reported, as far as known on 24 December 2026. "Precaution" means no report was
 found. The reports are listed in [sources.md](sources.md).
 
 ## Commands
@@ -34,6 +35,7 @@ found. The reports are listed in [sources.md](sources.md).
 | `password-prompt` | 45 | danger, proof | Seen elsewhere | Script that asks for your computer password |
 | `security-off` | 25 | - | Seen elsewhere | Turns off or bypasses a security protection |
 | `quarantine-off` | 10 | proof | Seen elsewhere | Removes the macOS download warning from a file |
+| `unknown-script` | 10 | - | Precaution | PowerShell runs a script from an address that neither this project nor rsGuard knows |
 | `stealth-flags` | 10 | proof | Seen elsewhere | Hides the window or skips script checks |
 | `off-screen` | 15 | proof | Seen on GitHub | Long run of spaces that pushes part of a command out of view |
 
@@ -80,8 +82,9 @@ found. The reports are listed in [sources.md](sources.md).
 | `shady-ad` | 40 | - | Seen on GitHub | Advertises betting, sex or personal data of others |
 | `coin-recovery` | 40 | - | Seen on GitHub | Advertises somebody who gets lost or stolen coins back |
 | `support-chat` | 40 | - | Seen on GitHub | Sends you to a "support" chat on a free web host |
+| `phone-scam` | 40 | - | Seen on GitHub | Says that you were charged for something and wants you to call a number |
 | `fake-notice` | 40 | - | Seen on GitHub | Poses as a security notice from GitHub, but its links lead somewhere else |
-| `wallet-prize` | 40 | - | Seen on GitHub | Says that you were picked for free coins and wants your wallet |
+| `wallet-prize` | 40 | - | Seen on GitHub | Offers free coins or funding and wants your wallet or a deposit |
 | `wallet-alarm` | 40 | - | Seen on GitHub | Says that a wallet is in danger and tells you to move the money or check the key on another site |
 
 ## AI assistants
@@ -89,6 +92,7 @@ found. The reports are listed in [sources.md](sources.md).
 | Rule | Points | Kind | Evidence | Meaning |
 |---|---:|---|---|---|
 | `agent-instructions` | 10 | - | Shown by researchers | Text that gives orders to an AI assistant |
+| `agent-secret` | 40 | - | Seen on GitHub | Tells an AI assistant to give out secrets or to install something first |
 | `hidden-instructions` | 45 | proof | Shown by researchers | Invisible text that gives orders to an AI assistant or holds a command |
 | `invisible-text` | 45 | - | Precaution | Message encoded in invisible characters |
 

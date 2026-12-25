@@ -16,6 +16,8 @@ Public reports behind the rules, checked on 24 December 2026.
 | Fake login alerts that lead to a malicious OAuth app | [Abnormal, 2025](https://abnormal.ai/threat-intelligence/digest/fake-github-alerts-oauth-phishing-developer-accounts) |
 | "Unusual sign-in activity", with links to a copy of GitHub's pages | Found in [GH Archive](https://www.gharchive.org/), 15 Mar 2025 |
 | "You have won tokens", then a page that asks for your wallet | [OX Security, Mar 2026](https://www.ox.security/blog/openclaw-github-phishing-crypto-wallet-attack/) |
+| Funding by "Gitcoin" or "Y Combinator", for a wallet and a deposit | [GitHub Community, Sep 2025](https://github.com/orgs/community/discussions/174283), [Jimmy Song, Sep 2025](https://jimmysong.io/blog/github-gitcoin-fund-phishing-2025/) |
+| "You were charged for a subscription, call this number" | Found in [GH Archive](https://www.gharchive.org/), 2025 and Mar 2026 |
 | Editor tasks that run when a folder is opened | [Trend Micro, Apr 2026](https://www.trendmicro.com/en/research/26/d/void-dokkaebi-uses-fake-job-interview-lure-to-spread-malware-via-code-repositories.html) |
 | Loader pushed out of view in a pull request, or hidden in a font file | [StepSecurity, 2026](https://www.stepsecurity.io/blog/polinrider-malware-open-source-pull-requests) |
 | Pull requests that weaken workflows | [Corgea, Dec 2026](https://corgea.com/research/github-actions-workflow-weakening-pull-requests-leoone18-december-2026) |
@@ -23,7 +25,7 @@ Public reports behind the rules, checked on 24 December 2026.
 | "This hacker got my stolen coins back" | Found in [GH Archive](https://www.gharchive.org/), Sep 2024 to Sep 2026. What is behind such offers: [FBI, Aug 2023](https://www.ic3.gov/PSA/2023/PSA230811) |
 | "Contact our support agent" on a free web host | Found in [GH Archive](https://www.gharchive.org/), Nov and Dec 2025 |
 | Side income for a "collaboration", or for sitting in somebody else's interviews | Found in [GH Archive](https://www.gharchive.org/), Jan to Nov 2026. |
-| Orders to AI assistants in issues | [Datadog](https://datadoghq.com/blog/engineering/stopping-hackerbot-claw-with-bewaire), [Microsoft, Jun 2026](https://microsoft.com/en-us/security/blog/2026/06/05/securing-ci-cd-in-agentic-world-claude-code-github-action-case) |
+| Orders to AI assistants in issues | [Datadog](https://datadoghq.com/blog/engineering/stopping-hackerbot-claw-with-bewaire), [Microsoft, Jun 2026](https://microsoft.com/en-us/security/blog/2026/06/05/securing-ci-cd-in-agentic-world-claude-code-github-action-case), [Aikido, Dec 2025](https://www.aikido.dev/blog/promptpwnd-github-actions-ai-agents), [Adnan Khan, Feb 2026](https://adnanthekhan.com/posts/clinejection/), [Repello, May 2026](https://repello.ai/blog/comment-and-control-claude-code-gemini-copilot-prompt-injection) |
 | Windows system tools: mshta, finger, nslookup | [Kaspersky](https://www.kaspersky.com/blog/clickfix-attack-variations/55340/) |
 | Remote share mapped and run | [The Hacker News, Mar 2026](https://thehackernews.com/2026/03/investigating-new-click-fix-variant.html?m=0) |
 | macOS: decode to shell, curl to shell, quarantine removal | [Microsoft, May 2026](https://microsoft.com/en-us/security/blog/2026/05/06/clickfix-campaign-uses-fake-macos-utilities-lures-deliver-infostealers) |

@@ -91,6 +91,7 @@ async function run({ event = 'issue_comment', payload = {}, inputs = {}, age = 4
           return send({ data: q.includes('addDiscussionComment') ? { addDiscussionComment: { comment: { id } } } : { addComment: { commentEdge: { node: { id } } } } });
         }
         if (q.includes('reviews(last:100')) return send({ data: { node: { reviews: back(gql.reviews, body.variables.before) } } });
+        if (q.includes('replies(last:20)') && q.includes('node(id')) return send({ data: { node: { comments: back(gql.comments, body.variables.before, 40) } } });
         if (q.includes('node(id')) {
           return send({ data: { node: {
             id: body.variables.id, labels: { nodes: labels.map((name) => ({ name })) }, comments: back(comments(), body.variables.before),
@@ -662,6 +663,11 @@ test('a maintainer can approve what was posted before the label', async () => {
   const files = await sweepFiles([FILE()], { inputs: { 'maintainer-approval': 'true' }, thread: label(0) });
   assert.equal(result(files), 'flagged', 'files can be pushed later');
 });
+test('a post by somebody who can write here does not keep the assistant away', async () => {
+  const at = async (rights) => { const r = await run({ payload: comment(), rights }); return [result(r), /flagged=(\d)/.exec(r.output)[1]]; };
+  assert.deepEqual(await at({ newbie: { permission: 'write' } }), ['not-flagged', '0']);
+  assert.deepEqual(await at({ newbie: { permission: 'read' } }), ['flagged', '1']);
+});
 test('max-actions limits the damage of a bad rule', async () => {
   const r = await run({ ...everything, inputs: { ...protect, 'max-actions': '1' } });
   assert.ok(r.calls.filter((c) => c.name === 'hide').length <= 1);
@@ -781,6 +787,16 @@ test('a lure below many later reviews is found', async () => {
   assert.deepEqual(r.names, ['label', 'hide', 'warn']);
   assert.equal(r.calls[1].vars.id, 'R_BAD');
   assert.doesNotMatch(r.summary, /Not everything/);
+});
+test('a new reply below an old comment of a long discussion is found', async () => {
+  const quiet = (id, over = {}) => node(id, { body: 'thanks', createdAt: iso(400 * HOUR), updatedAt: iso(400 * HOUR), replies: page([]), ...over });
+  const long = (n) => [quiet('DC_OLD', { replies: page([node('DR_BAD')]) }), ...Array.from({ length: n }, (_, i) => quiet(`DC_${i}`))];
+  const sweep = (all) => run({ event: 'schedule', inputs: protect, gql: { comments: all, discussions: page([node('D_1', { title: 'z', body: 'hi', author: { login: 'reporter', __typename: 'User' }, comments: { nodes: all.slice(-40), pageInfo: { hasPreviousPage: true, startCursor: String(all.length - 40) } } })]) } });
+  const r = await sweep(long(100));
+  assert.deepEqual(r.calls.filter((c) => c.name === 'hide').map((c) => c.vars.id), ['DR_BAD']);
+  assert.doesNotMatch(r.summary, /Not everything/);
+  // and it says so when there are too many
+  assert.match((await sweep(long(2000))).summary, /discussions \(too many to read them all\)/);
 });
 test('a bad file is found behind many newer and larger pull requests', async () => {
   const pull = (number, ago) => post(`PR_${number}`, { number, title: 'y', body: 'Small cleanup', pull_request: {}, updated_at: iso(ago) });
@@ -1092,6 +1108,8 @@ test('a new post also checks the newest pull requests when no sweep has run for 
   const before = readFileSync(file, 'utf8');
   assert.deepEqual((await run(live)).names, ['label', 'warn']);
   assert.equal(readFileSync(file, 'utf8'), before, 'only a sweep writes the file');
+  const lure = await run({ ...live, payload: comment() });
+  assert.deepEqual([lure.code, lure.names], [0, ['label', 'hide', 'warn', 'warn']], 'and after a lure as well');
   assert.deepEqual((await run({ ...live, quota: () => 450 })).names, [], 'few requests are left');
   assert.deepEqual((await run({ ...live, inputs: protect })).names, [], 'without a state file nobody knows');
 });
@@ -1213,7 +1231,7 @@ test('the setup check finds what is broken', async () => {
     'last run failed': [setup(good, { runs: { 'rsguard.yml': [['issues', 'failure']] } }), /ended with failure/],
     'old sweep': [setup(good, { runs: { 'rsguard-sweep.yml': [['schedule', 'success', 100]] } }), /last sweep was 4 days ago/],
     'blocked by GitHub': [setup({ ...good, 'pr.yml': example('pull-requests') }, { runs: { 'pr.yml': [['pull_request_target', 'startup_failure']] } }), /blocks `pr.yml`/],
-    'two versions': [setup({ ...good, 'rsguard.yml': good['rsguard.yml'].replaceAll('v2.5.0', 'v1.0.0') }), /different versions/],
+    'two versions': [setup({ ...good, 'rsguard.yml': good['rsguard.yml'].replaceAll('v2.5.1', 'v1.0.0') }), /different versions/],
     'nothing is stored': [setup({ ...good, 'rsguard-sweep.yml': good['rsguard-sweep.yml'].replace(/actions\/cache\S*/g, 'actions/other@x') }), /starts from nothing/],
   };
   for (const [name, [list, text]] of Object.entries(broken)) {

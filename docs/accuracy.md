@@ -374,7 +374,7 @@ On 24 December 2026 two rules were written for texts that 2.4.1 missed. `fake-no
 label. A second text, posted 1,467 times the next day at 12:00 UTC, already got one because its address imitates GitHub.
 
 `wallet-prize` was made from a [report](https://www.ox.security/blog/openclaw-github-phishing-crypto-wallet-attack/) and
-invented samples. None of the hours below had such a post, so nothing shows yet that it finds real ones.
+invented samples. None of the hours below had such a post. The [check of 2.5.1](#check-of-version-251) looked for real ones.
 
 Both ran on hours that no check had used. After the first 300 hours `wallet-prize` was made narrower, so 200 others followed:
 
@@ -390,6 +390,92 @@ a list of changes, long texts in which words such as "tokens", "claim" and "you 
 the second run is only a link to GitHub's own bug bounty on another site. That site is now allowed, and the name of a link no longer counts
 as an alert. Both changes came after the runs and can only take labels away. Texts like these are in `corpus/benign.jsonl`. No post in these hours changed because of the new words of `urgent-alert`.
 
+## Check of version 2.5.1
+
+The last corrections of 2.5.0 came after its check, so the released code ran again on 24 December 2026, on 200 hours that no check had
+used: 1,346,437 posts, none of them with a label from the new rules or the new words.
+
+The rules of 2.5.1 then ran next to 2.5.0 on other unused hours. After the first 300 hours `unknown-script` was added, after the
+next 400 hours three mistakes were corrected, and 199 other hours followed:
+
+| | First run | Second run | Third run |
+|---|---:|---:|---:|
+| Posts | 1,896,995 | 2,745,147 | 1,307,270 |
+| `phone-scam` | 1 | 7 | 1 |
+| `archive-password` in a long text | 0 | 0 | 1 |
+| `agent-secret`, `hidden-instructions` | 0 | 3 | 0 |
+| `unknown-script` | not there yet | 2 | 6 |
+| Honest posts among them | 0 | 5 | 6 |
+
+Four of the `phone-scam` posts are ads with the number of a false support desk. The other five answer such an invoice by mail and
+quote it, so the label is on the right thread. The long text offers a browser as a download with a password.
+
+Three mistakes of the second run were a program that prints tokens and two issues of a template that asks people to leave secrets out. They
+are corrected. All eight `unknown-script` posts are honest. Most name the installer of the project itself. The archive has no README, and rsGuard trusts
+the commands in it, so fewer would get the label in real use. One had a known installer next to a harmless download, which is corrected.
+The rule stays, because without it a lure in a language that rsGuard does not know passes from any old account. It is
+the weakest of the new ones, about one honest label in 500,000 posts, and never helps to hide a comment.
+
+The new parts of `secret-reader` and the links in HTML have not met a real case.
+
+### Real scams and real orders to assistants
+
+`wallet-prize` and `agent-secret` were then tried on texts from public reports, and on the posts themselves, which are still in the archive. Both
+had missed most of them, so they were extended.
+
+| Posts that mention at least eight people | Posts | 2.5.0 | 2.5.1 |
+|---|---:|---:|---:|
+| Fake airdrop in the name of OpenClaw, 18 March 2026 | 202 | 113 | 202 |
+| Fake offers of Gitcoin, Y Combinator, Aave and Kamino, 20 to 24 September 2025 | 10,514 | 0 | 10,514 |
+| 64 other hours, not looked at before the change | 6,033 | not run | 6,033 |
+
+The first two rows are the posts that the rule was extended with, so they only show that it works. The third row has the same campaigns at
+other hours, and 2,435 posts of one in the name of Lido that the rule had not been made for. All of them were posted in
+repositories of the scammers, who mention strangers there. rsGuard sees them only when you open one with the browser extension, or when somebody
+posts such a text in your repository.
+
+Of eight published texts with orders to an AI assistant, 2.5.0 labels two and 2.5.1 all of them, one only when it stands in the title, as in the report. One of them is the real issue in the repository of Cline from 28 January 2026. The others are the
+examples of the researchers, two of them put together from their description.
+
+The extended rules ran next to the earlier ones on 200 unused hours with 1,397,419 posts and added no label.
+A fourth reading of the rules for assistants found that a sentence like "I ran npm test and will continue reviewing" got a label. That is corrected. The
+corrected rules ran next to the earlier ones on 120 more unused hours with 721,745 posts, and no verdict changed.
+A fifth reading tried honest sentences on the same rules, such as "Is it safe to print the GITHUB_TOKEN?" and setup notes with a token in them. Nine of them got
+a label and no longer do. That change can only take labels away, so it was not measured again.
+A sixth reading, on 25 December 2026, looked at the phrases of the other languages. "No me funcionó", "nicht geholfen" and "не помогло" counted as "it worked", so
+an honest reply of a new account, with the command it had tried, would have been hidden. English had the same mistake in "this never fixed it for me". Such a
+post now only asks for a review. That was tried on 87 sentences written for it, not on the archive.
+The same reading made `target-trigger` and `weaker-workflow` read the other ways to write the same setting, with quotes or as a list.
+A seventh reading on the same day found the same mistake in questions such as "Has anyone solved this?" and in "nobody has solved it". `target-trigger` and
+`weaker-workflow` had also read settings that stand in a comment.
+An eighth reading added sentences such as "Nothing I tried has fixed the crash". It also found that a sweep skipped a new reply below an old comment when
+the discussion had more than 40 comments, and did not say so.
+From the ninth reading on, such sentences were put together from parts instead of thought up one by one. The honest ones that still counted as a claim were
+corrected, most of them with "nothing", "none", "cannot" or "no longer". The last two readings changed nothing: 991 honest sentences in 16 languages, and
+336 lures in 16 languages, all of which are still found. On 7,206 texts mixed from the samples and the pages of this repository the verdict stayed the same as before.
+All of these sentences were written for the test, so somebody who knows a language will still find others.
+
+### Files of pull requests
+
+The archive has no files, so the file rules ran on the last 400 to 500 commits of the main branch of popular public repositories, each as if a stranger had
+sent it as a pull request. Members of a project wrote most of them, and rsGuard skips those. So this shows more labels than an honest
+visitor would get. Nothing was run, only read.
+
+| | Commits | Label |
+|---|---:|---:|
+| 79 repositories, rules as first written | 38,928 | 59 |
+| 146 repositories, some of them again, while the rules were corrected | 53,041 | 56 |
+| 44 repositories, final rules | 17,189 | 16 |
+
+The first run showed mistakes that older versions make too. The bundled code of nearly every GitHub Action looked as if it read secrets, because GitHub's own
+`@actions/core` names a source file of the runner in a comment. C# files with a backtick in the name looked like shell code. Expected output in the tests of a
+terminal library looked like code pushed out of view, and that rule alone is enough for the public warning. All three are corrected.
+
+Most labels that remain are meant to be there when a stranger sends the change: settings of an AI assistant, a workflow that no longer pins
+an action to a commit, and a Python project that builds itself with its own code. In the last run 12 of the 16 were of this kind. The other four were wrong. Three were
+snapshots with a package name in backticks in the file name. One word alone in backticks does no harm in a shell unless it is the name of a program such as
+`env`, so that is corrected. The fourth is a test that reads the environment of a process it has started. An attacker could use the same line, so that label stays.
+
 ## What to keep in mind
 
 - The archive does not say who is a member of a project. Only owners were left out, so many posts counted here would have
@@ -403,7 +489,7 @@ as an alert. Both changes came after the runs and can only take labels away. Tex
 
 ## Samples in this repository
 
-`npm run benchmark` runs 175 malicious and 175 harmless samples. They were written for this project, so they only show that
+`npm run benchmark` runs 191 malicious and 211 harmless samples. They were written for this project, so they only show that
 nothing broke. They carry a `¦` inside commands and addresses, and no name in them resolves to a live download.
 
 [Back to rsGuard](../README.md)
