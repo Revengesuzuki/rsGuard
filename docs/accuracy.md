@@ -484,6 +484,40 @@ lost. At a line break without a full stop 2.5.1 had that mistake from the start.
 are corrected. After that, two readings in a row found nothing: 20,000 lures and 20,000 honest sentences put together from other parts, and 100 more hours of the archive.
 Of their 236,717 posts 1,843 say "it worked" according to 2.5.0 and 1,699 according to 2.5.1. The corrections changed no verdict in them.
 
+### Honest posts in other languages
+
+On 25 December 2026 the rules of 2.5.1 ran on 400 random hours from October 2024 to December 2026 that no check had used. Of their 1,105,875 posts 101,119 are in one of
+the 16 other languages that rsGuard knows, 58,596 of them comments and reviews that it could hide. It hid none. Every labelled post was read:
+
+| Language | Posts | Labelled | Honest among them |
+|---|---:|---:|---:|
+| Chinese | 44,189 | 30 | 4 |
+| Korean | 23,531 | 0 | 0 |
+| Russian | 11,666 | 3 | 3 |
+| Japanese | 4,833 | 0 | 0 |
+| French | 4,437 | 2 | 2 |
+| Spanish | 3,423 | 1 | 0 |
+| Portuguese | 2,945 | 0 | 0 |
+| German | 2,355 | 0 | 0 |
+| Indonesian | 1,354 | 1 | 0 |
+| Italian | 715 | 0 | 0 |
+| Polish | 595 | 0 | 0 |
+| Vietnamese | 447 | 4 | 0 |
+| Ukrainian | 260 | 0 | 0 |
+| Turkish | 216 | 0 | 0 |
+| Arabic | 117 | 0 | 0 |
+| Hindi | 36 | 0 | 0 |
+
+The honest ones are two installers, a report about an installer, two test builds in a `fix.zip` on a file-sharing site, a guide with a link to one, a reply that
+quotes such a link, and two long texts by an AI. No word in the lists turned out to be wrong, so the rules stay as they are. The others are ads for
+betting and sex, offers to get betting money back and one page about hacking Instagram accounts.
+
+If every account were a day old and answered within 30 seconds, 34 honest posts would get a label instead of 9, and one of them, in Russian, would be hidden.
+
+A program ([eld](https://github.com/nitotm/efficient-language-detector-js)) and the letters told the languages apart, after code, links and quotes were taken out. 222,600 posts were too short or unclear for
+that and are not in the table. Many of the Indonesian posts are copies of a few templates. In the last five rows there are so few posts that a missing false alarm says
+little. No fake fix turned up in these languages, so how well the word lists catch one is still unknown.
+
 ### Files of pull requests
 
 The archive has no files, so the file rules ran on the last 400 to 500 commits of the main branch of popular public repositories, each as if a stranger had
@@ -504,6 +538,20 @@ Most labels that remain are meant to be there when a stranger sends the change: 
 an action to a commit, and a Python project that builds itself with its own code. In the last run 12 of the 16 were of this kind. The other four were wrong. Three were
 snapshots with a package name in backticks in the file name. One word alone in backticks does no harm in a shell unless it is the name of a program such as
 `env`, so that is corrected. The fourth is a test that reads the environment of a process it has started. An attacker could use the same line, so that label stays.
+
+### The extension on the pages of GitHub
+
+On 25 December 2026 `scripts/live-check.js` opened public pages of GitHub in Firefox 162 and in Chromium 159, both without a window. Chromium
+loaded the unpacked `rsguard-extension.zip`. The pages are a list of issues, an issue, a pull request with its commits and files, a discussion, a commit, a README, a wiki and a
+gist. The script puts an invented lure into them that nobody else sees. All 87 checks passed in both. They include going from the list to an issue
+without a reload, comments that arrive later, and the light and the dark theme, where the text of the warning has a contrast of at least 6.1. In the run before, Chromium did
+not get the older comments of the issue after one click on the button. Why is not known. The script now clicks again and says so.
+
+Not tried:
+
+- With an account. GitHub then builds some pages differently, and goes from a pull request to its files without a reload. Without an account it reloads there.
+- Google Chrome and Edge themselves. They take no extension from the command line, and **Load unpacked** needs somebody at the screen.
+- The colour themes that only an account can choose, such as high contrast.
 
 ## What to keep in mind
 

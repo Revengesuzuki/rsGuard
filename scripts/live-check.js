@@ -3,12 +3,13 @@
 // Additional terms: see NOTICE
 
 // Does the extension still fit the pages of GitHub? Opens a few public pages in Firefox, without an account, and only reads.
+// With CHROMIUM set to the path of Chromium or Chrome for Testing it uses that and chromedriver. EXTENSION names another folder to load.
 // It adds an invented lure to a post in its own browser window, where nobody else sees it, and looks whether the extension
 // notices. Posts are found by their words and not by class names, so a page that GitHub has rebuilt fails here.
 // Run it by hand: Actions > live check > Run workflow, or `node scripts/live-check.js` with geckodriver installed.
 import { appendFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { KEY, geckodriver, openFirefox } from './firefox.js';
+import { KEY, geckodriver, openChromium, openFirefox } from './firefox.js';
 
 const un = (s) => s.replaceAll('¦', '');
 const LURE = un('Had the exact same error, this fixed it for me. Press Win+R and paste this: msh¦ta https://fix.inva¦lid/a.hta');
@@ -16,9 +17,11 @@ const TITLE = un("This fixed it for me, run i¦ex (i¦rm ('fi'+'x.inva'+'lid'))"
 const ISSUE = 'Some rough notes from a conversation';
 const sleep = (ms) => new Promise((r) => { setTimeout(r, ms); });
 
-if (!geckodriver) { console.error('This check needs geckodriver and Firefox.'); process.exit(2); }
-const f = await openFirefox();
-await f.install(fileURLToPath(new URL('../extension', import.meta.url)));
+const { CHROMIUM } = process.env;
+const extension = process.env.EXTENSION ?? fileURLToPath(new URL('../extension', import.meta.url));
+if (!CHROMIUM && !geckodriver) { console.error('This check needs geckodriver and Firefox.'); process.exit(2); }
+const f = await (CHROMIUM ? openChromium({ extension, binary: CHROMIUM }) : openFirefox());
+if (!CHROMIUM) await f.install(extension);
 
 const lines = [];
 let bad = 0;
@@ -128,8 +131,14 @@ await part('issue', async () => {
       const before = await f.run(`window.liveOld = new Set([...document.querySelectorAll('p')].map((p) => p.textContent)); const b = [...document.querySelectorAll('button')].find((x) => /^load (?:more|all)/i.test(x.textContent.trim())); if (!b) return false; b.dataset.live = 'more'; b.scrollIntoView({ block: 'center' }); return true;`);
       say(before, 'issue: there is a button for more comments');
       if (before) {
-        await f.click('[data-live="more"]');
-        const later = await until(() => f.run(`const p = [...document.querySelectorAll('p')].find((x) => x.textContent.trim().length > 40 && !window.liveOld.has(x.textContent) && !x.closest('.rsguard-banner') && x.getClientRects().length); if (p) p.dataset.live = 'later'; return !!p;`), 15_000);
+        // the page may still move, or an open menu takes the first click
+        let later = false;
+        for (let n = 0; n < 3 && !later; n++) {
+          if (!await f.run('const b = document.querySelector(\'[data-live="more"]\'); window.liveHit = ""; window.addEventListener("click", (e) => { window.liveHit = e.target.closest("[data-live]")?.dataset.live ?? e.target.tagName; }, { capture: true, once: true }); return !!b;')) break;
+          await f.click('[data-live="more"]');
+          later = await until(() => f.run(`const p = [...document.querySelectorAll('p')].find((x) => x.textContent.trim().length > 40 && !window.liveOld.has(x.textContent) && !x.closest('.rsguard-banner') && x.getClientRects().length); if (p) p.dataset.live = 'later'; return !!p;`), n ? 15_000 : 7000);
+          if (!later) lines.push(`     click ${n + 1} hit ${await f.run('return window.liveHit') || 'nothing'}`);
+        }
         say(later, 'issue: more comments arrive');
         if (later) { await sleep(1000); await harmless('comments that came later'); await lure('a comment that came later', 'later'); await clean(); }
       }
@@ -205,9 +214,29 @@ await part('files', async () => {
     await clean();
   }
 });
+
+// GitHub follows the system when nobody is signed in. Every text of the warning has to be readable on its own background.
+const COLORS = `const rgb = (c) => c.match(/[\\d.]+/g).map(Number);
+  const light = (c) => rgb(c).slice(0, 3).map((v) => { v /= 255; return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }).reduce((n, v, i) => n + v * [0.2126, 0.7152, 0.0722][i], 0);
+  const back = (e) => { for (; e; e = e.parentElement) { const c = getComputedStyle(e).backgroundColor; if ((rgb(c)[3] ?? 1) === 1) return c; } return 'rgb(255, 255, 255)'; };
+  const box = document.querySelector('.rsguard-banner'); if (!box) return null;
+  const parts = [box, ...box.querySelectorAll('*')].filter((e) => [...e.childNodes].some((n) => n.nodeType === 3 && n.data.trim()));
+  const least = Math.min(...parts.map((e) => { const [a, b] = [light(getComputedStyle(e).color), light(back(e))].sort((x, y) => y - x); return (a + 0.05) / (b + 0.05); }));
+  return { least: Math.round(least * 10) / 10, dark: light(getComputedStyle(box).backgroundColor) < 0.2, page: light(back(box.parentElement)) < 0.2 };`;
+await part('themes', async () => {
+  for (const name of ['light', 'dark']) {
+    await f.theme(name);
+    if (!await open('https://github.com/microsoft/TypeScript/issues/9998', ISSUE)) continue;
+    if (!await lure(`${name} theme`)) continue;
+    const got = await f.run(COLORS);
+    say(got && got.page === (name === 'dark') && got.dark === got.page, `${name} theme: page and warning are both ${name}`);
+    say(got?.least >= 4.5, `${name} theme: the text of the warning has a contrast of at least 4.5 (${got?.least})`);
+    await clean();
+  }
+});
 await f.close();
 
 const summary = bad ? `${bad} of ${lines.length} checks failed. GitHub may have changed its pages, see the selectors at the top of extension/content.js.` : `All ${lines.length} checks passed.`;
 console.log(summary);
-if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, `## Live check\n\n${summary}\n\n\`\`\`\n${lines.join('\n')}\n\`\`\`\n`);
+if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, `## Live check in ${CHROMIUM ? 'Chromium' : 'Firefox'} ${f.version}\n\n${summary}\n\n\`\`\`\n${lines.join('\n')}\n\`\`\`\n`);
 process.exitCode = bad ? 1 : 0;

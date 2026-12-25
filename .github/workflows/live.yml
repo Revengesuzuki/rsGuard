@@ -11,6 +11,10 @@ on:
 permissions: {}
 jobs:
   live:
+    strategy:
+      fail-fast: false
+      matrix:
+        browser: [firefox, chromium]
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -19,4 +23,11 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - run: node scripts/live-check.js
+      - if: matrix.browser == 'firefox'
+        run: node scripts/live-check.js
+      # The same files as in rsguard-extension.zip, packed and unpacked. Google Chrome takes no extension from the command line, Chromium does.
+      - if: matrix.browser == 'chromium'
+        run: |
+          (cd extension && zip -qr "$RUNNER_TEMP/rsguard-extension.zip" .)
+          unzip -q "$RUNNER_TEMP/rsguard-extension.zip" -d "$RUNNER_TEMP/unpacked"
+          CHROMIUM="$(command -v chromium || command -v chromium-browser)" EXTENSION="$RUNNER_TEMP/unpacked" node scripts/live-check.js

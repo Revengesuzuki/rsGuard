@@ -20,8 +20,9 @@ Add one line to `corpus/malicious.jsonl` or `corpus/benign.jsonl`:
    browser that is missing. Firefox also needs [geckodriver](https://github.com/mozilla/geckodriver/releases). For programs that
    are not in your path, set `CHROME`, `FIREFOX` or `GECKODRIVER` to the full path.
 
-GitHub changes its pages now and then. **Actions > live check > Run workflow** opens a few of them without an account and says
-whether the extension still finds the posts. `node scripts/live-check.js` does the same on your computer.
+GitHub changes its pages now and then. **Actions > live check > Run workflow** opens a few of them without an account, in Firefox and
+in Chromium, and says whether the extension still finds the posts. `node scripts/live-check.js` does the same on your computer in Firefox,
+and in Chromium when `CHROMIUM` is set to its path.
 
 ## Release a version
 
