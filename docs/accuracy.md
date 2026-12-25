@@ -516,7 +516,20 @@ If every account were a day old and answered within 30 seconds, 34 honest posts 
 
 A program ([eld](https://github.com/nitotm/efficient-language-detector-js)) and the letters told the languages apart, after code, links and quotes were taken out. 222,600 posts were too short or unclear for
 that and are not in the table. Many of the Indonesian posts are copies of a few templates. In the last five rows there are so few posts that a missing false alarm says
-little. No fake fix turned up in these languages, so how well the word lists catch one is still unknown.
+little, so four of these languages got a second run below. No fake fix turned up in these languages, so how well the word lists catch one is still unknown.
+
+Later that day Turkish, Arabic, Hindi and Ukrainian were searched for in 2,400 more hours, again from October 2024 to December 2026 and not used by any check. Only
+lines with letters that these languages have and English and Russian lack were read, so posts written without them are missing.
+
+| Language | New posts | Labelled | Honest among them | Both runs together | True rate, with 95% confidence |
+|---|---:|---:|---:|---:|---:|
+| Ukrainian | 2,039 | 2 | 0 | 2,299 | below 1 in 767 |
+| Turkish | 1,211 | 0 | 0 | 1,427 | below 1 in 476 |
+| Arabic | 569 | 0 | 0 | 686 | below 1 in 229 |
+| Hindi | 255 | 0 | 0 | 291 | below 1 in 97 |
+
+Both labels are on ads for casinos. If every account were a day old, one honest post would get a label, an Arabic mail reply about a file. No rule was changed.
+A few of the posts counted here are in another language: some Sanskrit counts as Hindi.
 
 ### Files of pull requests
 
@@ -552,6 +565,17 @@ Not tried:
 - With an account. GitHub then builds some pages differently, and goes from a pull request to its files without a reload. Without an account it reloads there.
 - Google Chrome and Edge themselves. They take no extension from the command line, and **Load unpacked** needs somebody at the screen.
 - The colour themes that only an account can choose, such as high contrast.
+
+### From 2.4.1 to 2.5.1
+
+On 25 December 2026 the published 2.4.1 was installed first and 2.5.1 then put over it.
+
+- The extension has no settings of its own, stores nothing and asks for no permissions, in both versions. What can be changed is in the browser. In Chromium 159 the access
+  to gist.github.com was taken away and private windows were allowed. After the files were replaced and the reload button was pressed, and again after a restart, both were as before, and
+  the new rules worked. Firefox 162 kept the permission for private windows too. The pages were stand-ins for GitHub.
+- For the Action, 2.4.1 hid a comment on a simulated GitHub with other limits, labels and trusted addresses than the usual ones. 2.5.1 went on with the same settings. It
+  did not hide, label or warn a second time, left a comment visible that a maintainer had unhidden, and added a second lure to the warning of 2.4.1. It read the state file of
+  2.4.1 and went through the files of the pull request once more, without a second note. The example workflows ask for the same permissions as before.
 
 ## What to keep in mind
 

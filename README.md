@@ -148,7 +148,8 @@ Download `rsguard-extension.zip` from the [latest release](https://github.com/Re
 unpack it into a folder that you keep. The browser reads it from there at every start.
 
 1. In Chrome, open `chrome://extensions`. In Edge, open `edge://extensions`.
-2. Turn on **Developer mode**, click **Load unpacked** and pick the folder that has `manifest.json` in it.
+2. Turn on **Developer mode**, click **Load unpacked** and pick the folder that has `manifest.json` in it. Leave Developer mode on,
+   because the browser switches the extension off without it.
 3. Reload the GitHub pages that are already open.
 4. Open [this page](docs/try-extension.md) to see whether it works. It shows a harmless lure and what to do when nothing happens.
 
