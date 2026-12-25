@@ -91,6 +91,7 @@ async function run({ event = 'issue_comment', payload = {}, inputs = {}, age = 4
           return send({ data: q.includes('addDiscussionComment') ? { addDiscussionComment: { comment: { id } } } : { addComment: { commentEdge: { node: { id } } } } });
         }
         if (q.includes('reviews(last:100')) return send({ data: { node: { reviews: back(gql.reviews, body.variables.before) } } });
+        if (q.includes('replies(last:20)') && q.includes('node(id')) return send({ data: { node: { comments: back(gql.comments, body.variables.before, 40) } } });
         if (q.includes('node(id')) {
           return send({ data: { node: {
             id: body.variables.id, labels: { nodes: labels.map((name) => ({ name })) }, comments: back(comments(), body.variables.before),
@@ -786,6 +787,16 @@ test('a lure below many later reviews is found', async () => {
   assert.deepEqual(r.names, ['label', 'hide', 'warn']);
   assert.equal(r.calls[1].vars.id, 'R_BAD');
   assert.doesNotMatch(r.summary, /Not everything/);
+});
+test('a new reply below an old comment of a long discussion is found', async () => {
+  const quiet = (id, over = {}) => node(id, { body: 'thanks', createdAt: iso(400 * HOUR), updatedAt: iso(400 * HOUR), replies: page([]), ...over });
+  const long = (n) => [quiet('DC_OLD', { replies: page([node('DR_BAD')]) }), ...Array.from({ length: n }, (_, i) => quiet(`DC_${i}`))];
+  const sweep = (all) => run({ event: 'schedule', inputs: protect, gql: { comments: all, discussions: page([node('D_1', { title: 'z', body: 'hi', author: { login: 'reporter', __typename: 'User' }, comments: { nodes: all.slice(-40), pageInfo: { hasPreviousPage: true, startCursor: String(all.length - 40) } } })]) } });
+  const r = await sweep(long(100));
+  assert.deepEqual(r.calls.filter((c) => c.name === 'hide').map((c) => c.vars.id), ['DR_BAD']);
+  assert.doesNotMatch(r.summary, /Not everything/);
+  // and it says so when there are too many
+  assert.match((await sweep(long(2000))).summary, /discussions \(too many to read them all\)/);
 });
 test('a bad file is found behind many newer and larger pull requests', async () => {
   const pull = (number, ago) => post(`PR_${number}`, { number, title: 'y', body: 'Small cleanup', pull_request: {}, updated_at: iso(ago) });
