@@ -31,7 +31,8 @@ const SAVES = {
   curl: new RegExp(`\\s-[a-zA-Z]{0,8}o\\s{0,3}${WORD}`),
   wget: new RegExp(`\\s-[a-zA-Z]{0,8}O\\s{0,3}${WORD}`),
   powershell: new RegExp(`\\s-o(?:ut\\w{0,3})?\\s{1,3}${WORD}`, 'i'),
-  redirect: new RegExp(`(?<![\\d&>])>{1,2}\\s{0,3}${WORD}`),
+  redirect: new RegExp(`(?:(?<![\\d&>])|(?<=(?:^|\\s)1))>{1,2}\\s{0,3}${WORD}`),
+  bits: new RegExp(`\\bstart-bitstransfer\\s{1,3}["']?https?://[^\\s"']{1,500}["']?\\s{1,3}(?!-)${WORD}`, 'i'),
   pipe: new RegExp(`\\|\\s{0,3}(?:sudo\\s{1,3})?(?:tee|out-file|set-content)\\s{1,3}(?:-(?:filepath|path)\\s{1,3})?${WORD}`, 'i'),
 };
 
@@ -42,6 +43,7 @@ function savedFile(line) {
     ?? (/\bcurl\b/i.test(line) ? SAVES.curl.exec(line) : null)
     ?? (/\bwget\b/i.test(line) ? SAVES.wget.exec(line) : null)
     ?? (/\b(?:iwr|invoke-webrequest)\b/i.test(line) ? SAVES.powershell.exec(line) : null)
+    ?? SAVES.bits.exec(line)
     ?? SAVES.redirect.exec(line)
     ?? SAVES.pipe.exec(line);
   // wget keeps the name from the address, curl only does so when asked
@@ -61,12 +63,13 @@ const FILE_PATH = `["']?(?:[^\\s"';|&<>]{0,200}[\\\\/])?${STAND_IN}(?=["'\\s;&|)
 const RUNS_FILE = new RegExp([
   `${FIRST}(?:/\\S{1,20}/)?${SHELL}\\s{1,3}(?:-\\w{1,8}\\s{1,3}){0,3}${FILE_PATH}`,
   `${FIRST}(?:powershell|pwsh)(?:\\.exe)?\\s[^\\n;|]{0,120}?${FILE_PATH}`,
-  `${FIRST}(?:&|start|start-process|saps|invoke-item|ii|cmd(?:\\.exe)?\\s{1,3}/[ck]|wscript|cscript|mshta|msiexec(?:\\.exe)?\\s{1,3}/\\w{1,3}|rundll32|regsvr32)(?:\\.exe)?\\s{0,3}(?:(?:/\\w{1,8}|-\\w{1,12}|"")\\s{1,3}){0,3}${FILE_PATH}`,
+  `${FIRST}(?:&|start(?:-process)?(?![\\w-])|saps|invoke-item|ii|cmd(?:\\.exe)?\\s{1,3}/[ck]|wscript|cscript|mshta|msiexec(?:\\.exe)?\\s{1,3}/\\w{1,3}|rundll32|regsvr32)(?:\\.exe)?\\s{0,3}(?:(?:/\\w{1,8}|-\\w{1,12}|"")\\s{1,3}){0,3}${FILE_PATH}`,
   `(?:invoke-expression|\\biex)\\b[^\\n;]{0,60}(?:gc|cat|type|get-content)\\s{1,3}(?:-raw\\s{1,3})?${FILE_PATH}`,
   `(?:gc|cat|type|get-content)\\s{1,3}(?:-raw\\s{1,3})?${FILE_PATH}[^\\n;]{0,40}\\|\\s{0,3}(?:iex|invoke-expression|(?:ba|z)?sh)\\b`,
   `${FIRST}["']?(?:\\.{1,2}[\\\\/]|~/|/(?:tmp|var|home|opt|usr)/|\\$\\w{1,20}[\\\\/]|\\$env:\\w{1,20}[\\\\/]|%\\w{1,20}%[\\\\/])(?:[^\\s"';|&<>]{0,200}[\\\\/])?${STAND_IN}(?=["'\\s;&|)]|$)`,
 ].join('|'), 'im');
 const RUNS_BY_NAME = new RegExp(`${FIRST}${FILE_PATH}`, 'im');
+const RUNS_PATH = new RegExp(`${FIRST}["']?${STAND_IN}(?=["'\\s;&|)]|$)`, 'im'); // /tmp/a
 const RUNS_VARIABLE = new RegExp([
   `(?:\\biex|\\binvoke-expression|\\[scriptblock\\]::create\\(|\\beval|\\b(?:ba|z|da)?sh\\s{1,3}-c|\\b(?:ba|z|da)?sh\\s{0,3}<<<)[\\s("'&{$]{0,8}${STAND_IN}`,
   `${STAND_IN}(?:\\.content)?["']?\\)?\\s{0,3}\\|\\s{0,3}(?:sudo\\s{1,3})?(?:iex|invoke-expression|(?:ba|z|da)?sh|python3?)\\b`,
@@ -77,7 +80,7 @@ function runsFile(name, lines) {
   const parts = lines.split(name.toLowerCase());
   if (parts.length < 3) return false; // named by the download alone
   const marked = parts.join(STAND_IN);
-  return RUNS_FILE.test(marked) || (/\.(?:exe|bat|cmd|ps1|msi|vbs|hta|com|scr)$/i.test(name) && RUNS_BY_NAME.test(marked));
+  return RUNS_FILE.test(marked) || (/[\\/]/.test(name) && RUNS_PATH.test(marked)) || (/\.(?:exe|bat|cmd|ps1|msi|vbs|hta|com|scr)$/i.test(name) && RUNS_BY_NAME.test(marked));
 }
 
 /** Is the text that was put into this variable run later? `lines` is in lower case. */

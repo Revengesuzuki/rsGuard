@@ -494,31 +494,34 @@ const names = Object.keys(LANGUAGES);
 const GROUPS = { accents: names.filter((n) => LANGUAGES[n].accents), bare: names.filter((n) => !LANGUAGES[n].accents) };
 const HAS = Object.fromEntries(names.filter((n) => LANGUAGES[n].script).map((n) => [n, new RegExp(`[${LANGUAGES[n].script}]`, 'u')]));
 // The letters, marks and digits of every alphabet above. Compiling \p{L} takes fifty times as long as this list.
-export const LETTERS = 'A-Za-zªµºÀ-ÖØ-öø-ɏ' + '\\u0400-\\u0481\\u0483-\\u052f' // Latin, Cyrillic
+export const LETTERS = 'A-Za-zªµºÀ-ÖØ-öø-ɏ\\u0300-\\u036f\\u1e00-\\u1eff' + '\\u0400-\\u0481\\u0483-\\u052f' // Latin with its accents and Vietnamese, Cyrillic
   + '\\u0610-\\u061a\\u0620-\\u065f\\u066e-\\u06d3\\u06d5-\\u06dc\\u06df-\\u06e8\\u06ea-\\u06ef\\u06fa-\\u06fc\\u06ff' // Arabic
   + '\\u0900-\\u0963\\u0971-\\u097f' // Devanagari
   + '\\u3005\\u3006\\u3041-\\u3096\\u3099\\u309a\\u309d-\\u309f\\u30a1-\\u30fa\\u30fc-\\u30ff\\u3400-\\u4dbf\\u4e00-\\u9fff\\uac00-\\ud7a3'; // Japanese, Chinese, Korean
 export const DIGITS = '0-9²³¹¼-¾\\u0660-\\u0669\\u06f0-\\u06f9\\u0966-\\u096f\\u3007';
 const LATIN = /^[\u0000-\u024f]*$/;
-const OTHER_LETTER = new RegExp(`(?![${LETTERS}${DIGITS}])[\\p{L}\\p{M}\\p{N}]`, 'u');
+// Letters of any other alphabet, such as Greek or Thai, are in no phrase. One of them would need \p{L} for the whole text,
+// ten times as slow, so each is replaced by one letter that is in the list and in no phrase either.
+const OTHER_LETTER = new RegExp(`(?![${LETTERS}${DIGITS}])[\\p{L}\\p{M}]`, 'gu');
+const OTHER_DIGIT = new RegExp(`(?![${LETTERS}${DIGITS}])\\p{N}`, 'gu');
+const usual = (t) => (LATIN.test(t) ? t : t.replace(OTHER_LETTER, 'ª').replace(OTHER_DIGIT, '²'));
 const ACCENT = /[^\u0000-\u007f]/;
 const made = new Map();
 
 function choose(group, t) {
   if (group === 'accents' && !ACCENT.test(t)) return null;
   const latin = LATIN.test(t);
-  const known = latin || !OTHER_LETTER.test(t);
   let list = GROUPS[group].filter((n) => !HAS[n] || (!latin && HAS[n].test(t)));
   // a text in many scripts gets all of them, or the number of combinations would have no end
   if (new Set(list.map((n) => LANGUAGES[n].script)).size > 3) list = GROUPS[group];
-  return { list, known, key: `${group} ${known} ${list}` };
+  return { list, key: `${group} ${list}` };
 }
 
-function pattern({ list, known, key }, what, flags) {
+function pattern({ list, key }, what, flags) {
   const id = `${key} ${what} ${flags}`;
   if (!made.has(id)) {
     const source = list.map((n) => sourceOf(n, what)).filter(Boolean).join('|');
-    made.set(id, source ? new RegExp(known ? source.replaceAll('\\p{L}\\p{M}', LETTERS).replaceAll('\\p{N}', DIGITS) : source, flags) : null);
+    made.set(id, source ? new RegExp(source.replaceAll('\\p{L}\\p{M}', LETTERS).replaceAll('\\p{N}', DIGITS), flags) : null);
   }
   return made.get(id);
 }
@@ -548,6 +551,6 @@ export function says(what, text) {
     const all = request ? t.replace(pattern(chosen, 'warn', 'gu'), ' ') : t;
     return !!pattern(chosen, what, 'u')?.test(all);
   };
-  const lower = text.toLowerCase();
-  return found('accents', lower) || found('bare', bare(lower));
+  const lower = usual(text.toLowerCase());
+  return found('accents', lower) || found('bare', usual(bare(lower)));
 }
