@@ -1,4 +1,4 @@
-<picture><source media="(prefers-color-scheme: light)" srcset="docs/images/banner-light.webp"><img src="docs/images/banner-dark.webp" width="100%" alt="rsGuard. An adhesive bandage used as bait on a fish hook."></picture>
+<picture><source media="(prefers-color-scheme: light)" srcset="docs/images/art/banner-light.webp"><img width="100%" src="docs/images/art/banner-dark.webp" alt="rsGuard. A medicine bottle labelled fix, with a skull."></picture>
 
 # Malware is posted as bug fixes. rsGuard finds it.
 
@@ -17,6 +17,8 @@ On 725,352 real posts from 120 randomly chosen days, version 1.0.0 hid two. Both
 other days found four honest comments that were hidden, and each mistake was fixed in the next version. The rules that
 came with 2.5 only ask for a review. On 12.8 million posts that no check had used, they labelled 15 honest ones. Eight of these mistakes are fixed.
 [How that was measured](docs/accuracy.md)
+
+<picture><source media="(prefers-color-scheme: light)" srcset="docs/images/art/how-light.webp"><img width="100%" src="docs/images/art/how-dark.webp" alt="Three steps. Somebody posts a “fix” under an issue. rsGuard looks for danger, a lure and proof. The reply is hidden and readers are warned."></picture>
 
 ## One fake fix, taken apart
 
@@ -40,6 +42,8 @@ warning in the thread.
 
 <sub>The screenshots show real rsGuard output on invented posts, on a test page.</sub>
 
+<picture><source media="(prefers-color-scheme: light)" srcset="docs/images/art/divider-light.webp"><img width="100%" src="docs/images/art/divider-dark.webp" alt=""></picture>
+
 ## Choose where you need it
 
 <table>
@@ -61,6 +65,8 @@ warning in the thread.
 </table>
 
 ### GitHub Action
+
+<picture><source media="(prefers-color-scheme: light)" srcset="docs/images/art/action-light.webp"><img align="right" width="110" src="docs/images/art/action-dark.webp" alt=""></picture>
 
 1. Try it on your last 30 days. Copy [`examples/try.yml`](examples/try.yml) into `.github/workflows/`, open the **Actions**
    tab, pick **rsGuard trial** and press **Run workflow**. The page of that run lists what rsGuard would have done. It
@@ -165,6 +171,8 @@ and dragging text out of it, and a link asks before it opens. In lists and searc
 
 ### Command line
 
+<picture><source media="(prefers-color-scheme: light)" srcset="docs/images/art/use-light.webp"><img align="right" width="110" src="docs/images/art/use-dark.webp" alt=""></picture>
+
 With Git and Node.js 22 or newer, and nothing to install:
 
 ```bash
@@ -177,6 +185,8 @@ with the option too.
 
 Set `GITHUB_TOKEN` to include discussions, reviews and commit comments. If you use the GitHub CLI, `gh auth token` prints one.
 Without a token GitHub allows 60 requests an hour, which is enough for a small repository.
+
+<picture><source media="(prefers-color-scheme: light)" srcset="docs/images/art/divider-light.webp"><img width="100%" src="docs/images/art/divider-dark.webp" alt=""></picture>
 
 ## The tricks it knows
 
@@ -253,6 +263,8 @@ Then please [report it](https://github.com/Revengesuzuki/rsguard/issues/new/choo
 
 ## Before you rely on it
 
+<picture><source media="(prefers-color-scheme: light)" srcset="docs/images/art/limits-light.webp"><img align="right" width="110" src="docs/images/art/limits-dark.webp" alt=""></picture>
+
 - **New tricks can get through.** The two big campaigns it was built on are caught almost completely. How it does against
   the next one is unknown.
 - **The email may already be out.** GitHub can notify people before the comment is hidden.
@@ -278,6 +290,8 @@ Then please [report it](https://github.com/Revengesuzuki/rsguard/issues/new/choo
 Other tools do some things better. [docs/comparison.md](docs/comparison.md) says which.
 
 ## License
+
+<picture><source media="(prefers-color-scheme: light)" srcset="docs/images/art/license-light.webp"><img align="right" width="110" src="docs/images/art/license-dark.webp" alt=""></picture>
 
 rsGuard is free software under the [GNU General Public License](LICENSE), version 3 or later. [NOTICE](NOTICE) has additional terms: copies
 keep the author's name and the link to this project, and a changed version says that it was changed and does not pose as the original.
