@@ -93,6 +93,7 @@ test('who is judged, and what is looked up for it', async () => {
   const release = await judge(comment({ kind: 'release', association: 'OWNER', userType: 'Bot' }));
   assert.deepEqual([release.skipped, release.verdict !== 'clean', release.asked], [undefined, true, ['readme']]);
   assert.equal((await judge(comment({ kind: 'release' }), { readme: BARE })).verdict, 'clean');
+  assert.deepEqual((await judge(comment({ kind: 'release', body: 'hello' }))).asked, []);
   assert.notEqual((await judge(comment({ kind: 'release' }), { readme: oops(500) })).verdict, 'clean');
   // what is hidden already needs no lookup
   assert.deepEqual((await judge(comment({ hidden: true }))).asked, []);
@@ -142,6 +143,8 @@ test('no answer is not taken for "no evidence"', async () => {
   assert.equal(await hold({ 'age ': () => undefined }), 'unchecked');
   assert.equal(await hold({ 'age ': () => null }), 'evidence');
   assert.equal(await hold({ 'age ': 400 }), 'evidence');
+  // where a new account would not be enough either, its age does not matter
+  assert.equal(await hold({ 'age ': () => undefined }, { body: 'You can get it at https://www.mediafire.com/file/x/setup.exe' }), await hold({ 'age ': 0 }, { body: 'You can get it at https://www.mediafire.com/file/x/setup.exe' }));
   // a reason of its own stays
   assert.equal(await hold({ 'age ': 1, readme: oops(500) }, { threadAuthor: 'who' }), 'own-thread');
   // the README is asked for once, also when that fails
@@ -180,7 +183,7 @@ const kinds = (r) => r.items.map((i) => `${i.kind}:${i.files ? i.files.length : 
 
 test('one pull request: its text, files and reviews', async () => {
   const review = (id, hours, body = 'r') => ({ node_id: id, body, submitted_at: at(hours), user: { login: 'rev', type: 'User' }, author_association: 'NONE', html_url: id });
-  const base = { '/repos/o/r/pulls/7': pull(7), '/repos/o/r/pulls/7/files': [file('a.js')], '/repos/o/r/pulls/7/reviews': [review('R1', 2), review('R2', 24.1), review('R3', 1, '')] };
+  const base = { '/repos/o/r/pulls/7': pull(7), '/repos/o/r/pulls/7/files': [file('a.js')], '/repos/o/r/pulls/7/reviews': [review('R1', 2), review('R2', 24.1), review('R3', 1, '')] }; const old = [review('R4', 23.9)];
   const gh = fake(base);
   const r = await pullItems(gh, 'o/r', 7);
   assert.deepEqual([kinds(r), r.missed], ['pull-request:7,pull-request-files:1,review:7', []]);
@@ -190,6 +193,7 @@ test('one pull request: its text, files and reviews', async () => {
   const { nodeId, login, createdAt, updatedAt, threadId, threadCreatedAt, threadAuthor, number } = r.items[2];
   assert.deepEqual([nodeId, login, createdAt, updatedAt, threadId, threadCreatedAt, threadAuthor, number], ['R1', 'rev', at(2), at(2), 'P7', at(5), 'who', 7]);
   const of = async (answers, opts, more) => { const x = await pullItems(fake({ ...base, ...answers }, more), 'o/r', 7, opts); return [kinds(x), x.missed.join()]; };
+  assert.equal((await of({ '/repos/o/r/pulls/7/reviews': old }))[0], 'pull-request:7,pull-request-files:1,review:7');
   assert.equal((await of({}, { hours: Infinity }))[0], 'pull-request:7,pull-request-files:1,review:7,review:7');
   assert.equal((await of({}, { reviews: false }))[0], 'pull-request:7,pull-request-files:1');
   assert.equal((await of({}, { reviews: false, isRead: (n, v) => n === 7 && v.head === 'h7' }))[0], 'pull-request:7');
@@ -202,6 +206,11 @@ test('one pull request: its text, files and reviews', async () => {
   // few requests left
   assert.deepEqual(await of({}, {}, { left: 300 }), ['pull-request:7', 'files of pull request #7 (few requests remain in this hour, run it again later),reviews of pull request #7 (left to the next sweep, few requests remain in this hour)']);
   assert.deepEqual((await of({}, {}, { left: 301 }))[1], '');
+  // they can also run out on the way, or right at the end
+  for (const [last, says] of [[1, '(few requests remain in this hour, run it again later)'], [3, '(too many to read them all)']]) {
+    const gh = fake({ ...base, '/repos/o/r/pulls/7/files': (p) => { if (p.includes(`#${last}-`)) gh.left = 300; return pages(p); } });
+    assert.deepEqual((await pullItems(gh, 'o/r', 7, { reviews: false })).missed, [`files of pull request #7 ${says}`]);
+  }
   assert.deepEqual(await of({ '/repos/o/r/pulls/7/reviews': { items: [], complete: false } }), ['pull-request:7,pull-request-files:1', 'reviews of pull request #7 (too many to read them all)']);
   assert.deepEqual(await of({ '/repos/o/r/pulls/7': oops(404), '/repos/o/r/pulls/7/files': [], '/repos/o/r/pulls/7/reviews': [review('R1', 2)] }), ['review:7', 'text of pull request #7 (answer 404)']);
 });
@@ -369,6 +378,9 @@ test('the newest pull requests, for a new post when no sweep has come', async ()
   const free = fake({ '/repos/o/r/pulls?': list, '/repos/o/r/pulls/': (p) => ({ items: [file('a')], complete: p.includes('#2-') }) });
   const some = await newestPulls(free, 'o/r', 24, () => 1);
   assert.deepEqual([some.items.length, some.unfinished], [20, true]);
+  // one that is left over is enough to say so, thirty pages are all that GitHub has
+  const long = (from) => { const gh = fake({ '/repos/o/r/pulls?': [pull(1)], '/repos/o/r/pulls/': () => ({ items: [file('a')], complete: false }) }); return newestPulls(gh, 'o/r', 24, () => from).then((r) => [r.unfinished, r.missed.length]); };
+  assert.deepEqual([await long(1), await long(25)], [[true, 1], [false, 1]]);
 });
 
 const post = (id, hours, more = {}) => ({ id, body: id, url: id, createdAt: at(hours), updatedAt: at(hours), authorAssociation: 'NONE', author: { login: 'who', __typename: 'User' }, ...more });

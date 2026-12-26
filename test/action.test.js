@@ -1608,6 +1608,9 @@ test('what an event brings along, and what is asked for', async () => {
   assert.doesNotMatch(ids(await run({ event: 'pull_request_target', payload: { ...edited, changes: {} }, pull: event() })) ?? '', /edited-in/);
   // one that is closed has nothing new in it
   for (const [name, action, n] of [['pull_request', 'closed', 0], ['pull_request', 'opened', 1], ['pull_request_target', 'opened', 1]]) assert.match((await run({ event: name, payload: { action, pull_request: event() }, pull: event() })).out, new RegExp(`^Checked ${n} `), `${name} ${action}`);
+  // a pull request from the repository itself can be acted on by its own event, files and all
+  const own = async (name, action) => { const r = await run({ event: name, payload: { action, pull_request: event({ body: 'x' }) }, pull: event({ body: 'x' }), rest: { files: [FILE()] } }); return [r.tries['/repos/acme/app/pulls/8/files'] ?? 0, result(r)]; };
+  assert.deepEqual([await own('pull_request', 'opened'), await own('pull_request', 'synchronize'), await own('pull_request_target', 'opened'), await own('pull_request', 'closed')], [[1, 'flagged'], [1, 'flagged'], [1, 'flagged'], [0, 'unchecked']]);
   // up to 3,000 files, and no reviews
   const many = Array.from({ length: 3500 }, (_, i) => ({ filename: `f${i}`, patch: '+x' }));
   const asked = await run({ event: 'pull_request_target', payload: { action: 'opened', pull_request: event() }, pull: event(), rest: { files: many } });

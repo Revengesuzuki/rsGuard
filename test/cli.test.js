@@ -283,6 +283,8 @@ test('the worst part of a long text, and its line', async () => {
   assert.deepEqual(await at(`${LURE}${log(9000)}\n${WORSE}`), [...worse.slice(0, 2), Math.floor((100_000 - LURE.length) / 14) + 1 + 2]);
   assert.deepEqual(await at(`${WORSE}${log(9000)}\n${LURE}`), worse);
   assert.equal((await cli('check', file('long.txt', `${log(9000)}\n${LESS}`))).out, `clean (0), in the part that starts at line ${second}\n  Contains a download-and-run command. Check who posted it and where it leads.\n`);
+  // the second line, too
+  assert.match((await cli('check', file('two.txt', `${'a'.repeat(90_000)}\n${'b '.repeat(20_000)}\n${LURE}`))).out, /^suspicious \(60\), in the part that starts at line 2$/m);
   // exactly one part is one part
   const full = (n) => `${'x'.repeat(n - LURE.length - 1)}\n${LURE}`;
   for (const n of [120_000, 120_002]) assert.deepEqual(await at(full(n)), first, `${n}`);
