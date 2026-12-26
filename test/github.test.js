@@ -294,3 +294,21 @@ test('the README, and a repository without one', async () => {
   const down = await readme(json({}, 403));
   assert.deepEqual([down.error.status, down.problems], [403, ['README (GitHub API GET /repos/o/r/readme returned 403)']]);
 });
+
+test('a server of its own, odd names, and one of two reactions', async () => {
+  const { GITHUB_GRAPHQL_URL: before } = process.env;
+  process.env.GITHUB_GRAPHQL_URL = 'https://git.example/api/graphql';
+  const { GitHub: Other } = await import('../src/github.js?other');
+  if (before === undefined) delete process.env.GITHUB_GRAPHQL_URL; else process.env.GITHUB_GRAPHQL_URL = before;
+  assert.equal((await talk([{ data: 1 }], () => new Other('t').graphql('q', {}))).calls[0].full, 'https://git.example/api/graphql');
+  // names of companies end in _short, and a number can stand at every place
+  for (const login of ['9', '9a', 'a9', 'a-9', 'ab_c9', 'ab_9']) assert.equal((await talk([{ created_at: daysAgo(3) }], (gh) => gh.accountAgeDays(login))).urls[0], `/users/${login}`, login);
+  for (const login of ['-a', 'a_', 'a/b', 'a_b_c', '']) assert.deepEqual((await talk([{}], (gh) => gh.accountAgeDays(login))).urls, [], login);
+  // version 1 left both or it was somebody else
+  const node = (...names) => ({ data: { node: { lastEditedAt: null, reactionGroups: names.map((content) => ({ content, createdAt: daysAgo(1), viewerHasReacted: true })) } } });
+  const seen = async (...names) => (await talk([node(...names)], (gh) => gh.state('N'))).result.reactedByV1;
+  assert.deepEqual([await seen('EYES', 'CONFUSED'), await seen('EYES'), await seen('CONFUSED'), await seen()], [true, false, false, false]);
+  // reading goes on by GraphQL when the other requests are used up
+  const late = await talk([json({}, 502), { data: { ok: 1 } }], (gh) => { gh.limited = true; return gh.graphql('q', {}); });
+  assert.deepEqual([late.result, late.calls.length], [{ ok: 1 }, 2]);
+});
