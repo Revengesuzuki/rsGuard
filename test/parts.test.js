@@ -182,6 +182,23 @@ test('the text of our comments', () => {
   assert.match(note, /^<!-- rsguard2 note old:1{16}: -->\n> \[!NOTE\]\n> A maintainer should look at these changes before merging \(read at commit 0123456\):\n> - One\n> - Two\n>\n> <sub>/);
   assert.match(noteComment([], [], null), /before merging:\n>\n/);
   assert.equal(readMarker(w('h')).kind, 'warning'); assert.equal(readMarker(note).kind, 'note');
+  // what people read below it
+  assert.equal(w('l').split('\n').slice(4).join('\n'), `>
+> If you already did, disconnect that computer from the internet, scan it, and change your passwords from a different device.
+>
+> <sub>rsGuard checks the text, not the person, and it can be wrong. If this was your post, ask a maintainer to look at it. Maintainers can unhide it and remove the label. rsGuard will leave the post alone unless it is edited. It remembers that by this comment.</sub>`);
+  assert.equal(note.split('\n').at(-1), '> <sub>Honest pull requests do this too, so this is no verdict. Remove the label when you have looked. rsGuard uses this note to remember these files, so leave it here. It speaks up again only when they change.</sub>');
+  // only at the start of a comment
+  for (const text of [w('h'), note, `<!-- rsguard ${P('1')} -->`, `<!-- rsguard-note ${P('1')} -->`]) { assert.ok(readMarker(text)); assert.equal(readMarker(`> ${text}`), null); }
+  for (const text of [`<!-- rsguard ${P('1')}1 -->`, `<!-- rsguard2 note old:${P('1')}1: -->`]) assert.equal(readMarker(text), null);
+});
+
+test('a label counts when GitHub sends no date for the post', () => {
+  const us = { botLogin: 'github-actions', isBot: true }; const by = { login: 'github-actions', __typename: 'Bot' };
+  const events = { labelled: [{ name: 'Spam', by, at: 5 }], renamed: [], deleted: [] };
+  const h = (createdAt) => history({ createdAt }, { thread: { events }, post: { editedAt: 0 }, labelName: 'spam', memory: { own: [] }, us });
+  assert.equal(h(undefined).labelled, true); assert.equal(h('1970-01-01T00:00:01Z').labelled, false);
+  assert.equal(isUs({ login: 'github-actions[bot]', __typename: 'Bot' }, us), true); assert.equal(isUs({ login: 'github[bot]-actions', __typename: 'Bot' }, us), false);
 });
 
 // a thread on a server that keeps comments in a list
@@ -212,6 +229,7 @@ test('an entry goes into the comment that is there', async () => {
   s = server([[1, writeMarker('warning', [B])], [2, writeMarker('warning', [C])], [3, writeMarker('warning', []), true]]); await remember(s.o, result, 'warning', A, false); assert.deepEqual(s.log, ['edit 2']);
   s = server([[1, writeMarker('warning', [entry(A.post, A.print, 'l')])], [2, writeMarker('warning', [C])]]); await remember(s.o, result, 'warning', A, false); assert.deepEqual([s.log, s.says(1)], [['edit 1'], [`${K('a')}:${P('1')}:hl`]]);
   s = server([[1, writeMarker('warning', [entry(A.post, P('7'), 'l')])], [2, writeMarker('warning', [entry(K('d'), A.print)])]]); await remember(s.o, result, 'warning', A, false); assert.deepEqual([s.log, s.says(1).length, s.says(2).length], [['edit 2'], 1, 2]);
+  s = server([[1, writeMarker('warning', [B]), true], [2, writeMarker('warning', [C]), true]]); await remember(s.o, result, 'warning', A, false); assert.deepEqual(s.log, ['edit 2']);
   // the older print of a post makes room
   s = server([[1, writeMarker('warning', [entry(A.post, P('7'), 'l'), B])]]); await remember(s.o, result, 'warning', A, false); assert.deepEqual(s.says(1), [`${K('b')}:${P('2')}:l`, `${K('a')}:${P('1')}:h`]);
   // only the same post in the same version has done the same steps
@@ -268,7 +286,7 @@ test('the list for maintainers', () => {
   const kinds = { issue: 'issue', 'pull-request': 'pull request', 'pull-request-files': 'files of a pull request', 'review-comment': 'review comment', review: 'review', discussion: 'discussion', 'discussion-comment': 'discussion comment', release: 'release' };
   for (const [kind, name] of Object.entries(kinds)) { const x = row(1); x.r.item.kind = kind; assert.ok(line(x, now).includes(`, [${name}](`), kind); }
   const [a, b] = [1, 2].map((n) => line(row(n), now));
-  assert.deepEqual(linesOf(`text\r\n${a}\r\n- no line\n${b}`), [a, b]); assert.deepEqual(linesOf(null), []);
+  assert.deepEqual(linesOf(`text\r\n${a}\r\n- no line\n${b}`), [a, b]); assert.deepEqual(linesOf(null), []); assert.deepEqual(linesOf(`> ${a}\n ${a}`), []);
   // one line for each post
   const later = line(row(1, 'malicious', 'labelled'), now); assert.deepEqual(merge([a, b], [later]), [b, later]);
   const many = Array.from({ length: 103 }, (_, i) => line(row(i), now)); assert.deepEqual(merge(many.slice(0, 100), many.slice(100)), many.slice(3));
