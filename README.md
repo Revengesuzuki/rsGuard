@@ -83,8 +83,9 @@ warning in the thread.
    failed run. After you have allowed it, the next commit starts it. It never checks out the code of the pull request.
 
    To keep your own files short, use [`shared.yml`](examples/shared.yml) and [`shared-sweep.yml`](examples/shared-sweep.yml)
-   instead. They do the same with steps that live in this repository. If your repository requires lockfiles or full commit
-   SHAs for actions, use the longer files.
+   instead. They do the same with steps that live in this repository, and take only the settings `mode`, `allow` and
+   `alert-issue`. For any other setting use the longer files, and also when your repository requires lockfiles or full
+   commit SHAs for actions.
 4. Check the setup. Copy [`examples/check.yml`](examples/check.yml), and run **rsGuard check** from the **Actions** tab. It
    says what works, what is broken and what it cannot see.
 
@@ -97,8 +98,9 @@ with:
   allow: get.example.com
 ```
 
-`alert-issue: true` also lists what rsGuard did in one open issue for the maintainers. It opens the issue at the first find,
-adds a line for each new one and repeats nothing from the lure. In a public repository everybody can read it.
+In protect mode, `alert-issue: true` also lists what rsGuard did in one open issue for the maintainers. A malicious post opens
+the issue, and so does one that may have reached the secrets of a workflow. While it is open, posts that only need a review get
+a line too. It repeats nothing from the lure. In a public repository everybody can read it.
 
 More settings are in [`action.yml`](action.yml).
 
