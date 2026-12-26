@@ -57,3 +57,21 @@ test('every tag that starts a block of HTML, in which a comment stays a comment'
   each([['<div>\n', 0], ...['script', 'style', 'pre', 'textarea'].flatMap((x) => [[`<${x}>\n`, 1], [`<${x}></${x}>\n`, 0]])], show);
   each([['`<!-- a -->`', 0], ['<!-- a -->', 1], ['```\n<!-- a -->\n```', 0], ['~~~\n<!-- a -->\n~~~', 0], ['    <!-- a -->', 0], ['\t<!-- a -->', 0], ['\\<!-- a -->', 0], ['a <!-- b', 0], ['> <!-- a -->', 1], ['- <!-- a -->', 1], ['# <!-- a -->', 1], ['a\n===\n`<!-- b -->`', 0], ['***\n<!-- a -->', 1], ['- - -\n<!-- a -->', 1], ['_ _ _\n<!-- a -->', 1]], hidden);
 });
+test('what the lines above leave out of these patterns', () => {
+  // a fence with a sign of a quote in front of its end, and code up to the end of the text
+  same(['> ~~~\n> <b>\n> ~~~\nx', '  ```\n<b>\n   ```', '~~~\n<b>\n'], withoutTags);
+  each([['> ~~~\n> <b>\n> ~~~\n<b>x', '> ~~~\n> <b>\n> ~~~\nx'], ['a<pre>b</pre>c<pre>d</pre>', 'a\n~~~\nb\n~~~\nc\n~~~\nd\n~~~\n'], ['a<pre>b', 'a\nb'], ['a</b>c', 'ac'], ['a</p>c', 'a\nc']], withoutTags);
+  each([['i**r**m', 'irm'], ['**i**rm', 'irm'], ['i~~r~~m', 'irm'], ['~i~rm', 'irm'], ['i***r***m', 'irm'], ['(*i*rm', '(irm'], ['a *b*c', 'a bc'], ['a*b* c', 'ab c']], withoutMarks);
+  each([['https://a%2Eexample/x', 'https://a.example/x'], ['https://%41b.example', 'https://Ab.example'], ['https://%7a.example', 'https://z.example'], ['https://a.%65xample/x', 'https://a.example/x'], ['https://x.exampl%65', 'https://x.example'], ['https://%70.example', 'https://p.example']], (x) => plainLinks(x).text);
+  const b = (s) => Buffer.from(s).toString('base64');
+  each([[`${b('curl https://x.example')}`, 'curl https://x.example'], [b('curl https://x.examples'), 'curl https://x.examples'], [b('curl https://x.example12'), 'curl https://x.example12']], (x) => decodeBlobs(x)[0]);
+
+  // strings that are put together, with every kind of quote and every gap
+  each([
+    ["('a','b') -join ''", "'ab'"], ["('a',\"b\") -join ''", "'ab'"], ["( 'a' , 'b' ) -join \"-\"", "'a-b'"], ["('a','b') -join \"\"", "'ab'"], ["(\"a\",\"b\")-join'-'", "'a-b'"],
+    ["-join ('a','b')", "'ab'"], ["-join('a',\"b\" )", "'ab'"], ["-join 'a','b'", "'ab'"], ["-join (\"\",'b')", "'b'"],
+    ["'{0}{1}' -f 'a','b'", "'ab'"], ["\"{1}{0}\" -f 'a' , 'b'", "'ba'"], ["'{0}x' -f 'a'", "'ax'"], ["'{0}' -f \"a\",'b'", "'a'"],
+    ["'aXc'.replace('X','')", "'ac'"], ["( 'a' )", " 'a' "], ['("a")', ' "a" '], ['(  "")', ' "" '], ["(''  )", " '' "],
+    ["$a='x'; $a", "$a='x'; 'x'"], ["$a='x'; ${a}", "$a='x'; 'x'"], ["$a='x'; $a.b", "$a='x'; 'x'.b"], ["$a='x'; $a = 1", "$a='x'; $a = 1"], ["$a='x'; $a == 1", "$a='x'; 'x' == 1"], ["$a='x'; $ab", "$a='x'; $ab"], ["$env:a='x'; $env:a", "$env:a='x'; 'x'"], ["$a='x'; ${env:a}", "$a='x'; 'x'"], ["$a='x'; b.$a", "$a='x'; b.x"],
+  ], unfold);
+});
