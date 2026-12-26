@@ -1,5 +1,10 @@
 # Changelog
 
+## Not released yet
+
+The browser extension did not start on pages of accounts whose name begins with `login`, such as `github.com/login-tools`. It gave no warning there and blocked no copying. The line that keeps it away from the
+sign-in pages now names only those: `/login` itself and what is below it.
+
 ## 2.6.2
 
 The command line, the setup check and the files in `examples/` were read line by line, as the rules were for 2.6.1.
