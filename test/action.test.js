@@ -366,6 +366,12 @@ test('a sweep reads a pull request again only after a new commit', async () => {
     assert.equal(reads(await at(A, [ok])), 1, junk);
   }
 });
+test('files with nothing but a finding for the report count as read', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'rsguard-state-')), sha = 'a'.repeat(40), filename = '.github/workflows/a.yml';
+  const again = () => sweepFiles([{ filename, patch: '+on: pull_request_target', blob_url: `https://github.com/acme/app/blob/${sha}/${filename}` }], { env: { GITHUB_WORKSPACE: dir }, inputs: { ...protect, 'state-file': 's.json' }, pull: { head: { sha, ref: 'x' } } });
+  const seen = [await again(), await again()];
+  assert.deepEqual(seen.map((r) => [r.tries['/repos/acme/app/pulls/8/files'] ?? 0, r.names, r.summary.includes('starts a workflow with pull_request_target')]), [[1, [], true], [0, [], false]]);
+});
 test('a pull request is not called read when that is not certain', async () => {
   const entry = async (files, over) => {
     const dir = mkdtempSync(join(tmpdir(), 'rsguard-state-'));
