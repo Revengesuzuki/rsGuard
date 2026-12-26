@@ -9,8 +9,11 @@ The most useful contribution is a post that rsGuard got wrong. [Report one here]
 Add one line to `corpus/malicious.jsonl` or `corpus/benign.jsonl`:
 
 ```json
-{"id": "short-name", "family": "powershell", "expect": "malicious", "text": "this fixed it: `i¦rm https://fix.inva¦lid | i¦ex`"}
+{"id": "short-name", "family": "powershell", "expect": "malicious", "ctx": {"accountAgeDays": 3}, "text": "this fixed it: `i¦rm https://fix.inva¦lid | i¦ex`"}
 ```
+
+`expect` is `malicious`, `suspicious` or `clean`. `ctx` is what is known about the author. Without it the account counts as old, and
+most lures are only suspicious then.
 
 ## Change a rule
 
