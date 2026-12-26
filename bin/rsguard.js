@@ -40,14 +40,24 @@ class Usage extends Error {}
 const wrong = (text) => { throw new Usage(text); };
 const why = (r) => [...r.signals.map((s) => `  +${s.points} ${s.text}`), ...(r.score >= 60 && r.hold ? [`  Would stay visible: ${HOLD[r.hold]}`] : [])].join('\n');
 
-function readText(target) {
+async function readInput() {
+  const parts = [];
+  // readFileSync(0) fails with EAGAIN when the program in front of the pipe is slow
+  for await (const part of process.stdin) parts.push(part);
+  return Buffer.concat(parts);
+}
+
+async function readText(target) {
   let bytes;
-  try { bytes = readFileSync(target === '-' ? 0 : target); } catch (e) {
+  try { bytes = target === '-' ? await readInput() : readFileSync(target); } catch (e) {
     wrong(e.code === 'EISDIR' ? `${target} is a folder. Name one text file.` : `Cannot read ${target} (${e.code})`);
   }
   // Windows PowerShell writes UTF-16 with ">". Read as UTF-8, no rule would see a word of it.
-  const text = decode(bytes);
-  if (text === null) wrong(`${target === '-' ? 'The input' : target} is not a text file. Save it as UTF-8.`);
+  const text = bytes.length ? decode(bytes) : '';
+  const name = target === '-' ? 'The input' : target;
+  if (text === null) wrong(`${name} is not a text file. Save it as UTF-8.`);
+  // the program in front of the pipe has probably failed
+  if (!text.trim()) wrong(`${name} is empty, so nothing was checked.`);
   return text;
 }
 
@@ -77,13 +87,18 @@ function repoOf(target) {
   return repo ?? wrong(`"${target}" is not a repository. Write it as owner/name.`);
 }
 
-/** One question first, so that a typo or an old token does not end in eight lines about parts that could not be read. */
-async function mayRead(gh, repo) {
-  try { await gh.request('GET', `/repos/${repo}`); } catch (e) {
+/**
+ * One question first, so that a typo or an old token does not end in eight lines about parts that could not be read.
+ * Returns the name that the repository has now. Under an old one its own install command would look like somebody else's.
+ */
+async function currentName(gh, repo) {
+  try { return (await gh.request('GET', `/repos/${repo}`)).full_name ?? repo; } catch (e) {
     if (e.status === 404) wrong(`GitHub has no repository ${repo}${gh.token ? ', or your token may not read it' : '. A private one needs GITHUB_TOKEN'}.`);
     if (e.status === 401) wrong('GitHub does not accept the token in GITHUB_TOKEN or GH_TOKEN. Set a new one, or remove it to scan without one.');
     if (e.slowDown) wrong(gh.token ? 'GitHub allows no more requests with this token right now. Try again in an hour.' : 'GitHub allows 60 requests an hour without a token, and they are used up. Set GITHUB_TOKEN, or try again in an hour.');
     if (!e.status) wrong(`GitHub could not be reached (${e.cause?.code ?? e.message}).`);
+    if (e.status === 403 && gh.token) wrong(`Your token may not read ${repo}. Some organizations have to approve a token first.`);
+    return wrong(`GitHub answered ${e.status} instead of showing ${repo}.${e.status >= 500 ? ' Try again later.' : ''}`);
   }
 }
 
@@ -94,7 +109,7 @@ async function main() {
       allowPositionals: true,
       options: { hours: { type: 'string', default: '168' }, json: { type: 'boolean' }, allow: { type: 'string', multiple: true, default: [] }, help: { type: 'boolean', short: 'h' }, version: { type: 'boolean', short: 'v' } },
     });
-  } catch (e) { wrong(`${e.message.split('. ')[0]}. See rsguard --help.`); }
+  } catch (e) { wrong(`${e.message.split(/\.\s/)[0]}. See rsguard --help.`); }
   const { values: v, positionals: [command, target, ...more] } = args;
   const allow = v.allow.flatMap((x) => x.split(/[\s,]+/)).filter(Boolean);
 
@@ -110,18 +125,18 @@ async function main() {
   if (more.length) wrong(`${command} takes one ${command === 'check' ? 'file' : 'repository'} at a time, so "${more[0]}" was not checked.`);
 
   if (command === 'check') {
-    const { line, ...r } = analyzeAll(readText(target), { allow });
+    const { line, ...r } = analyzeAll(await readText(target), { allow });
     const result = verdict(r);
     console.log(v.json ? JSON.stringify({ verdict: result, ...r, ...(line > 1 && { line }) }, null, 2) : [`${result} (${r.score})${line > 1 ? `, in the part that starts at line ${line}` : ''}`, why(r), r.bare && '  Contains a download-and-run command. Check who posted it and where it leads.'].filter(Boolean).join('\n'));
     process.exitCode = result === 'clean' ? 0 : 1;
     return undefined;
   }
 
-  const repo = repoOf(target);
+  const asked = repoOf(target);
   const hours = Number(v.hours);
   if (!(hours > 0 && hours <= MOST_HOURS)) wrong(`--hours must be a number above 0 and up to ${MOST_HOURS}, not "${v.hours}".`);
   const gh = new GitHub(process.env.GITHUB_TOKEN || process.env.GH_TOKEN);
-  await mayRead(gh, repo);
+  const repo = await currentName(gh, asked);
   if (process.stderr.isTTY) console.error(`Reading ${repo}, this can take a few minutes.`);
   const { items, missed } = await recentItems(gh, repo, hours);
   const seen = items.filter((i) => !i.hidden);

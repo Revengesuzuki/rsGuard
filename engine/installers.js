@@ -35,6 +35,7 @@ export const INSTALLERS = [
   'chatgpt.com/codex/install',
   'civo.com/get',
   'claude.ai/install',
+  'cli.coderabbit.ai/install.sh',
   'cli.devin.ai/install.sh',
   'cli.doppler.com/install.sh',
   'cli.openfaas.com',

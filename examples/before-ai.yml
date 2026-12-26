@@ -3,6 +3,9 @@
 #
 # rsGuard knows commands, disguised links and hidden text. It does not understand orders written in plain
 # words, so give the assistant no secrets and no write access that a stranger must not have.
+#
+# Somebody can post or edit a comment after the check and before the assistant reads the thread. So let it leave out
+# everything that was posted or edited after the comment that started the run (github.event.comment.updated_at).
 name: AI assistant
 on:
   issue_comment:
@@ -21,8 +24,8 @@ jobs:
     outputs:
       result: ${{ steps.rsguard.outputs.result }}
     steps:
-      # Safer: replace v2.5.1 with the full commit SHA of the release, followed by "# v2.5.1".
-      - uses: Revengesuzuki/rsguard@v2.5.1
+      # Safer: replace v2.6.2 with the full commit SHA of the release, followed by "# v2.6.2".
+      - uses: Revengesuzuki/rsguard@v2.6.2
         id: rsguard
         with:
           mode: report

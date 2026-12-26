@@ -3,9 +3,9 @@
 // Additional terms: see NOTICE
 import { RULE } from './rules.js';
 
-const AGENT_FILE = /(?:^|\/)(?:AGENTS\.md|CLAUDE\.md|GEMINI\.md|\.cursorrules|\.windsurfrules|\.mcp\.json|copilot-instructions\.md)$|(?:^|\/)\.(?:claude|cursor|gemini|codex)\//i;
+const AGENT_FILE = /(?:^|\/)(?:AGENTS\.md|CLAUDE\.md|GEMINI\.md|\.cursorrules|\.windsurfrules|\.clinerules|\.mcp\.json|\.vscode\/mcp\.json|copilot-instructions\.md)$|(?:^|\/)\.(?:claude|cursor|gemini|codex|agents|windsurf|clinerules)\/|(?:^|\/)\.github\/(?:hooks|instructions|prompts|agents|skills|chatmodes)\//i;
 // plain instructions, as opposed to settings, hooks and scripts
-const AGENT_TEXT = /\.(?:mdc?|markdown|txt|rst)$|(?:^|\/)\.(?:cursorrules|windsurfrules|gitignore|gitkeep)$/i;
+const AGENT_TEXT = /\.(?:mdc?|markdown|txt|rst)$|(?:^|\/)\.(?:cursorrules|windsurfrules|clinerules|gitignore|gitkeep)$/i;
 // Settings on top of a command, skill or agent in Markdown that let it run something
 const GRANT = /^(\s{0,20})["']?(?:allowed-tools|hooks|mcpServers|permissionMode)["']?\s{0,5}:/;
 const TOOL = /^\s{0,20}-\s{1,5}["']?(?:Bash|Write|Edit|MultiEdit|NotebookEdit|WebFetch|Task|mcp__\w{1,80})(?:\([^)\n]{0,200}\))?["']?\s*$/;
@@ -13,6 +13,8 @@ const TOOL = /^\s{0,20}-\s{1,5}["']?(?:Bash|Write|Edit|MultiEdit|NotebookEdit|We
 const RUNS = /(?:^|\s)!`[^`\n]|^\s{0,20}(?:```|~~~)!/;
 const WORKFLOW = /(?:^|\/)\.github\/workflows\/[^/]+\.ya?ml$/i;
 const CODE = /\.(?:[cm]?[jt]sx?|vue|svelte|astro|py|rb|php|pl|lua|sh|bash|zsh|ps1|psm1|bat|cmd|gradle|groovy|kts?)$/i;
+// only looked at for code that is out of view
+const COMPILED = /\.(?:rs|go|java|scala|cs|c|cc|cpp|cxx|h|hpp|m|mm|swift|dart|ex|exs|zig|nim)$/i;
 const TASKS = /(?:^|\/)(?:\.vscode\/tasks\.json|[^/]+\.code-workspace)$/i;
 const ACTION = /(?:^|\/)action\.ya?ml$/i;
 const PACKAGE = /(?:^|\/)package\.json$/;
@@ -20,20 +22,20 @@ const VENDORED = /(?:^|\/)(?:node_modules|site-packages|vendor|third_party)\//;
 // Installing, building or testing a project runs these, nobody has to open them. Honest pull requests touch
 // them all the time, so that alone means nothing.
 const SELF_RUN = /(?:^|\/)(?:conftest\.py|setup\.py|(?:site|user)customize\.py|[^/]+\.pth|build\.rs|\.npmrc|\.yarnrc(?:\.yml)?|\.pnpmfile\.c?js|\.envrc|(?:GNU)?[Mm]akefile|[^/]+\.mk|noxfile\.py|gulpfile\.[cm]?js|\.pre-commit-config\.ya?ml|\.?lefthook\.ya?ml|binding\.gyp|gradlew(?:\.bat)?|(?:build|settings|init)\.gradle(?:\.kts)?|(?:vite|vitest|jest|webpack|rollup|babel|eslint|playwright|next|nuxt|astro|svelte|tailwind|postcss|cypress)\.config\.[cm]?[jt]s|extconf\.rb|Rakefile|Gemfile)$|(?:^|\/)(?:\.husky|\.githooks|\.devcontainer|\.cargo)\/|(?:^|\/)\.github\/actions\//;
-const INSTALL_HOOK = /^\+\s{0,20}"(?:(?:pre|post)?install|(?:pre|post)?prepare|prepublish)"\s{0,3}:\s{0,3}"((?:[^"\\\n]|\\.){1,20000})/gm;
+const INSTALL_HOOK = /"(?:(?:pre|post)?install|(?:pre|post)?prepare|prepublish)"\s{0,60}:\s{0,60}"((?:[^"\\\n]|\\.){1,20000})/g;
 const INLINE_CODE = /\bnode\s{1,3}(?:-e|--eval|-p)\b|\bpython3?\s{1,3}-c\b|\b(?:curl|wget|irm|iwr|powershell|pwsh|nc|base64|xxd)\b|https?:\/\/|\b(?:ba|z)?sh\s{1,3}-c\b|\$\(|\beval\b|\bchild_process\b/i;
 const NETWORK = /\bcurl\s|\bwget\s|\brequests\.(?:get|post|put|request)\b|\burlopen\b|\burllib\.request\b|\burlretrieve\b|\bhttpx\.\w|\bfetch\s{0,3}\(|\bhttps?\.(?:get|request)\s{0,3}\(|\bsocket\.(?:socket|create_connection)\b|\bInvoke-(?:WebRequest|RestMethod)\b|\/dev\/tcp\/|\b(?:ureq|reqwest)::/;
 const DECODE_RUN = /\b(?:exec|eval|compile)\s{0,3}\([^\n]{0,200}(?:b64decode|fromhex|atob|decompress|Buffer\.from|marshal)|(?:b64decode|fromhex|atob)[^\n]{0,300}\b(?:exec|eval|Popen|spawn|system)\s{0,3}\(|\bbase64\s{1,3}(?:-d|-D|--decode)\b[^\n]{0,200}\|\s{0,3}(?:ba|z)?sh\b|\beval\b[^\n]{0,200}\bbase64\s{1,3}(?:-d|-D|--decode)/;
-const WHOLE_ENV = /(?:dumps|str|repr|print|urlencode|list)\(\s{0,3}(?:dict\()?\s{0,3}os\.environ\s{0,3}[),]|\b(?:json|data|params|body|content)\s{0,3}=\s{0,3}(?:[\w.]{1,20}\(){0,2}\s{0,3}os\.environ\s{0,3}[),]|JSON\.stringify\(\s{0,3}process\.env\s{0,3}[,)]|\bprintenv\b(?!\s{1,3}\w)|(?:^|[\s;&|(`])env\s{0,3}(?:\|(?!\s{0,3}(?:grep|sort\s{0,3}$))|>)|toJSON\(\s{0,3}secrets\s{0,3}\)|std::env::vars\(\)/m;
+const WHOLE_ENV = /(?:(?:dumps|str|repr|print|urlencode|list)\(\s{0,3}(?:dict\()?|\b(?:json|data|params|body|content)\s{0,3}=\s{0,3}(?:[\w.]{1,20}\(){0,2})\s{0,3}(?:os\.environ(?:\.(?:copy|items)\(\s{0,3}\))?\s{0,3}[),]|\{\s{0,3}\*\*\s{0,3}os\.environ\s{0,3}[,}])|JSON\.stringify\(\s{0,3}(?:\{\s{0,3}\.{3}\s{0,3}|Object\.(?:entries|assign)\(\s{0,3}(?:\{\s{0,3}\}\s{0,3},\s{0,3})?)?process\.env\s{0,3}[,)}]|\$\(\s{0,3}env\s{0,3}\)|\bprintenv\b(?!\s{1,3}\w)|(?:^|[\s;&|(`])env\s{0,3}(?:\|(?!\s{0,3}(?:grep|sort\s{0,3}$))|>)|toJSON\(\s{0,3}secrets\s{0,3}\)|std::env::vars\(\)/m;
 // Without a network call the workflow log is the way out. GitHub hides secrets in it, unless they are encoded.
 const ENCODED = /\bb64encode\b|\bhexlify\b|\.hex\(\)|toString\(\s{0,3}["'](?:base64|hex)|\bbtoa\(|\|\s{0,3}(?:base64|xxd|rev|gzip|od)\b|\[::-1\]/;
 const TOKEN_STORE = /\.extraheader\b|\.git\/config\b|\.git-credentials\b|\.aws\/credentials|\.ssh\/id_|169\.254\.169\.254|ACTIONS_RUNTIME_TOKEN|ACTIONS_ID_TOKEN_REQUEST_TOKEN|\bgh\s{1,3}auth\s{1,3}token\b/;
 // the memory and environment of another program, where a workflow keeps its secrets
 const OTHER_PROCESS = /\/proc\/(?:\d+|\*|\$\w{1,20}|\$?\{\w{1,20}\})\/(?:environ|mem)\b|\bRunner\.Worker\b(?!\/\w{1,60}\.cs\b)/; // @actions/core names a source file of it in a comment
 // a workflow that lists the changed files in a script runs what is in their names
-// a type in backticks, as in the names of some snapshots, and the C# ways to name a generic one, List`1.cs and List`.cs, are no commands
+// a type in backticks, as in the names of some snapshots, and the C# ways to name a generic one, List`1.cs, List`T.cs and List`.cs, are no commands
 // One word in backticks is the name of a task or a file. A shell would look for a program of that name, get nothing and go on.
-const TYPE_NAME = /`[A-Z]\w{0,60}`|`(?!(?:env|printenv|export|set|id|whoami|hostname|(?:ba|z)?sh|curl|wget|cat|yes|reboot|node|python3?)`)[a-z][\w-]{0,60}(?:\.\w{1,8}){0,2}`|`\d{1,2}(?=\.\w)|`{1,16}(?=\.\w{1,8}$)/g;
+const TYPE_NAME = /`[A-Z]\w{0,60}`|`(?!(?:env|printenv|export|set|id|whoami|hostname|(?:ba|z)?sh|curl|wget|cat|yes|reboot|node|python3?)`)[a-z][\w-]{0,60}(?:\.\w{1,8}){0,2}`|`\d{1,2}(?=\.\w)|`[A-Z]\w{0,30}(?=\.cs$)|`{1,16}(?=\.\w{1,8}$)/g;
 const NAME_CODE = /\$\(|\$\{?IFS|`|[;|&]\s{0,3}(?:(?:ba|z)?sh|curl|wget|env|echo|cat|id|python3?|node)\b|[\n\r]/;
 const MAKEFILE = /(?:^|\/)(?:GNU)?makefile$|\.mk$/i;
 // every kind of space, and the letters that look like one
@@ -67,8 +69,8 @@ const isOutput = (line, rest) => /^(?:\\(?:n|x1b|u001b|033)|[\u2500-\u257f])/i.t
 
 function hidesCode(name, added) {
   if (BINARY.test(name)) return SCRIPT.test(added);
-  const shell = WORKFLOW.test(name) || MAKEFILE.test(name);
-  if (!shell && !CODE.test(name)) return false;
+  const shell = WORKFLOW.test(name) || ACTION.test(name) || MAKEFILE.test(name);
+  if (!shell && !CODE.test(name) && !COMPILED.test(name)) return false;
   for (const line of added.split('\n')) {
     let column = 0;
     for (const gap of line.slice(1).matchAll(GAP)) {
@@ -140,6 +142,19 @@ function encodesEnv(text) {
   return false;
 }
 
+// where nobody has a service that needs a secret: a bare address on the internet, or a site that shows what it was sent
+const COLLECTOR = /https?:\/\/(?!(?:127|10|192\.168|172\.(?:1[6-9]|2\d|3[01])|169\.254|0)\.)(?:\d{1,3}\.){3}\d{1,3}(?![\w.])|https?:\/\/(?:[\w-]{1,60}\.){0,4}(?:webhook\.site|requestbin\.\w{2,5}|interact\.sh|oast\.\w{2,5}|oastify\.com|ntfy\.sh|pipedream\.net|trycloudflare\.com|ngrok(?:-free)?\.(?:io|app|dev))\b/i;
+const ALL_SECRETS = /\btoJSON\(\s{0,3}secrets\s{0,3}\)/i;
+
+/** A workflow that sends the secrets of the repository away, or keeps all of them in a file for everybody. */
+function sendsSecrets(added) {
+  if (ALL_SECRETS.test(added) && (NETWORK.test(added) || ENCODED.test(added) || /\bactions\/upload-artifact\b/.test(added))) return true;
+  return /\$\{\{[^}\n]{0,80}\bsecrets\b/.test(added) && NETWORK.test(added) && COLLECTOR.test(added);
+}
+
+// a link to a file in which a computer keeps its secrets, instead of a file
+const SECRET_LINK = /^\+(?:\/|~\/|(?:\.\.\/){2,10})\S{0,200}(?:\.codespaces\/shared\/|\.ssh\/|\.aws\/|\.git-credentials|\.config\/gh\/|\.docker\/config|\.netrc|\.npmrc|environ)\S{0,100}$/;
+
 /** Does one of these scripts run the file, and not only copy it? */
 const startsFile = (scripts, name) => [...scripts.matchAll(/\b(?:node|bun|deno|tsx|ts-node|python3?|(?:ba|z)?sh)\s{1,3}((?:[^\s"'&|;\\]{1,200}\s{1,3}){0,4}[^\s"'&|;\\]{1,200})|["&|;]\s{0,3}\.\/([^\s"'&|;\\]{1,200})/g)]
   .some((m) => (m[1] ?? m[2]).split(/\s+/).some((word) => word.split('/').pop() === name));
@@ -150,10 +165,16 @@ const live = (lines) => lines.replace(/^([+-](?:[^#"'\r\n]*[ \t])?)#.*$/gm, '$1'
 const TARGET = /^[+-]\s{0,40}(?:-\s{1,10})?(?:["']?on["']?\s{0,5}:.{0,200}\b|["'])?pull_request_target\b/m;
 const addsTarget = (added, removed) => TARGET.test(live(added)) && !TARGET.test(live(removed));
 
+const KEEPS_OUT = /\bpersist-credentials["']?\s{0,3}:\s{0,5}["']?false\b/gi;
+const CHECKOUT = /\buses["']?\s{0,3}:\s{0,5}["']?actions\/checkout\b/gi;
+
 function weakensWorkflow(addedLines, removedLines) {
   const [added, removed] = [live(addedLines), live(removedLines)];
   if (/\bpermissions["']?\s{0,3}:\s{0,5}["']?write-all\b/.test(added) && !/\bwrite-all\b/.test(removed)) return true;
   if (/\bpersist-credentials["']?\s{0,3}:\s{0,5}["']?true\b/i.test(added) && /\bpersist-credentials["']?\s{0,3}:\s{0,5}["']?false\b/i.test(removed)) return true;
+  // without the line the token stays on the disk again. When the whole checkout goes, nothing is left to protect.
+  const count = (text, re) => text.match(re)?.length ?? 0;
+  if (count(removed, KEEPS_OUT) > count(added, KEEPS_OUT) && count(removed, CHECKOUT) <= count(added, CHECKOUT)) return true;
   const pinned = new Set([...removed.matchAll(PINNED)].map((m) => m[1].toLowerCase()));
   const still = new Set([...added.matchAll(PINNED)].map((m) => m[1].toLowerCase()));
   return [...added.matchAll(LOOSE)].some((m) => pinned.has(m[1].toLowerCase()) && !still.has(m[1].toLowerCase()));
@@ -180,6 +201,7 @@ export function analyzeFiles(files) {
       unread++;
       if (TASKS.test(f.filename) || WORKFLOW.test(f.filename)) hits.add('check-by-hand');
     }
+    if (SECRET_LINK.test(added)) hits.add('secret-reader');
     if (added && TASKS.test(f.filename)) {
       const starts = startsItself(f.patch, added);
       if (starts) hits.add(starts === 2 ? 'auto-run-task' : 'check-by-hand');
@@ -191,8 +213,9 @@ export function analyzeFiles(files) {
     if (CODE.test(f.filename) && new Set(added.match(SCRAMBLED)).size >= 5) hits.add('scrambled-code');
     if (NAME_CODE.test(f.filename.replace(TYPE_NAME, '')) && f.status !== 'removed') hits.add('workflow-code');
     if (added && !VENDORED.test(f.filename)) {
-      const now = added.replace(/^\+/gm, '');
-      if (PACKAGE.test(f.filename) && [...added.matchAll(INSTALL_HOOK)].some((m) => INLINE_CODE.test(m[1]))) hits.add('install-code');
+      // $(env) in a Makefile is a variable of its own, $$(env) runs the program
+      const now = added.replace(/^\+/gm, '').replace(MAKEFILE.test(f.filename) ? /(?<!\$)\$\(\s{0,3}env\s{0,3}\)/g : /$^/, '');
+      if (PACKAGE.test(f.filename) && [...now.matchAll(INSTALL_HOOK)].some((m) => INLINE_CODE.test(m[1]))) hits.add('install-code');
       const steals = (WHOLE_ENV.test(now) || TOKEN_STORE.test(now)) && NETWORK.test(now);
       if ((isSelfRun(f.filename) && (steals || DECODE_RUN.test(now))) || ((CODE.test(f.filename) || isSelfRun(f.filename)) && OTHER_PROCESS.test(now))) hits.add('secret-reader');
       if ((CODE.test(f.filename) || isSelfRun(f.filename)) && WHOLE_ENV.test(now) && (encodesEnv(now) || (steals && startsFile(scripts, f.filename.split('/').pop())))) hits.add('secret-reader');
@@ -204,6 +227,7 @@ export function analyzeFiles(files) {
       const removed = lines.filter((l) => l.startsWith('-')).join('\n');
       if (weakensWorkflow(added, removed)) hits.add('weaker-workflow');
       if (addsTarget(added, removed)) hits.add('target-trigger');
+      if (sendsSecrets(live(added))) hits.add('secret-reader');
     }
     if (hits.size) ([...hits].some((id) => RULE[id].points) ? names : noted).push(f.filename);
     for (const id of hits) all.add(id);

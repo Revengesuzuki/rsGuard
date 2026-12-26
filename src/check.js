@@ -9,6 +9,15 @@ const SHA = /^[0-9a-f]{40}$/i;
 // the type of each event that stands for a new post
 const LIVE = { issues: 'opened', issue_comment: 'created' };
 const EVENTS = ['issues', 'issue_comment', 'discussion', 'discussion_comment', 'release', 'pull_request_target', 'schedule', 'push', 'workflow_dispatch', 'workflow_call'];
+// those that come with a post, or look for posts
+const POSTS = EVENTS.filter((e) => !['push', 'workflow_dispatch', 'workflow_call'].includes(e));
+const SWEEP = ['schedule', 'push', 'workflow_dispatch'];
+// what a file has to be allowed to change for the posts that its events bring
+const NEEDS = {
+  issues: ['issues', 'issue_comment', 'pull_request_target', ...SWEEP],
+  'pull-requests': ['issue_comment', 'pull_request_target', ...SWEEP],
+  discussions: ['discussion', 'discussion_comment', ...SWEEP],
+};
 const DAY = 86_400_000;
 
 const bare = (s) => s.trim().replace(/^(["'])(.*)\1$/s, '$2');
@@ -46,9 +55,9 @@ export function readYaml(text) {
     let col = s.search(/\S/);
     let rest = s.slice(col);
     const wasOpen = depth > 0;
-    if (wasOpen || /^(?:-\s+)*(?:[^\s"'{[][^:]*:\s+|["'][^"']*["']:\s+)?[[{]/.test(rest)) for (const c of rest.replace(/"[^"]*"|'[^']*'/g, '')) depth += '[{'.includes(c) ? 1 : ']}'.includes(c) ? -1 : 0;
+    if (wasOpen || /^(?:-\s+){0,20}(?:[^\s"'{[][^:]*:\s+|["'][^"']*["']:\s+)?[[{]/.test(rest)) for (const c of rest.replace(/"[^"]*"|'[^']*'/g, '')) depth += '[{'.includes(c) ? 1 : ']}'.includes(c) ? -1 : 0;
     if (wasOpen) { lines.at(-1).text += ` ${rest}`; continue; }
-    for (let m; (m = /^-(?:\s+|$)/.exec(rest)); col += m[0].length, rest = rest.slice(m[0].length)) lines.push({ col, dash: true });
+    for (let m, n = 0; n < 20 && (m = /^-(?:\s+|$)/.exec(rest)); n++, col += m[0].length, rest = rest.slice(m[0].length)) lines.push({ col, dash: true });
     if (rest = rest.replace(/^&\S+\s*/, '')) lines.push({ col, text: rest });
     if (/(?:^|\s)[|>][-+\d]*$/.test(rest)) block = col;
   }
@@ -83,12 +92,26 @@ function mayWrite(permissions, name) {
   return permissions === 'write-all' ? true : permissions === 'read-all' ? false : null;
 }
 
+const jobsOf = (doc) => Object.values(isMap(doc?.jobs) ? doc.jobs : {}).filter(isMap);
+const stepsOf = (job) => (Array.isArray(job.steps) ? job.steps.filter(isMap) : []);
+const eventsOf = (doc) => (isMap(doc?.on) ? doc.on : Object.fromEntries([doc?.on ?? []].flat().map((e) => [e, null])));
+
+/** Workflows of other repositories and actions in folders of this one. rsGuard can be in there, out of our sight. */
+function elsewhere(text) {
+  const doc = readYaml(text);
+  if (!Object.keys(eventsOf(doc)).some((e) => POSTS.includes(e))) return [];
+  return jobsOf(doc).flatMap((job) => [
+    ...[job.uses].filter((u) => typeof u === 'string' && !u.startsWith('./')),
+    ...stepsOf(job).map((s) => s.uses).filter((u) => typeof u === 'string' && u.startsWith('./')),
+  ]);
+}
+
 /** What a workflow file says about rsGuard, or null when it does not use it. */
 export function readWorkflow(text) {
   const doc = readYaml(text);
   const uses = [];
-  for (const job of Object.values(isMap(doc?.jobs) ? doc.jobs : {}).filter(isMap)) {
-    for (const step of [job, ...(Array.isArray(job.steps) ? job.steps.filter(isMap) : [])]) {
+  for (const job of jobsOf(doc)) {
+    for (const step of [job, ...stepsOf(job)]) {
       const m = USES.exec(step.uses ?? '');
       if (!m) continue;
       const set = isMap(step.with) ? step.with : {};
@@ -105,12 +128,18 @@ export function readWorkflow(text) {
     }
   }
   if (!uses.length) return null;
-  const on = isMap(doc.on) ? doc.on : Object.fromEntries([doc.on ?? []].flat().map((e) => [e, null]));
+  const on = eventsOf(doc);
   return {
     uses, events: new Set(EVENTS.filter((e) => e in on)),
     live: Object.keys(LIVE).filter((e) => e in on && (!on[e]?.types || [on[e].types].flat().includes(LIVE[e]))),
-    stored: /^[^#]*\bactions\/cache(?:\/save)?@/m.test(text),
+    stored: /^[^#\n]*\bactions\/cache(?:\/save)?@/m.test(text),
   };
+}
+
+/** Why no finished run was found. A comment of a maintainer starts one too, and that one skips the job. */
+function idle({ name }, runs) {
+  const skipped = runs.filter((x) => x.conclusion === 'skipped').length;
+  return skipped ? `Whether \`${name}\` works. The last ${runs.length} runs of \`${name}\` were skipped or did not finish, as for posts of maintainers.` : `\`${name}\` has not run yet.`;
 }
 
 const ago = (ms) => (ms < 2 * 3_600_000 ? `${Math.round(ms / 60_000)} minutes` : ms < 2 * DAY ? `${Math.round(ms / 3_600_000)} hours` : `${Math.round(ms / DAY)} days`);
@@ -134,12 +163,16 @@ export async function check(gh, repo, { label, reviewLabel }, now = Date.now()) 
     return out;
   }
   const files = [];
+  const others = new Set();
   let blind = false; // a file that we cannot follow may do what the others do not
   for (const f of (list.value ?? []).filter((x) => /\.ya?ml$/i.test(x.name))) {
     try {
       const text = await gh.raw(`/repos/${repo}/contents/${f.path.split('/').map(encodeURIComponent).join('/')}`, 1_000_000);
-      const w = text && readWorkflow(new TextDecoder().decode(text));
+      if (!text) continue;
+      const source = new TextDecoder().decode(text);
+      const w = readWorkflow(source);
       if (w) files.push({ ...w, path: f.path, name: f.name });
+      else for (const u of elsewhere(source)) others.add(u);
     } catch (e) { blind = true; say('unknown', `\`${f.name}\` could not be read (${e.message}).`); }
   }
   for (const f of files) {
@@ -152,19 +185,27 @@ export async function check(gh, repo, { label, reviewLabel }, now = Date.now()) 
   // a trial and this check do not protect anything
   const real = files.filter((f) => f.uses.length && [...f.events].some((e) => !['workflow_dispatch', 'workflow_call'].includes(e)));
   if (!real.length) {
-    gap('No workflow on the default branch runs rsGuard by itself.');
+    const none = 'No workflow on the default branch runs rsGuard by itself.';
+    if (others.size) say('unknown', `${none} It could be in ${[...others].slice(0, 5).map((u) => `\`${u}\``).join(' or ')}, where this check does not look.`);
+    else gap(none);
     return out;
   }
 
   const late = Object.keys(LIVE).filter((e) => !real.some((f) => f.live.includes(e)));
   if (late.length) gap(`No workflow starts for new posts with ${late.map((e) => `\`${e}\``).join(' and ')}, so they wait for the sweep.`);
   else say('ok', `${real.filter((f) => f.live.length).map((f) => `\`${f.name}\``).join(' and ')} covers new issues and comments.`);
-  if (!real.some((f) => f.events.has('schedule'))) gap('No workflow has a `schedule`, so pull requests from forks, reviews and releases are not checked.');
+  if (!real.some((f) => f.events.has('schedule'))) {
+    const has = (e) => real.some((f) => f.events.has(e));
+    const unread = [...(has('pull_request_target') ? [] : ['pull requests from forks']), ...(has('release') ? [] : ['releases']), 'reviews'];
+    gap(`No workflow has a \`schedule\`, so ${unread.join(', ')} and commit comments are not checked.`);
+  }
 
   for (const f of real) {
     const list = (names) => names.map((p) => `\`${p}: write\``).join(' and ');
-    const needed = ['issues', 'pull-requests', ...(info?.has_discussions ? ['discussions'] : [])];
     const acts = f.uses.filter((u) => u.mode === 'protect');
+    // with a state file, a run for a new post also looks at the newest pull requests when no sweep has come for an hour
+    const needed = Object.keys(NEEDS).filter((p) => (p !== 'discussions' || info?.has_discussions)
+      && (NEEDS[p].some((e) => f.events.has(e)) || (p === 'pull-requests' && f.live.length > 0 && acts.some((u) => u.state))));
     const lacks = needed.filter((p) => acts.some((u) => u.may[p] === false));
     const unclear = needed.filter((p) => !lacks.includes(p) && acts.some((u) => u.may[p] === null));
     if (lacks.length) say('problem', `\`${f.name}\` is in protect mode, but lacks ${list(lacks)}.`);
@@ -200,10 +241,11 @@ export async function check(gh, repo, { label, reviewLabel }, now = Date.now()) 
       const last = done.find((x) => x.event === 'pull_request_target');
       if (!last) say('unknown', `Whether GitHub lets \`${f.name}\` start for pull requests. It has not tried yet.`);
       else if (last.conclusion === 'startup_failure') say('problem', `GitHub blocks \`${f.name}\` for pull requests. Allow this file under Settings > Actions > Policies, or delete it.`);
+      else if (last.conclusion !== 'success') say('problem', `The last run of \`${f.name}\` for a pull request ended with ${last.conclusion}: ${last.html_url}`);
       else say('ok', `GitHub starts \`${f.name}\` for pull requests.`);
     }
     const last = done.find((x) => x.event !== 'pull_request_target');
-    if (!last) { if (!f.events.has('pull_request_target') || f.events.size > 1) say('unknown', `\`${f.name}\` has not run yet.`); } else if (last.conclusion !== 'success') say('problem', `The last run of \`${f.name}\` ended with ${last.conclusion}: ${last.html_url}`);
+    if (!last) { if (!f.events.has('pull_request_target') || f.events.size > 1) say('unknown', idle(f, runs.value.workflow_runs)); } else if (last.conclusion !== 'success') say('problem', `The last run of \`${f.name}\` ended with ${last.conclusion}: ${last.html_url}`);
     else say('ok', `\`${f.name}\` last ran ${ago(now - Date.parse(last.created_at))} ago.`);
     if (f.events.has('schedule')) {
       const swept = done.find((x) => ['schedule', 'push', 'workflow_dispatch'].includes(x.event) && x.conclusion === 'success');

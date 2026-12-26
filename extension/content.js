@@ -24,7 +24,7 @@
   const DRAFT = 'textarea, [contenteditable="true"]'; // the reader is writing here
 
   // GitHub folds the middle of long code away, and its "100 lines hidden" would stick to the first hidden line
-  const codeOf = (node) => (node.nodeType === Node.TEXT_NODE ? node.data
+  const codeOf = (node) => (node.nodeType === Node.TEXT_NODE ? node.data : node.nodeName === 'BR' ? '\n'
     : node.nodeType !== Node.ELEMENT_NODE || node.matches('[data-collapsible-code-hidden] > summary, .rsguard-banner') ? '' : [...node.childNodes].map(codeOf).join(''));
 
   // The code itself can contain the marks that surround it.
@@ -44,23 +44,23 @@
       else if (n.nodeType === Node.ELEMENT_NODE) {
         if (n.matches('.rsguard-banner, script, style, svg')) continue;
         const tag = n.tagName;
-        if (tag === 'PRE') {
-          const code = codeOf(n);
+        const code = /^(?:PRE|CODE)$/.test(tag) ? codeOf(n) : '';
+        if (tag === 'PRE' || code.includes('\n')) {
           const fence = marks(code, 3);
           out += `\n${fence}\n${code}\n${fence}\n`;
         } else if (tag === 'CODE') {
-          const mark = marks(n.textContent, 1);
-          out += mark + n.textContent + mark;
+          const mark = marks(code, 1);
+          out += mark + code + mark;
         } else if (tag === 'IMG') out += n.alt;
         // GitHub turns a plain address into a link, also in the middle of a command
         else if (tag === 'A' && /^https?:/.test(n.href) && [n.href, n.href.replace(/\/$/, '')].includes(n.textContent)) out += n.textContent;
         else if (tag === 'A' && /^https?:/.test(n.href)) out += `[${toText(n).replace(/[\][]|\n/g, '')}](${hrefOf(n)}) `;
-        else if (tag === 'BR') out += '\n';
+        else if (tag === 'BR' || tag === 'HR') out += '\n';
         // the engine leaves quotes alone, so it has to know what is one
         else if (n.matches('blockquote, .email-quoted-reply')) out += `\n${toText(n).trim().replace(/^/gm, '> ')}\n`;
         // or the words of two cells run together
         else if (tag === 'TD' || tag === 'TH') out += ` ${toText(n)} |`;
-        else if (/^(?:P|DIV|LI|H\d|TR|UL|OL|DL|DT|DD|TABLE|SECTION|ARTICLE|DETAILS|SUMMARY)$/.test(tag)) out += `\n${toText(n)}\n`;
+        else if (/^(?:P|DIV|LI|H\d|TR|UL|OL|DL|DT|DD|TABLE|CAPTION|FIGURE|FIGCAPTION|SECTION|ARTICLE|DETAILS|SUMMARY)$/.test(tag)) out += `\n${toText(n)}\n`;
         else out += toText(n);
       }
     }
@@ -249,11 +249,12 @@
     if (range.compareBoundaryPoints(Range.END_TO_END, part) < 0) part.setEnd(range.endContainer, range.endOffset);
     return part.toString().trim() !== '';
   }
-  document.addEventListener('copy', (e) => {
+  function takeText(e) {
     const sel = document.getSelection();
     if (!sel || sel.isCollapsed) return;
     // in Firefox, Ctrl adds a second selection to the first
     const ranges = Array.from({ length: sel.rangeCount }, (_, i) => sel.getRangeAt(i));
+    if (e.type === 'dragstart' && !ranges.some((r) => r.intersectsNode(e.target))) return; // something else is dragged
     const picked = (node) => ranges.some((r) => holds(r, node));
     const inTitle = () => [...document.querySelectorAll(TITLES)].some(picked);
     const body = posts().find((b) => (level.get(b) || isStale(b)) && (picked(b) || (b.closest(OPENING) && inTitle())) && blockedBody(b))
@@ -265,7 +266,9 @@
     e.stopImmediatePropagation();
     const text = sel.toString();
     ask('You are copying a title that looks like malware', 'Do not paste it into a terminal, the Run window or the address bar.', text, 'Do not copy', 'Copy anyway', () => navigator.clipboard.writeText(text));
-  }, true);
+  }
+  // text that is dragged into a terminal is pasted there
+  for (const type of ['copy', 'dragstart']) document.addEventListener(type, takeText, true);
   // "Copy Markdown" is in a menu next to the post. In issues that menu hangs at the end of the page,
   // and only its label, or the button that was pressed last, tells which post it belongs to.
   let opener = null;

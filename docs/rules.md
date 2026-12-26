@@ -7,9 +7,9 @@ with a disguised address, needs no lure. Rules marked with a dash only add point
 `patched-build`, `fix-archive`, `odd-archive`, `disguised-link`, `support-chat`, `side-job`, `shady-ad`, `coin-recovery`,
 `fake-notice`, `wallet-prize`, `phone-scam`, `agent-secret` and `workflow-code` only ask for a review. The first three are left out when a post also contains something dangerous, so they never help to hide a comment.
 
-A download command without any sales talk scores nothing, because developers post those all day. The exception is a reply
-from an account younger than 60 days, or within 2 minutes: it gets the label. So does a PowerShell command in a reply that
-runs a script at once from an address which neither the README nor rsGuard knows. When the account is the only proof, "same
+A download command without any sales talk scores nothing, because developers post those all day. A reply is
+judged more strictly. A shell command that runs a download gets the label there when the account is younger than 7 days, or younger than 60 days
+and answering within 2 minutes. A PowerShell command that does so gets it from any account, unless the README or rsGuard knows the address. When the account is the only proof, "same
 error here" or "run this" is not enough to hide a comment either, because honest newcomers write that too.
 
 A post stays visible when it asks "is this safe?", warns others, quotes somebody or comes from the author of the thread. If
@@ -19,7 +19,7 @@ not count.
 The wording rules know English and 16 other languages, listed in [engine/languages.js](../engine/languages.js). Lures in
 other languages have hardly been reported on GitHub so far, so the lists are a precaution.
 
-Evidence says where the trick has been reported, as far as known on 24 December 2026. "Precaution" means no report was
+Evidence says where the trick has been reported, as far as known on 26 December 2026. "Precaution" means no report was
 found. The reports are listed in [sources.md](sources.md).
 
 ## Commands
@@ -102,7 +102,9 @@ Only `auto-run-task` and `hidden-code` lead to the public warning. The others as
 because honest pull requests do these things as well. The two rules without points add a line to the report and no label.
 
 `secret-reader` looks at files that run when a project is installed, built or tested, such as `setup.py` or `Makefile`. That a
-pull request changes such a file means nothing, 1 in 20 honest ones do.
+pull request changes such a file means nothing. In nine well-known projects about 1 in 12 commits did. The rule also matches a workflow that
+sends secrets to a bare IP address or a collector site, or that takes all secrets at once and sends or uploads them, and a link that points to
+a file with secrets.
 
 A Markdown file that belongs to an AI assistant counts as `agent-config` when it sets `allowed-tools`, `hooks`, `mcpServers`
 or `permissionMode`, or runs a command with an exclamation mark in front of the backticks.

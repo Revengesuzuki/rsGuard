@@ -37,6 +37,7 @@ const INSTALLERS = [
   'chatgpt.com/codex/install',
   'civo.com/get',
   'claude.ai/install',
+  'cli.coderabbit.ai/install.sh',
   'cli.devin.ai/install.sh',
   'cli.doppler.com/install.sh',
   'cli.openfaas.com',
@@ -698,7 +699,7 @@ function closingRun(text, from, n) {
 
 // Undoes the usual tricks for hiding a command. Works on text only, nothing is run.
 
-const INVISIBLE = /[\u00AD\u034F\u061C\u115F\u1160\u17B4\u17B5\u180E\u200B-\u200F\u202A-\u202E\u2060-\u2069\u3164\uFEFF\uFFA0]/g;
+const INVISIBLE = /[\0-\x08\x0E-\x1F\x7F-\x84\x86-\x9F\u00AD\u034F\u061C\u115F\u1160\u17B4\u17B5\u180B-\u180F\u200B-\u200F\u202A-\u202E\u2060-\u206F\u3164\uFE00-\uFE0F\uFEFF\uFFA0\uFFF9-\uFFFB]|[\u{1D173}-\u{1D17A}\u{E0000}-\u{E01EF}]/gu;
 const FOLD_LIMIT = 16_000;
 
 // Cyrillic and Greek letters that look Latin
@@ -742,10 +743,17 @@ const ENTITIES = {
   rpar: ')', ast: '*', midast: '*', plus: '+', comma: ',', period: '.', sol: '/', colon: ':', semi: ';', lt: '<', equals: '=',
   gt: '>', quest: '?', commat: '@', lbrack: '[', lsqb: '[', bsol: '\\', rbrack: ']', rsqb: ']', hat: '^', lowbar: '_',
   underbar: '_', diacriticalgrave: '`', grave: '`', lbrace: '{', lcub: '{', verbar: '|', vert: '|', verticalline: '|',
-  rbrace: '}', rcub: '}', nbsp: ' ',
+  rbrace: '}', rcub: '}', nbsp: ' ', nonbreakingspace: ' ', ensp: ' ', emsp: ' ', emsp13: ' ', emsp14: ' ', numsp: ' ', puncsp: ' ',
+  thinsp: ' ', thinspace: ' ', hairsp: ' ', verythinspace: ' ', mediumspace: ' ',
+  lsquo: '‘', opencurlyquote: '‘', rsquo: '’', rsquor: '’', closecurlyquote: '’', sbquo: '‚', lsquor: '‚', ldquo: '“', opencurlydoublequote: '“',
+  rdquo: '”', rdquor: '”', closecurlydoublequote: '”', bdquo: '„', ldquor: '„', ndash: '–', mdash: '—', horbar: '―',
+  // nobody sees these
+  zerowidthspace: '\u200b', negativeverythinspace: '\u200b', negativethinspace: '\u200b', negativemediumspace: '\u200b', negativethickspace: '\u200b',
+  zwnj: '\u200c', zwj: '\u200d', shy: '\u00ad', lrm: '\u200e', rlm: '\u200f', nobreak: '\u2060', it: '\u2062', invisibletimes: '\u2062',
+  ic: '\u2063', invisiblecomma: '\u2063', af: '\u2061', applyfunction: '\u2061',
 };
 function decodeEntities(text) {
-  return text.replace(/&(?:#(\d{1,7})|#x([\da-f]{1,6})|([a-z]{2,20}));/gi, (all, dec, hex, name) => {
+  return text.replace(/&(?:#(\d{1,7})|#x([\da-f]{1,6})|([a-z][a-z\d]{1,23}));/gi, (all, dec, hex, name) => {
     if (name) return ENTITIES[name.toLowerCase()] ?? all;
     const n = dec ? Number(dec) : parseInt(hex, 16);
     return n > 8 && n <= 0x10ffff && !(n >= 0xd800 && n <= 0xdfff) ? String.fromCodePoint(n) : all;
@@ -753,20 +761,40 @@ function decodeEntities(text) {
 }
 
 function clean(text) {
-  return text.replace(/\r\n?/g, '\n').normalize('NFKC').replace(INVISIBLE, '').replace(/[\u{E0000}-\u{E01EF}]/gu, '');
+  // PowerShell takes U+0085 for a space
+  return text.replace(/\r\n?/g, '\n').normalize('NFKC').replace(INVISIBLE, '').replace(/\x85/g, ' ');
 }
 
+/** Entities and what they stand for, &#8203; and &zwnj; too. Bots write @&#8203;name so that nobody gets a message, and that stays no mention. */
+function decoded(text) {
+  const out = decodeEntities(text);
+  return out === text ? text : out.split(/(@[\u200b-\u200d\u2060])/).map((part, i) => (i % 2 ? part : clean(part))).join('');
+}
+
+// a code block or `code`, with two groups, so split() gives text, code and fence in turns
+const CODE = /((?:^|\n)[ \t>]{0,12}(`{3,}|~{3,})[^\n]{0,200}\n[\s\S]*?(?:\n[ \t>]{0,12}\2|$)|(?<!`)`[^`\n]{1,2000}`(?!`))/;
 const TAG = /<\/?[a-z][a-z0-9]{0,15}(?:\s(?:[^<>"']|"[^"<]{0,300}"|'[^'<]{0,300}'){0,500})?\/?>/gi;
-const LINE_TAG = /^<\/?(?:blockquote|br|center|details|div|h|hr|li|ol|p|pre|summary|table|tr|ul)\b/i;
+const LINE_TAG = /^<\/?(?:blockquote|br|caption|center|dd|details|div|dl|dt|figcaption|figure|h[1-6]|hr|li|ol|p|pre|summary|table|tr|ul)\b/i;
+
+/** PowerShell takes the quotes and dashes of a word processor for the ones on the keyboard. */
+const plainSigns = (text) => text.replace(/[‘’‚‛]/g, "'").replace(/[“”„]/g, '"').replace(/(?<=\s)[–—―](?=[a-z])/gi, '-');
 
 /** What the page shows once its HTML tags are gone. Code blocks and `code` show tags as they are. */
 function withoutTags(text) {
   if (!/<\/?[a-z]/i.test(text)) return text;
-  return text.split(/((?:^|\n)[ \t>]{0,12}(`{3,}|~{3,})[^\n]{0,200}\n[\s\S]*?(?:\n[ \t>]{0,12}\2|$)|(?<!`)`[^`\n]{1,2000}`(?!`))/)
+  return text.split(CODE)
     .map((part, i) => (i % 3 === 0 ? part
       // a <pre> is a code block, so keep its lines together. Stop at the next one, or many open ones take forever.
       .replace(/<pre(?:\s[^<>]{0,500})?>((?:(?!<pre[\s>])[\s\S]){0,20000}?)<\/pre>/gi, (_, code) => `\n~~~\n${code}\n~~~\n`)
       .replace(TAG, (tag) => (LINE_TAG.test(tag) ? '\n' : '')) : i % 3 === 1 ? part : '')).join('');
+}
+
+/** i**r**m and https\://... look like a plain command on the page. */
+function withoutMarks(text) {
+  if (!/\\[!-/:-@[-`{-~]|\w[*~]{1,3}\S|\S[*~]{1,3}\w/.test(text)) return text;
+  return text.split(CODE).map((part, i) => (i % 3 === 0 ? part
+    .replace(/(?<=\w)(\*{1,3}|~{1,2})(?![\s*~])([^*~\n]{1,200})(?<!\s)\1|(\*{1,3}|~{1,2})(?![\s*~])([^*~\n]{1,200})(?<!\s)\3(?=\w)/g, (_, _a, x, _b, y) => x ?? y)
+    .replace(/\\([!-/:-@[-`{-~])/g, '$1') : i % 3 === 1 ? part : '')).join('');
 }
 
 /**
@@ -776,7 +804,8 @@ function withoutTags(text) {
 function plainLinks(text) {
   let disguised = false;
   const out = text
-    .replace(/\b(https?:)\\\\(?=[\w%])/gi, '$1//') // Windows takes these for slashes
+    .replace(/\b(https?:)(?:\\\\|\\\/|\/\\)(?=[\w%])/gi, '$1//') // Windows takes these for slashes
+    .replace(/(\bhref\s{0,3}=\s{0,3}["']?)(?:\\\\|\\\/|\/\\)(?=[\w%])/gi, '$1https://') // and so does every browser
     .replace(/(\]\(\s{0,3}<?|\bhref\s{0,3}=\s{0,3}["']?|^ {0,3}\[[^\]\n]{1,80}\]:\s{0,3}<?)\/\/(?=[\w%])/gim, '$1https://')
     .replace(/\b(https?:\/\/)([^\s\/?#<>()[\]"'`]{0,250}%[2-7][0-9a-f][^\s\/?#<>()[\]"'`]{0,250})/gi, (all, scheme, host) => {
       const plain = host.replace(/%(2[de]|3\d|[46][1-9a-f]|[57][0-9a])/gi, (_, code) => String.fromCharCode(parseInt(code, 16)));
@@ -793,16 +822,17 @@ function atob8(s) {
 }
 
 /** PowerShell uses UTF-16 for -EncodedCommand, everyone else UTF-8. */
-function decodeBlobs(text, limit = 6) {
+function decodeBlobs(text, limit = 120_000) {
   const out = [];
+  let size = 0;
   for (const m of text.matchAll(/[A-Za-z0-9+/]{16,}={0,2}/g)) {
-    if (out.length >= limit) break;
+    if (size >= limit) break;
     const bin = atob8(m[0].slice(0, 20_000));
     if (bin.length < 8) continue;
     const wide = [...bin.slice(0, 40)].filter((c, i) => i % 2 && c === '\0').length >= Math.min(20, bin.length >> 1) * 0.7;
     const s = wide ? bin.replace(/\0/g, '') : bin;
     const readable = s.slice(0, 400).replace(/[^\x20-\x7e\n\r\t]/g, '').length / Math.min(400, s.length);
-    if (readable > 0.95) out.push(s);
+    if (readable > 0.95) { out.push(s); size += s.length; }
   }
   return out;
 }
@@ -811,13 +841,35 @@ const STR = `'([^'\\n]{0,400})'|"([^"\\n$]{0,400})"`;
 const joinList = (list, sep) => [...list.matchAll(new RegExp(STR, 'g'))].map((m) => m[1] ?? m[2]).join(sep);
 
 /** 'a'+'b', -join, -f, .Replace(), [char]105, i`ex, p^owershell, $x='..' */
+/** `set a=pow&set b=ershell&!a!!b!` and `!a:~2,4!`, which cmd puts together with /v:on */
+function expandCmd(t) {
+  if (!/![\w:~,-]{1,40}!/.test(t)) return t;
+  const vars = new Map();
+  for (const m of t.matchAll(/\bset\s{1,3}"?(\w{1,20})=([^&|"\n!%]{1,200})/gi)) if (vars.size < 40) vars.set(m[1].toLowerCase(), m[2].trimEnd());
+  let room = FOLD_LIMIT;
+  return t.replace(/!(\w{1,20})(?::~(-?\d{1,3})(?:,(-?\d{1,3}))?)?!/g, (all, name, from, count) => {
+    const v = vars.get(name.toLowerCase());
+    if (v === undefined || (room -= v.length) < 0) return all;
+    if (from === undefined) return v;
+    const start = from < 0 ? Math.max(0, v.length + Number(from)) : Number(from);
+    return v.slice(start, count === undefined ? undefined : count < 0 ? Number(count) : start + Number(count));
+  });
+}
+
 function unfold(input) {
-  let t = input.slice(0, FOLD_LIMIT);
-  const rest = input.slice(FOLD_LIMIT);
+  if (input.length > FOLD_LIMIT) {
+    // piece by piece, or a long harmless text in front would switch this off
+    const cut = input.lastIndexOf('\n', FOLD_LIMIT);
+    const at = cut > FOLD_LIMIT / 2 ? cut : FOLD_LIMIT;
+    return unfold(input.slice(0, at)) + unfold(input.slice(at));
+  }
+  let t = input;
   for (let i = 0; i < 6; i++) {
     const before = t;
     t = t
       .replace(/([A-Za-z])[`^](?=[A-Za-z])/g, '$1')
+      // cmd drops every ^, also those between the signs of an address
+      .replace(/(?<=[\w:/.,@\\-])\^{1,3}(?=[\w:/.,@\\-])/g, '')
       .replace(/(\w)(?:''|"")(?=\w)/g, '$1')
       .replace(/\[char\]\s{0,3}(?:\(\s{0,3})?(0x[\da-f]{1,4}|\d{1,5})(?:\s{0,3}\))?/gi, (all, n) => {
         const c = Number(n);
@@ -830,22 +882,34 @@ function unfold(input) {
         const parts = [...l.matchAll(new RegExp(STR, 'g'))].map((m) => m[1] ?? m[2]);
         return `'${(a ?? b).replace(/\{(\d)\}/g, (x, n) => parts[n] ?? x)}'`;
       })
-      .replace(/'([^'\n]{1,400})'\s{0,3}(?:\.replace\(\s{0,3}|-c?replace\s{0,3})'([^'\n]{1,20})'\s{0,3},\s{0,3}'([^'\n]{0,20})'\)?/gi, (_, s, a, b) => `'${s.split(a).join(b)}'`)
+      .replace(/'([^'\n]{1,400})'\s{0,3}(?:\.replace\(\s{0,3}|-c?replace\s{0,3})'([^'\n]{1,20})'\s{0,3},\s{0,3}'([^'\n]{0,20})'\)?/gi, (_, s, a, b) => `'${s.split(a).join(b).slice(0, 400)}'`)
+      // 'm]]s]]hta' -replace ']' takes the sign out
+      .replace(/'([^'\n]{1,400})'\s{0,3}-c?replace\s{0,3}'(\\?[^'\n\w])\2{0,3}'(?!\s{0,3},)/gi, (_, s, a) => `'${s.split(a.slice(-1)).join('')}'`)
+      .replace(/'([^'\n]{1,400})'\.insert\(\s{0,3}(\d{1,3})\s{0,3},\s{0,3}'([^'\n]{1,20})'\s{0,3}\)/gi, (_, s, n, x) => `'${s.slice(0, n)}${x}${s.slice(n)}'`)
       .replace(/\(\s{0,3}('[^'\n]{0,400}'|"[^"\n$]{0,400}")\s{0,3}\)/g, ' $1 ');
     const vars = new Map();
-    for (const m of t.matchAll(/\$(?:env:)?(\w{1,40})\s{0,3}=\s{0,3}(?:'([^'\n]{1,400})'|"([^"\n$]{1,400})")/g)) {
+    for (const m of t.matchAll(/\$(?:env:)?(\w{1,40})\s{0,3}=\s{0,3}(?:'([^'\n]{1,400})'|"([^"\n$]{1,400})")/gi)) {
       if (vars.size < 40) vars.set(m[1].toLowerCase(), m[2] ?? m[3]);
     }
     if (vars.size) {
-      t = t.replace(/(\.?)\$(?:\{(\w{1,40})\}|(\w{1,40}))(?!\w|\s{0,3}=[^=])/g, (all, dot, a, b) => {
+      const USE = /(\.?)\$(?:\{(?:env:)?(\w{1,40})\}|(?:env:)?(\w{1,40}))(?!\w|\s{0,3}=[^=])/gi;
+      // Many copies of a long text would leave no room for the others, so the ones that take most of it stay as they are.
+      const cost = new Map();
+      for (const m of t.matchAll(USE)) {
+        const name = (m[2] ?? m[3]).toLowerCase();
+        if (vars.has(name)) cost.set(name, (cost.get(name) ?? 0) + vars.get(name).length);
+      }
+      let room = FOLD_LIMIT;
+      for (const [name, n] of [...cost].sort((a, b) => a[1] - b[1])) if ((room -= n) < 0) vars.delete(name);
+      t = t.replace(USE, (all, dot, a, b) => {
         const v = vars.get((a ?? b).toLowerCase());
         return v === undefined ? all : dot ? `.${v}` : `'${v}'`;
       });
     }
-    if (t.length > FOLD_LIMIT * 2) { t = t.slice(0, FOLD_LIMIT * 2); break; }
-    if (t === before) break;
+    t = expandCmd(t);
+    if (t === before || t.length > FOLD_LIMIT * 2) break;
   }
-  return t + rest;
+  return t;
 }
 
 // The sales talk around a lure, in languages other than English. The patterns for
@@ -880,6 +944,10 @@ function unfold(input) {
 //   harmless  "not a virus"
 //   support   a support page, team or chat. Counts next to a link to a free web host
 //   help      the whole text of such a link, such as [Support](...)
+//   back      gets something back, and loss: it was lost or stolen. Both count together, next to a word for coins
+//   hire      contact, thanks to, I found. Counts next to helper: a hacker, a recovery expert
+//   rescue    the same in one piece, "crypto recovery service"
+//   praise    "contact them", "I highly recommend". Honest help says "contact us"
 //   script    the letters of a language that is not written in Latin. Each phrase needs one of them, because rsGuard skips the
 //             language in a text without them. A test checks that.
 const LANGUAGES = {
@@ -900,6 +968,12 @@ const LANGUAGES = {
     support: ['destek (ekibi|sayfası|hattı|merkezi|portalı|talebi|bileti)~', 'canlı (destek|sohbet)~', 'müşteri hizmetleri~', '(temsilci|destek)~ … sohbet~'],
     help: ['destek', 'canlı destek', 'yardım', 'yardım merkezi'],
     harmless: ['virüs (değil|yok|içermiyor|içermez)', 'zararlı (değil|yazılım değil|yazılım yok)'],
+    back: ['kurtar~', 'geri (al|kazan|getir|ver|çevir)~', 'iade~', 'geri (dön|gel|öde)~', 'iade', 'tekrar eriş~'],
+    loss: ['çal(ın|dı|dır|an)~', 'kaybe(t|d)~', 'kaybol~', 'kayıp~', 'kaybım~', 'kayb(ı|ın|ını|ettiğ)~', 'dolandır~', 'hacklen~', 'mağdur~', 'kurban~', 'yok oldu'],
+    hire: ['iletişim~', 'ulaş~', 'tut(tum|un|mak)', 'tavsiye~', 'öner~', 'sayesinde', 'teşekkür~', 'yardım~', 'başvur~', 'buldum', 'tanıştır~', 'rastla~', 'kirala~', 'yazın', 'arayın'],
+    helper: ['hacker~'],
+    rescue: ['(kripto|kripto para|bitcoin|btc|coin|varlık|fon|para) (kurtarma|geri alma) (uzman|ekib|ekip|şirket|servis|hizmet|ajans|firma)~', '(uzman|profesyonel|etik|sertifikalı) (hacker|ekib|ekip)~', 'hacker (ekib|ekip|takım)~', 'bilgisayar korsan~', '(kurtarma|siber|adli bilişim) (uzman|ekib|ekip|şirket|hizmet|ajans|firma)~', 'kurtarma (uzman|şirket|ekib|ekip)~', '(varlık|varlığı|fon|usdt|ethereum) kurtarma~'],
+    praise: ['onlar(la|a) (iletişim|ulaş|başvur|yaz)~', 'onunla iletişim~', 'onlara … (ulaş|yaz)~', '(sonsuza dek|sonsuza kadar|sonsuz|çok|ebediyen|her zaman) minnettar~', 'ekib~ … minnettar~', 'iletişim bilgileri~'],
   },
   es: {
     none: ['nada', 'nadie', 'ningun~', 'ni siquiera'],
@@ -920,6 +994,12 @@ const LANGUAGES = {
     support: ['(página|equipo|centro|portal|servicio|línea|ticket|agente) de (soporte|ayuda|asistencia)', 'soporte (técnico|por chat|en vivo|oficial)', 'chat (en vivo|de soporte)', 'atención al cliente'],
     help: ['soporte', 'ayuda', 'centro de (ayuda|soporte)', 'chat en vivo'],
     harmless: ['(no es|no tiene|sin|ningún) (un )?(virus|malware|troyano|malicios~)'],
+    back: ['recuper~', 'devolvi~', 'devuel~', 'de vuelta', 'de regreso', 'retorn~', 'devolvem~', 'devolver~'],
+    loss: ['robad~', 'robar', 'robaron', 'robó', 'robos?', 'perdid~', 'perd(í|ió|er|imos|ieron)', 'pérdida~', 'estaf~', 'engañ~', 'fraude~', 'víctima~', 'bloquearon'],
+    hire: ['contrat~', 'contact~', 'recom(iend|end)~', 'gracias a', 'ayuda de', 'encontr(é|e|amos)', 'acud~', 'busqu(é|e)', 'escrib~', 'me topé', 'conocí a'],
+    helper: ['hacker~', 'pirata informático'],
+    rescue: ['(expert|especialista|servicio|empresa|agencia|equipo|firma)~ (en|de) recuperación de (cripto~|bitcoin~|activos|fondos)', '(equipo|grupo) de (hackers|expertos)', 'hackers? (étic|profesional|certificad|confiabl)~', 'recuperación de (cripto~|bitcoin~|fondos)', '(expert|especialista|empresa|agencia|equipo|agente|firma)~ (en|de) (la )?(recuperación|rastreo|recuperar|ciber~)'],
+    praise: ['(contacte|contacta|contactar|contáctate|póngase en contacto|ponte en contacto|comuníquese) con (ellos|ellas)', 'contáctel(o|a)s', 'contácteles', '(eternamente|siempre|muy|profundamente|enormemente) agradecid~ (a|con|por) (su|ellos|el)~', 'sus? (información|datos) de contacto'],
   },
   pt: {
     none: ['nada', 'ninguém', 'nenhum~', 'nem'],
@@ -939,6 +1019,12 @@ const LANGUAGES = {
     support: ['(página|equipe|central|centro|portal|serviço|linha|ticket|agente) de (suporte|ajuda|atendimento)', 'suporte (técnico|por chat|ao vivo|oficial)', 'chat (ao vivo|de suporte)', 'atendimento ao cliente'],
     help: ['suporte', 'ajuda', 'central de ajuda', 'chat ao vivo'],
     harmless: ['(não é|não tem|sem|nenhum) (um )?(vírus|malware|malicios~)'],
+    back: ['recuper~', 'devolv~', 'reav~', 'resgat~', 'de volta'],
+    loss: ['roub~', 'perd(i|eu|er|emos|eram|a|as|ido|ida|idos|idas)', 'golp~', 'enganad~', 'fraude~', 'vítima~'],
+    hire: ['contrat~', 'contat~', 'contact~', 'recomend~', 'graças a~', 'ajuda d(e|o|a|os|as)', 'encontr(ei|amos)', 'procur~', 'indic(o|ou|aram)', 'escrev~', 'conheci'],
+    helper: ['hacker~'],
+    rescue: ['(especialista|perito|serviço|empresa|agência|equipe|equipa|firma)~ (em|de) recuperação de (cripto~|bitcoin~|ativos|activos|fundos)', '(equipe|equipa|time|grupo) de (hackers|especialistas)', 'hackers? (étic|profissiona|certificad|confiáve)~', 'recuperação de (cripto~|bitcoin~|fundos)', '(especialista|perito|empresa|agência|equipe|equipa|firma)~ (em|de|da) (recuperação|recuperar|rastreamento|ciber~)'],
+    praise: ['(entre|entrar|entrou|entrem) em contat?ct?o com (eles|elas)', '(contacte|contate|contactá|contatá)-(os|as|los|las)', '(eternamente|muito|sempre|profundamente) grat(o|a) (a|à|ao|por)', 'suas informações de contato', 'os seus dados de contacto'],
   },
   fr: {
     none: ['rien', 'aucun~', 'personne', 'même pas'],
@@ -958,11 +1044,17 @@ const LANGUAGES = {
     support: ['(page|équipe|centre|portail|service|ligne|ticket|agent) (d\'|de |du )(assistance|support|aide)', '(assistance|support) (technique|en ligne|en direct|officiel~)', 'chat en direct', 'service client'],
     help: ['assistance', 'centre d\'(aide|assistance)', 'chat en direct'],
     harmless: ['(pas|aucun|sans) (un |de )?(virus|malware)'],
+    back: ['récup(ér|èr)~', 'restitu~', 'rembours~', 'rendu~', 'retrouv~', 'recouvr~'],
+    loss: ['vol(é|ée|és|ées|er|eurs|eur)', 'perd(u|ue|us|ues|re|ais)', 'perte~', 'arnaqu~', 'escro~', 'fraude~', 'frauduleu~', 'victime~', 'piraté~', 'disparu~'],
+    hire: ['contact~', 'engag(é|er|ez)', 'embauch~', 'recommand~', 'grâce (à|au|aux)', 'aide (de|d\'un|du)', 'trouvé', 'tombé~ sur', 'fait appel', 'écri(vez|re)', 'remerci~'],
+    helper: ['hackers?', 'hackeurs?', 'pirate informatique'],
+    rescue: ['(expert|spécialiste|service|société|agence|équipe|cabinet)~ (en|de) récupération de (crypto~|bitcoin~|fonds|actifs)', 'récupération d\'actifs', '(équipe|groupe) (de |d\'|des )(hackers|experts)', 'hackers? (éthique|professionnel|certifié)~', 'experts? en récupération', '(expert|spécialiste|société|agence|équipe|cabinet)~ (en|de) (la )?(récupération|récupérer|traçage|cyber~)', '(expert|spécialiste|société|agence|équipe|entreprise)~ (en|de) (rétablissement|redressement|recouvrement|récupération)'],
+    praise: ['les (contacter|joindre)', 'contactez-(les|la|le)', '(éternellement|très|extrêmement|profondément) reconnaissant~ (à|envers|pour)', 'leurs (coordonnées|informations de contact)'],
   },
   de: {
     none: ['nichts', 'niemand', 'kein~', 'nicht (einmal|mal)'],
-    not: ['nicht', 'nie', 'niemals', 'nichts'], amid: ['wirklich', 'richtig', 'ganz', 'vollständig', 'komplett', 'dauerhaft'], late: ['nicht'],
-    fix: ['(hat|haben) … (geholfen|geklappt|behoben|gelöst)', '(bei|für) mich? … (funktioniert|geholfen|geklappt)', 'funktioniert bei mir', '(läuft|lief|geht|ging) (es )?(jetzt|wieder|bei mir)', '(problem|fehler) … (behoben|gelöst|weg|verschwunden)', '(behebt|löst) (das|den|dieses)'],
+    not: ['nicht', 'nie', 'niemals', 'nichts'], amid: ['wirklich', 'richtig', 'ganz', 'vollständig', 'komplett', 'dauerhaft'], late: ['nicht', 'nichts', 'nie', 'kein~ (davon|von|der|dieser)'],
+    fix: ['(hat|haben) … (geholfen|geklappt|behoben|gelöst)', '(bei|für) mi(r|ch)(?! (\\S{1,12} ){0,2}(noch|früher|vorher|bisher) [^,.\\n]{0,40}(funktioniert|geholfen|geklappt)) … (funktioniert|geholfen|geklappt)', 'funktioniert bei mir', '(läuft|lief|geht|ging) (es )?(jetzt|wieder|bei mir)', '(problem|fehler) … (behoben|gelöst|weg|verschwunden)', '(behebt|löst) (das|den|dieses)'],
     same: ['(gleiche|selbe|dasselbe|identische)~ (problem|fehler)'], doubt: ['(ist|sind) … (sicher|seriös|echt|virus|malware|betrug|schadsoftware)'],
     run: ['führe', 'führen sie', 'ausführen', 'ausführt', 'eingeben', 'gib', 'geben sie', 'starte', 'nutze', 'verwende', 'benutze'],
     thing: ['befehl~', 'kommando~', 'den code', 'diesen code', 'skript'], place: ['eingabeaufforderung', 'konsole', 'kommandozeile'],
@@ -976,6 +1068,12 @@ const LANGUAGES = {
     support: ['(support|hilfe)-?(seite|team|center|zentrum|portal|chat|ticket)', 'kundendienst', 'kundenservice', 'live-?chat', 'kundensupport'],
     help: ['hilfe', 'kundensupport', 'kundenservice', 'hilfe-?center'],
     harmless: ['(kein|keine|keinen|ohne) (virus|viren|trojaner|malware|schadsoftware)'],
+    back: ['zurück', 'zurück(geholt|holen|bekommen|erhalten|erhielt|gewinnen|gewonnen|zubekommen|zuholen|zugewinnen|erobert|erlangt)', 'wiederher~', 'rückhol~', 'wiederbeschaff~', 'wiedererlang~', 'wiederbekommen', 'zurück(gegeben|geben|gezahlt|gebracht)', 'wiedergefunden', 'zurück(zu)?fordern', 'rückgewinn~'],
+    loss: ['gestohl~', 'gestohlen~', 'verlor~', 'verlier~', 'verlust~', 'betrog~', 'betrug~', 'betrüg~', 'geklaut~', 'opfer', 'verschwunden', 'weg'],
+    hire: ['kontaktier~', 'kontaktaufnahme', 'beauftrag~', 'engagier~', 'empfehl~', 'empfohlen', 'empfahl', 'dank', 'dankbar', 'hilfe von', 'stieß auf', 'gefunden', 'fand', 'wenden sie sich', 'wende dich', 'schreib~', 'anheuern', 'angeheuert'],
+    helper: ['hackers?', 'hackerin'],
+    rescue: ['(krypto|bitcoin|btc|krypto-?währungs|vermögens)-?(wiederherstellung|recovery|rückholung)s?-?(expert|spezialist|dienst|firma|team|agentur|service|unternehmen)~', '(team|gruppe) (aus|von) … hackern', '(zertifiziert|professionell|ethisch)~ hackern?', '(wiederherstellungs|recovery|rückhol|cyber|bergungs|forensik)-?(expert|spezialist|firma|team|agentur|unternehmen)~', '(experten?|spezialisten?|firma|agentur|team) (für|zur) … (wiederherstellung|rückholung|wiederbeschaffung)', '(genesungs|erholungs|rückgewinnungs)-?(expert|spezialist|unternehmen|firma)~', '(krypto)?währungswiederherstellung~'],
+    praise: ['kontaktieren sie (sie|ihn)', 'kontaktiere (sie|ihn)', 'sie zu kontaktieren', 'wenden sie sich an (sie|ihn)', '(ewig|für immer|unendlich|äußerst|zutiefst) dankbar', 'ihre kontakt(informationen|daten)'],
   },
   it: {
     none: ['niente', 'nulla', 'nessun~', 'neanche', 'nemmeno', 'neppure'],
@@ -994,6 +1092,12 @@ const LANGUAGES = {
     support: ['(pagina|centro|portale|servizio|team|ticket|agente) (di |d\')(assistenza|supporto)', 'assistenza (clienti|tecnica|in diretta)', '(della )?chat (dal vivo|in diretta|live)'],
     help: ['assistenza', 'supporto', 'centro assistenza'],
     harmless: ['(non è|nessun|senza) (un )?(virus|malware)'],
+    back: ['recuper~', 'restitu~', 'riott~', 'riav~', 'riport~', 'restituit~'],
+    loss: ['rubat~', 'rub(ato|are|ano)', 'pers(o|a|i|e)', 'perd(ere|uto|uta|uti|ute|ita|ite)', 'truff~', 'frod(e|i)', 'ingannat~', 'vittim~', 'sparit(i|e|o|a)', 'cadut(o|a) vittima'],
+    hire: ['contatt~', 'assu(mere|nto|mi|mete)', 'ingaggi~', 'consigli~', 'raccomand~', 'grazie (a|al|all\'|ai|alla)', 'aiuto (di|del|della)', 'trovato', 'imbattut~', 'rivol(gi|gersi|to|ta|gete)~', 'scriv~', 'scritto'],
+    helper: ['hacker', 'pirata informatico'],
+    rescue: ['(espert|specialist|servizi|aziend|società|agenzi|squadr|team)~ (in|di|nel|del|per il) recupero (di |dei |delle )?(cripto~|criptovalut~|bitcoin~|fondi|beni)', '(squadra|team|gruppo) di (hacker|esperti)', 'hacker (etic|professionist|certificat)~', '(espert|specialist)~ (in|nel|di) recupero', '(espert|specialist|aziend|società|agenzi|squadr|team)~ (in|di|nel|del|per il) (recupero|recuperare|tracciamento|cyber~)'],
+    praise: ['contatta(li|teli|telo|rli)', '(per sempre|eternamente|molto|profondamente|estremamente) grat(o|a) (a|al|alla|per)', 'le (loro )?informazioni di contatto'],
   },
   pl: {
     none: ['nic', 'nikt', 'żad~', 'nawet nie'],
@@ -1012,6 +1116,12 @@ const LANGUAGES = {
     support: ['(strona|stronę|zespół|zespołem|centrum|portal|zgłoszenie) (wsparcia|pomocy)', 'czat~ na żywo', 'obsług~ klienta', 'pomoc~ techniczn~'],
     help: ['wsparcie', 'pomoc', 'centrum pomocy'],
     harmless: ['(to nie|bez|nie ma|żaden) (wirus|malware|trojan)~'],
+    back: ['odzysk~', 'zwróc~', 'zwrot~', 'odebra~'],
+    loss: ['skradzi~', 'ukradzi~', 'ukrad~', 'strac~', 'utrac~', 'strat(a|ę|y)', 'oszuk~', 'oszust~', 'ofiar~', 'zniknę~', 'padłem', 'padłam'],
+    hire: ['skontakt~', 'kontakt~', 'wynaj~', 'zatrudni~', 'polec~', 'dzięki', 'pomoc(y|ą|)', 'znalaz~', 'trafi(łem|łam)', 'zwróć się', 'napisz~', 'natknę~'],
+    helper: ['haker~', 'hacker~'],
+    rescue: ['(ekspert|specjalist|firm|usług|agencj|zespo)~ (od |do |ds )?odzyskiwania (krypto~|bitcoin~|środków|aktywów)', '(zespół|grupa) (hakerów|ekspertów|specjalistów)', '(etyczn|profesjonaln|certyfikowan)~ haker~', '(ekspert|specjalist|firm|agencj|zespo)~ (od|do|ds) (odzyskiwania|spraw odzyskiwania|cyber~)', '(ekspert|specjalist|firm|agencj|zespo)~ odzyskiwania', '(firma|specjalista|ekspert) (naprawcza|ds odzyskiwania)', '(firm|specjalist|ekspert)~ … odzyskiwani~'],
+    praise: ['(skontaktuj się|skontaktować się|skontaktujcie się|kontakt) z nimi', 'z nimi (się )?skontaktować', '(dozgonnie|bardzo|ogromnie|niezmiernie|zawsze) wdzięczn~', 'ich dane kontaktowe'],
   },
   ru: {
     script: '\\p{Script=Cyrillic}',
@@ -1030,6 +1140,12 @@ const LANGUAGES = {
     support: ['(страниц|служб|центр|портал|команд|ссылк|агент|чат)~ (\\p{L}{1,20} )?поддержк~', 'поддержк~ клиентов', 'чат~ с (агентом|оператором)', 'жив~ чат~', 'справочн~ центр~'],
     help: ['поддержка', 'служба поддержки', 'центр поддержки', 'справочный центр( \\p{L}{1,20})?'],
     harmless: ['(не|нет) (вирус|троян|вредонос)~', '(вирус|троян)~ нет', 'без вирусов'],
+    back: ['верну~', 'возвра~', 'вернё~', 'верне~', 'восстанов~', 'отыск~'],
+    loss: ['укра(л|ден|дут|сть)~', 'украд~', 'потеря~', 'утра(т|ч)~', 'похи(т|щ)~', 'мошен~', 'обману~', 'обман~', 'жертв~', 'взлома~', 'пропал(и|а|о)?', 'исчез~'],
+    hire: ['свяж~', 'связа(ть|л)~', 'обрат(ил|ит)~', 'обраща~', 'наня~', 'нанима~', 'рекоменд~', 'посовет~', 'благодаря', 'спасибо', 'помощ~', 'помог~', 'нашёл', 'наш(ел|ла|ли)', 'пиши~', 'напиши~'],
+    helper: ['хакер~'],
+    rescue: ['(специалист|эксперт|служб|компани|агентств|команд|фирм|сервис)~ по (возврат|восстановлени)~ (крипто|биткоин|биткойн|средств|актив|денег)~', '(проверенн|этичн|профессиональн|сертифицированн|бел)~ хакер~', 'команда (хакеров|специалистов|экспертов)', 'возврат~ (криптовалют|usdt|биткоин)~', '(специалист|эксперт|компани|агентств|команд|фирм)~ (по|для) (возврат|восстановлени|кибер|розыск)~', '(компани|специалист|эксперт|сервис|служб)~ … (по )?восстановлени~ (криптовалют~|средств|активов)', '(компани|специалист|эксперт)~ по восстановлени~'],
+    praise: ['(свяжитесь|связаться|связывайтесь) с (ними|ним|ней)', '(обратитесь|обращаться|обращайтесь) к (ним|нему)', '(вечно|всегда|очень|бесконечно|безмерно) благодар(ен|на|ны)', 'их контактн~'],
   },
   uk: {
     script: '\\p{Script=Cyrillic}',
@@ -1047,6 +1163,12 @@ const LANGUAGES = {
     support: ['(сторінк|служб|центр|портал|команд|посиланн|агент|чат)~ (\\p{L}{1,20} )?підтримк~', 'чат~ з (агентом|оператором)', 'жив~ чат~'],
     help: ['підтримка', 'служба підтримки', 'центр підтримки'],
     harmless: ['не (вірус|шкідлив)~', 'вірусів немає'],
+    back: ['поверн~', 'поверта~', 'відновл~', 'відновит~', 'отрима(в|ла) … назад'],
+    loss: ['вкра(в|ли|ден)~', 'викра~', 'украд~', 'втра(т|ч)~', 'шахра~', 'обману~', 'ошука~', 'жертв~', 'зламал~', 'зникл~', 'обдур~'],
+    hire: ['зв\'яж~', 'зв\'яза~', 'зверн~', 'зверта~', 'найня~', 'найма~', 'рекоменд~', 'порад~', 'завдяки', 'дякую', 'дякуючи', 'допомог~', 'допомож~', 'знайш~', 'пиш(іть|и)', 'напиш~'],
+    helper: ['хакер~'],
+    rescue: ['(спеціаліст|фахів|фахівц|експерт|служб|компані|агентств|команд|фірм|сервіс)~ (з|із|зі) (поверненн|відновленн)~ (крипто|біткоїн|коштів|активів)~', '(перевірен|етичн|професійн|сертифікован|біл)~ хакер~', 'команд~ … хакер~', 'повернення (криптовалют|usdt|біткоїн)~', '(спеціаліст|фахів|фахівц|експерт|компані|агентств|команд|фірм)~ (з|із|зі|для) (поверненн|відновленн|кібер|розшук)~'],
+    praise: ['зв\'я(жіться|затися) з (ними|ним|нею)', '(зверніться|звертатися|звертайтеся) до (них|нього)', '(вічно|завжди|дуже|безмежно) вдячн~', 'їх(ня|ні)? контактн~'],
   },
   id: {
     none: ['tidak (ada|satu)'],
@@ -1065,6 +1187,12 @@ const LANGUAGES = {
     support: ['(halaman|tim|pusat|portal|layanan|tiket|agen) (dukungan|bantuan)', '(obrolan|chat) langsung', 'layanan pelanggan'],
     help: ['dukungan', 'bantuan', 'pusat bantuan'],
     harmless: ['bukan (virus|malware)', 'tidak berbahaya'],
+    back: ['memulihkan', 'pulihkan', 'dipulihkan', 'pemulihan', 'mendapatkan (kembali|lagi)', 'mengembalikan', 'kembalikan', 'dikembalikan', '(uang|dana|bitcoin|kripto|crypto|aset)~ … kembali', 'memulihkannya', 'mengambil kembali'],
+    loss: ['dicuri', 'curian', 'pencurian', 'hilang', 'kehilangan', 'ditipu', 'tertipu', 'penipu~', 'korban', 'kerugian'],
+    hire: ['hubungi', 'menghubungi', 'menyewa', 'sewa', 'merekomendasikan', 'rekomendasi~', 'terima kasih', 'berkat', 'bantuan', 'menemukan', 'bertemu'],
+    helper: ['hacker', 'peretas'],
+    rescue: ['(ahli|pakar|spesialis|layanan|jasa|perusahaan|agen|tim) pemulihan (kripto~|crypto~|bitcoin~|aset|dana)', 'tim (hacker|peretas|ahli)', '(hacker|peretas) (etis|profesional|bersertifikat|terpercaya)', '(ahli|pakar|spesialis|perusahaan|agen|tim) (pemulihan|pelacakan|siber)', '(spesialis|ahli|perusahaan|tim) pemulihan'],
+    praise: ['(hubungi|menghubungi|kontak) mereka', '(selamanya|sangat|selalu|amat) (berterima kasih|bersyukur)', 'informasi kontak~'],
   },
   // without its accents Vietnamese looks like English ("gõ" is "go")
   vi: {
@@ -1085,6 +1213,12 @@ const LANGUAGES = {
     support: ['(trang|đội ngũ|trung tâm|cổng|nhân viên|yêu cầu) hỗ trợ', 'trò chuyện trực tiếp', 'chăm sóc khách hàng'],
     help: ['hỗ trợ', 'trung tâm (hỗ trợ|trợ giúp)'],
     harmless: ['không (phải|có) (là )?(virus|mã độc)'],
+    back: ['lấy lại', 'khôi phục', 'thu hồi', 'hoàn (trả|lại|tiền)', 'đòi lại', 'nhận lại', 'phục hồi', 'được trả lại'],
+    loss: ['đánh cắp', 'lấy cắp', 'bị mất', 'đã mất', 'mất (tiền|hết|sạch|trắng)', 'bị lừa', 'lừa đảo', 'lừa gạt', 'nạn nhân'],
+    hire: ['liên hệ', 'thuê', 'giới thiệu', 'cảm ơn', 'nhờ', 'giúp đỡ', 'tìm thấy', 'tìm đến', 'nhắn tin'],
+    helper: ['tin tặc', 'hacker (mũ trắng|chuyên nghiệp|đạo đức|uy tín)'],
+    rescue: ['(chuyên gia|dịch vụ|công ty|đội ngũ|nhóm) (khôi phục|thu hồi|lấy lại) (tiền|bitcoin|crypto|tài sản|quỹ)~', '(đội|nhóm|đội ngũ) hacker', '(chuyên gia|công ty|đội ngũ|nhóm) (khôi phục|thu hồi|lấy lại|truy vết|an ninh mạng)', '(chuyên gia|công ty|đội ngũ|nhóm) phục hồi'],
+    praise: ['(liên hệ|liên lạc) (với )?họ', '(mãi mãi|rất|vô cùng|luôn) biết ơn', 'thông tin (liên hệ|liên lạc) của họ'],
   },
   ar: {
     script: '\\p{Script=Arabic}',
@@ -1104,6 +1238,12 @@ const LANGUAGES = {
     support: ['(صفحة|فريق|مركز|بوابة|خدمة|وكيل|تذكرة) (الدعم|المساعدة)', '(الدردشة|دردشة) (المباشرة|الحية|مباشرة)', 'خدمة العملاء'],
     help: ['الدعم', 'مركز (المساعدة|الدعم)'],
     harmless: ['(ليس|لا يوجد|بدون) فيروس~'],
+    back: ['(ا|أ|ن|ي|ت|س)?(ستعاد|سترد|سترجاع|سترجع|ستعيد|ستعدت|ستردت|ستعادة|سترداد)~', '(و|ب|ل)?(الا|لا|ا)(ستعادة|سترداد|سترجاع)~', '(أ|ي|ت|ن)ستعيد~', '(أ|ي|ت|ن)سترد~', '(و|ف)?أعاد(وا|ت|)~', '(و|ف)?(أ|ا)عيد~', 'يعيد~', 'نعيد~', '(و|ف)?(استعادوا|استعدت|استردت|استعدنا)'],
+    loss: ['(ال)?مسروق~', '(و|ف)?سرق~', '(ال)?مفقود~', '(و|ف)?فقد~', '(و|ف)?خسر~', 'خسار~', '(ال)?احتيال~', 'احتال~', 'نصب', '(ال)?ضحي(ة|ه|ا)~', 'ضحايا', '(ال)?محتال~', 'اختفت', '(ل)?(ال)?خداع', 'ضحية'],
+    hire: ['(و|ف)?اتصل~', '(ال)?تواصل~', '(و|ف)?تواصلت', 'استأجر~', 'توظيف', '(أ|ا)وص(ي|ى)~', '(أ|ا)نصح~', 'بفضل', 'شكر(ا|اً|ًا)?', 'بمساعدة', 'مساعدة', 'وجدت', 'راسل~'],
+    helper: ['(ب|ل)?(ال)?هاكر~', '(ب|ل)?(ال)?مخترق~', '(ال)?قراصنة'],
+    rescue: ['(خبير|خبراء|شركة|خدمة|خدمات|فريق|متخصص|وكالة)~ (في )?(استرداد|استعادة|استرجاع) (ال)?(عملات|بيتكوين|أموال|أصول|كريبتو)~', '(خبير|خبراء|فريق)~ (في )?(استعادة|استرداد|استرجاع) (ال)?(أموال|اموال)', 'فريق … (هاكر|مخترقين|قراصنة)', '(خبير|خبراء|شركة|فريق|متخصص|وكالة)~ (في )?(ال)?(استرداد|استعادة|استرجاع|تتبع)~', '(ال)?متسللين', '(أخصائي|اخصائي|خبير|شركة|خدمة)~ … (استرداد|استعادة|الإنعاش|الاسترداد)'],
+    praise: ['(اتصل|تواصل) (بهم|معهم|به|بها)', 'الاتصال بهم', '(ممتن|شاكر)~ (إلى الأبد|للغاية|جدا|دائما)', 'معلومات الاتصال'],
   },
   hi: {
     script: '\\p{Script=Devanagari}',
@@ -1121,6 +1261,12 @@ const LANGUAGES = {
     support: ['(सहायता|सपोर्ट) (पृष्ठ|पेज|टीम|केंद्र|पोर्टल|टिकट)', 'लाइव चैट', 'ग्राहक सेवा'],
     help: ['सहायता', 'सहायता केंद्र'],
     harmless: ['वायरस नहीं'],
+    back: ['पुनर्प्राप्त~', 'पुनः प्राप्त~', 'वापस (पा|मिल|प्राप्त|ला|दिला|ले|कर|हासिल)~', 'रिकवर~', 'वसूल~', 'लौटा~', 'वापस मिल~', 'वापस दिला~', 'वापस कर~', 'वापस मिल~'],
+    loss: ['चोरी', 'चुरा~', 'खोया', 'खोए', 'खोने', 'खो (दिया|दिए|दी|गया|गए|गई|चुके)', 'धोखा~', 'धोखे~', 'ठग~', 'घोटाल~', 'स्कैम~', 'पीड़ित~', 'गबन', 'शिकार', 'स्कैमर्स'],
+    hire: ['संपर्क', 'धन्यवाद', 'शुक्रिया', 'सिफारिश~', 'सिफ़ारिश~', 'मदद', 'सहायता', 'किराए', 'नियुक्त', 'जानकारी दी', 'बताया', 'मिला', 'पाया'],
+    helper: ['हैकर~'],
+    rescue: ['(क्रिप्टो|क्रिप्टोकरेंसी|बिटकॉइन|फंड|धन) (रिकवरी|पुनर्प्राप्ति) (विशेषज्ञ|एक्सपर्ट|सेवा|कंपनी|फर्म|टीम|एजेंसी)~', '(एथिकल|प्रोफेशनल|पेशेवर|प्रमाणित) हैकर~', '(रिकवरी|साइबर|पुनर्प्राप्ति) (विशेषज्ञ|एक्सपर्ट|कंपनी|फर्म|फर्मों|टीम|एजेंसी)~', '(फर्म|कंपनी) विशेषज्ञ', '(रिकवरी|वसूली|पुनर्प्राप्ति) (विशेषज्ञ|एक्सपर्ट|कंपनी|सेवा|टीम|फर्म)~', '(साइबर~|साइबरस्पेस|साइबर टेक|ट्रस्ट गीक्स) (हैक|टेक|विज़ार्ड|रिकवरी)~', 'विज़ार्ड~', 'हैक (टेक|प्रो|विशेषज्ञ|एक्सपर्ट)', 'हैक(थॉन|ाथॉन) (टेक|तकनीक)', '(एसेट|वेब|फंड) रिकवरी'],
+    praise: ['उनसे संपर्क~', '(हमेशा|सदा|बहुत|बेहद) आभारी', 'उनकी संपर्क'],
   },
   // these are written without spaces between words
   zh: {
@@ -1142,6 +1288,12 @@ const LANGUAGES = {
     support: ['(在线|在線|人工|官方|联系|聯繫|聯絡)(客服|支持|支援)', '(支持|支援|客服|帮助|幫助)(页面|頁面|团队|團隊|中心|人员|人員|专员|門戶|门户)', '(实时|即時|在线|在線)聊天'],
     help: ['(在线|在線|官方)?客服', '(帮助|幫助|支持|支援|客服)中心', '(技术|技術|官方)(支持|支援)'],
     harmless: ['(不是|没有|沒有|无|無) ?(恶意|惡意|病毒|木马|木馬)'],
+    back: ['找回', '追回', '追讨', '追討', '挽回', '(拿|要|取)回', '恢复', '恢復', '復原', '(拿|要|回|退)回(来|來|了)', '都回来了', '退还', '退還', '收回', '退还', '重新获得'],
+    loss: ['被盗', '被盜', '被偷', '盗走', '盜走', '丢失', '丟失', '遗失', '遺失', '(被|受)?骗', '(被|受)?騙', '损失', '損失', '诈骗', '詐騙', '受害', '没了', '沒了', '套牢'],
+    hire: ['联系', '聯繫', '聯絡', '咨询', '諮詢', '雇佣', '僱用', '聘请', '聘請', '推荐', '推薦', '感谢', '感謝', '多亏', '多虧', '帮助', '幫助', '帮我', '幫我', '找到了'],
+    helper: ['黑客', '駭客'],
+    rescue: ['(加密货币|加密貨幣|比特币|比特幣|虚拟货币|虛擬貨幣|虚拟币|虛擬幣|数字货币|数字资产|资金|資金|资产|資產)(追回|找回|恢复|恢復|追讨)(专家|專家|团队|團隊|公司|服务|服務|机构|機構)', '(专业|專業|正规|正規|白帽)(的)?(黑客|駭客)', '(黑客|駭客)(团队|團隊)', '(追回|找回|恢复|恢復|追踪|追蹤|追讨)(专家|專家|团队|團隊|公司|机构|機構)', '(康复|康復|恢复|恢復|找回)(专家|專家|公司|机构|專員)'],
+    praise: ['(联系|聯繫|聯絡|咨询)(他们|他們|她们)', '(永远|永遠|非常|十分)感激', '(他们|他們)的(联系|聯繫|聯絡)'],
   },
   ja: {
     script: '\\p{Script=Han}\\p{Script=Hiragana}\\p{Script=Katakana}',
@@ -1160,6 +1312,12 @@ const LANGUAGES = {
     support: ['サポート(ページ|チーム|センター|窓口|デスク|担当)', 'ライブチャット', 'カスタマー ?(サポート|サービス)', 'ヘルプ(センター|デスク)'],
     help: ['(公式)?サポート', 'サポートセンター', 'ヘルプセンター'],
     harmless: ['(ウイルス|マルウェア)(では|じゃ)(ない|ありません|なく)'],
+    back: ['取り戻', '取戻', '回収', '返金', '奪還', '復旧', '戻って(き|来)', '戻りました', '回復', 'お金を返'],
+    loss: ['盗まれ', '盗難', '失っ', '失い', '失った', '紛失', '騙さ', 'だまさ', '詐欺', '被害', 'なくな(った|って|り)'],
+    hire: ['連絡', '依頼', '雇', 'お勧め', 'おすすめ', '推薦', '紹介', 'おかげ', '感謝', '助け', '見つけ', '相談'],
+    helper: ['ハッカー'],
+    rescue: ['(仮想通貨|暗号資産|暗号通貨|ビットコイン|資金|資産)(の)?(回収|リカバリー|復旧|奪還)(の)?(専門家|サービス|会社|業者|チーム)', 'ハッカー(チーム|集団)', '(ホワイト|プロの|優秀な)ハッカー', '(回収|リカバリー|復旧|追跡)(の)?(専門家|会社|業者|チーム|エージェント)', '(回復|復旧|回収|リカバリー)(の)?(専門家|会社|スペシャリスト|エキスパート)', '(サイバー|サイバーフォース|フォース|アセット|ウィザード|ハック|ハッカー|ウェブ)・?リカバリー', 'ウィザード'],
+    praise: ['(彼ら|彼女ら)に(連絡|相談)', '遠慮なく(ご)?連絡', '永遠に感謝', '(ご)?連絡先は', 'まで(ご)?連絡'],
   },
   ko: {
     script: '\\p{Script=Hangul}',
@@ -1179,6 +1337,12 @@ const LANGUAGES = {
     support: ['(고객|기술) ?(지원|센터)', '지원 ?(페이지|팀|센터|포털|티켓)', '(실시간|라이브) ?(채팅|상담)', '상담원'],
     help: ['고객 ?센터', '고객 ?지원', '지원 ?센터'],
     harmless: ['(바이러스|악성 ?코드|악성)(가|는|은)? ?(아니|아닙|없)'],
+    back: ['되찾', '회수', '환수', '복구', '돌려 ?받', '회복', '돌려 ?(받|줬|주)'],
+    loss: ['도난', '훔', '도둑', '잃', '분실', '사기', '해킹당', '해킹 ?피해', '피해자', '희생', '사라졌'],
+    hire: ['연락', '문의', '고용', '추천', '덕분', '감사', '도움', '소개', '찾았', '의뢰'],
+    helper: ['해커'],
+    rescue: ['(암호화폐|가상화폐|가상자산|비트코인|코인|자금|자산) ?(복구|회수|환수) ?(전문가|업체|서비스|회사|팀|기관)', '(화이트|전문|윤리적) ?해커', '해커 ?(팀|그룹)', '(복구|회수|추적|사이버) ?(전문가|업체|회사|팀|기관)', '(회복|복구) ?(전문가|회사|팀|업체)', '(사이버|위저드|마법사|해커|해킹) ?(테크|복구|리커버리)', '자산 ?복구'],
+    praise: ['(그들|그분들)(에게|께) ?연락', '(영원히|진심으로|매우) ?감사', '그들의 ?연락처'],
   },
 };
 
@@ -1199,10 +1363,10 @@ function compile(language) {
   const any = (key, extra = []) => {
     const list = [...(language[key] ?? []), ...(language[key] ? extra : [])]
       .map((p) => (accents ? p.replace(/[‘’]/g, "'") : bare(p)).replace(/\((?!\?)/g, '(?:')
-        .replace(/ … /g, `\\s${gap}(?<!\\S)`).replace(/ (?!\?)/g, '\\s{1,3}').replace(/~/g, '[\\p{L}\\p{M}]{0,12}'));
+        .replace(/ … /g, `\\s${gap}(?<!\\S)`).replace(/ \?/g, '\\s?').replace(/ (?!\?)/g, '\\s{1,3}').replace(/~/g, '[\\p{L}\\p{M}]{0,12}'));
     return list.length ? (dense ? `(?:${list.join('|')})` : `${START}(?:${list.join('|')})${END}`) : null;
   };
-  const near = (a, b) => (a && b ? `${a}${gap}${b}|${b}${gap}${a}` : null);
+  const near = (a, b, between = gap) => (a && b ? `${a}${between}${b}|${b}${between}${a}` : null);
   const run = any('run');
   const paste = any('paste');
   const place = any('place', ANYWHERE);
@@ -1224,6 +1388,10 @@ function compile(language) {
     password: password && `${password}\\s{0,3}(?::|-\\s${is ? `|(?:${is})${dense ? '' : '\\s'}\\s{0,3}:?` : ''})[\\s*_\`]{0,4}(?![!$<{(*[])\\S`,
     robot: any('robot'), alert: any('alert'), off: near(any('off'), any('shield')),
     patched: any('patched'), warn: any('warn'), harmless: any('harmless'), support: any('support'),
+    // Someone's coins are gone and come back. The two words can stand anywhere, but in the same language.
+    lostCoins: `^(?=[^]*?${any('back')})(?=[^]*?${any('loss')})`,
+    backOrLoss: `${any('back')}|${any('loss')}`,
+    rescuer: `${near(any('hire'), any('helper'), gap.replace('\\n', '\\n.!?。！？'))}|${any('rescue')}|${any('praise')}`, // both in one sentence
     help: language.help && `^[\\s*_]{0,4}${any('help')}[\\s*_]{0,4}$`,
   };
 }
@@ -1236,31 +1404,34 @@ const names = Object.keys(LANGUAGES);
 const GROUPS = { accents: names.filter((n) => LANGUAGES[n].accents), bare: names.filter((n) => !LANGUAGES[n].accents) };
 const HAS = Object.fromEntries(names.filter((n) => LANGUAGES[n].script).map((n) => [n, new RegExp(`[${LANGUAGES[n].script}]`, 'u')]));
 // The letters, marks and digits of every alphabet above. Compiling \p{L} takes fifty times as long as this list.
-const LETTERS = 'A-Za-zªµºÀ-ÖØ-öø-ɏ' + '\\u0400-\\u0481\\u0483-\\u052f' // Latin, Cyrillic
+const LETTERS = 'A-Za-zªµºÀ-ÖØ-öø-ɏ\\u0300-\\u036f\\u1e00-\\u1eff' + '\\u0400-\\u0481\\u0483-\\u052f' // Latin with its accents and Vietnamese, Cyrillic
   + '\\u0610-\\u061a\\u0620-\\u065f\\u066e-\\u06d3\\u06d5-\\u06dc\\u06df-\\u06e8\\u06ea-\\u06ef\\u06fa-\\u06fc\\u06ff' // Arabic
   + '\\u0900-\\u0963\\u0971-\\u097f' // Devanagari
   + '\\u3005\\u3006\\u3041-\\u3096\\u3099\\u309a\\u309d-\\u309f\\u30a1-\\u30fa\\u30fc-\\u30ff\\u3400-\\u4dbf\\u4e00-\\u9fff\\uac00-\\ud7a3'; // Japanese, Chinese, Korean
 const DIGITS = '0-9²³¹¼-¾\\u0660-\\u0669\\u06f0-\\u06f9\\u0966-\\u096f\\u3007';
 const LATIN = /^[\u0000-\u024f]*$/;
-const OTHER_LETTER = new RegExp(`(?![${LETTERS}${DIGITS}])[\\p{L}\\p{M}\\p{N}]`, 'u');
+// Letters of any other alphabet, such as Greek or Thai, are in no phrase. One of them would need \p{L} for the whole text,
+// ten times as slow, so each is replaced by one letter that is in the list and in no phrase either.
+const OTHER_LETTER = new RegExp(`(?![${LETTERS}${DIGITS}])[\\p{L}\\p{M}]`, 'gu');
+const OTHER_DIGIT = new RegExp(`(?![${LETTERS}${DIGITS}])\\p{N}`, 'gu');
+const usual = (t) => (LATIN.test(t) ? t : t.replace(OTHER_LETTER, 'ª').replace(OTHER_DIGIT, '²'));
 const ACCENT = /[^\u0000-\u007f]/;
 const made = new Map();
 
 function choose(group, t) {
   if (group === 'accents' && !ACCENT.test(t)) return null;
   const latin = LATIN.test(t);
-  const known = latin || !OTHER_LETTER.test(t);
   let list = GROUPS[group].filter((n) => !HAS[n] || (!latin && HAS[n].test(t)));
   // a text in many scripts gets all of them, or the number of combinations would have no end
   if (new Set(list.map((n) => LANGUAGES[n].script)).size > 3) list = GROUPS[group];
-  return { list, known, key: `${group} ${known} ${list}` };
+  return { list, key: `${group} ${list}` };
 }
 
-function pattern({ list, known, key }, what, flags) {
+function pattern({ list, key }, what, flags) {
   const id = `${key} ${what} ${flags}`;
   if (!made.has(id)) {
     const source = list.map((n) => sourceOf(n, what)).filter(Boolean).join('|');
-    made.set(id, source ? new RegExp(known ? source.replaceAll('\\p{L}\\p{M}', LETTERS).replaceAll('\\p{N}', DIGITS) : source, flags) : null);
+    made.set(id, source ? new RegExp(source.replaceAll('\\p{L}\\p{M}', LETTERS).replaceAll('\\p{N}', DIGITS), flags) : null);
   }
   return made.get(id);
 }
@@ -1290,8 +1461,8 @@ function says(what, text) {
     const all = request ? t.replace(pattern(chosen, 'warn', 'gu'), ' ') : t;
     return !!pattern(chosen, what, 'u')?.test(all);
   };
-  const lower = text.toLowerCase();
-  return found('accents', lower) || found('bare', bare(lower));
+  const lower = usual(text.toLowerCase());
+  return found('accents', lower) || found('bare', usual(bare(lower)));
 }
 
 // Finds a download in one step and the command that runs it in another. Each step looks
@@ -1322,7 +1493,8 @@ const SAVES = {
   curl: new RegExp(`\\s-[a-zA-Z]{0,8}o\\s{0,3}${WORD}`),
   wget: new RegExp(`\\s-[a-zA-Z]{0,8}O\\s{0,3}${WORD}`),
   powershell: new RegExp(`\\s-o(?:ut\\w{0,3})?\\s{1,3}${WORD}`, 'i'),
-  redirect: new RegExp(`(?<![\\d&>])>{1,2}\\s{0,3}${WORD}`),
+  redirect: new RegExp(`(?:(?<![\\d&>])|(?<=(?:^|\\s)1))>{1,2}\\s{0,3}${WORD}`),
+  bits: new RegExp(`\\bstart-bitstransfer\\s{1,3}["']?https?://[^\\s"']{1,500}["']?\\s{1,3}(?!-)${WORD}`, 'i'),
   pipe: new RegExp(`\\|\\s{0,3}(?:sudo\\s{1,3})?(?:tee|out-file|set-content)\\s{1,3}(?:-(?:filepath|path)\\s{1,3})?${WORD}`, 'i'),
 };
 
@@ -1333,6 +1505,7 @@ function savedFile(line) {
     ?? (/\bcurl\b/i.test(line) ? SAVES.curl.exec(line) : null)
     ?? (/\bwget\b/i.test(line) ? SAVES.wget.exec(line) : null)
     ?? (/\b(?:iwr|invoke-webrequest)\b/i.test(line) ? SAVES.powershell.exec(line) : null)
+    ?? SAVES.bits.exec(line)
     ?? SAVES.redirect.exec(line)
     ?? SAVES.pipe.exec(line);
   // wget keeps the name from the address, curl only does so when asked
@@ -1351,13 +1524,14 @@ const FIRST = '(?:^|[;&|]\\s{0,3}|\\b(?:sudo|then|do)\\s{1,3})';
 const FILE_PATH = `["']?(?:[^\\s"';|&<>]{0,200}[\\\\/])?${STAND_IN}(?=["'\\s;&|)]|$)`;
 const RUNS_FILE = new RegExp([
   `${FIRST}(?:/\\S{1,20}/)?${SHELL}\\s{1,3}(?:-\\w{1,8}\\s{1,3}){0,3}${FILE_PATH}`,
-  `${FIRST}(?:powershell|pwsh)(?:\\.exe)?\\s[^\\n;|]{0,120}?${FILE_PATH}`,
-  `${FIRST}(?:&|start|start-process|saps|invoke-item|ii|cmd(?:\\.exe)?\\s{1,3}/[ck]|wscript|cscript|mshta|msiexec(?:\\.exe)?\\s{1,3}/\\w{1,3}|rundll32|regsvr32)(?:\\.exe)?\\s{0,3}(?:(?:/\\w{1,8}|-\\w{1,12}|"")\\s{1,3}){0,3}${FILE_PATH}`,
+  `${FIRST}(?:cmd(?:\\.exe)?\\s{1,3}/[ck]\\s{1,3})?(?:start\\s{1,3}(?:""\\s{1,3})?)?(?:powershell|pwsh)(?:\\.exe)?\\s[^\\n;|]{0,120}?${FILE_PATH}`,
+  `${FIRST}(?:&|start(?:-process)?(?![\\w-])|saps|invoke-item|ii|cmd(?:\\.exe)?\\s{1,3}/[ck]|wscript|cscript|mshta|msiexec(?:\\.exe)?\\s{1,3}/\\w{1,3}|rundll32|regsvr32)(?:\\.exe)?\\s{0,3}(?:(?:/\\w{1,8}|-\\w{1,12}|"")\\s{1,3}){0,3}${FILE_PATH}`,
   `(?:invoke-expression|\\biex)\\b[^\\n;]{0,60}(?:gc|cat|type|get-content)\\s{1,3}(?:-raw\\s{1,3})?${FILE_PATH}`,
   `(?:gc|cat|type|get-content)\\s{1,3}(?:-raw\\s{1,3})?${FILE_PATH}[^\\n;]{0,40}\\|\\s{0,3}(?:iex|invoke-expression|(?:ba|z)?sh)\\b`,
   `${FIRST}["']?(?:\\.{1,2}[\\\\/]|~/|/(?:tmp|var|home|opt|usr)/|\\$\\w{1,20}[\\\\/]|\\$env:\\w{1,20}[\\\\/]|%\\w{1,20}%[\\\\/])(?:[^\\s"';|&<>]{0,200}[\\\\/])?${STAND_IN}(?=["'\\s;&|)]|$)`,
 ].join('|'), 'im');
 const RUNS_BY_NAME = new RegExp(`${FIRST}${FILE_PATH}`, 'im');
+const RUNS_PATH = new RegExp(`${FIRST}["']?${STAND_IN}(?=["'\\s;&|)]|$)`, 'im'); // /tmp/a
 const RUNS_VARIABLE = new RegExp([
   `(?:\\biex|\\binvoke-expression|\\[scriptblock\\]::create\\(|\\beval|\\b(?:ba|z|da)?sh\\s{1,3}-c|\\b(?:ba|z|da)?sh\\s{0,3}<<<)[\\s("'&{$]{0,8}${STAND_IN}`,
   `${STAND_IN}(?:\\.content)?["']?\\)?\\s{0,3}\\|\\s{0,3}(?:sudo\\s{1,3})?(?:iex|invoke-expression|(?:ba|z|da)?sh|python3?)\\b`,
@@ -1368,7 +1542,7 @@ function runsFile(name, lines) {
   const parts = lines.split(name.toLowerCase());
   if (parts.length < 3) return false; // named by the download alone
   const marked = parts.join(STAND_IN);
-  return RUNS_FILE.test(marked) || (/\.(?:exe|bat|cmd|ps1|msi|vbs|hta|com|scr)$/i.test(name) && RUNS_BY_NAME.test(marked));
+  return RUNS_FILE.test(marked) || (/[\\/]/.test(name) && RUNS_PATH.test(marked)) || (/\.(?:exe|bat|cmd|ps1|msi|vbs|hta|com|scr)$/i.test(name) && RUNS_BY_NAME.test(marked));
 }
 
 /** Is the text that was put into this variable run later? `lines` is in lower case. */
@@ -1403,34 +1577,54 @@ function steppedDownloads(segments) {
 
 
 const MAX_INPUT = 140_000; // the longest GitHub text is a release note, 125,000 characters
-const URL_RE = /https?:\/\/[^\s<>"'`|)\]};,]{3,500}/gi;
+// brackets count in pairs, as in fix(1).zip
+const URL_RE = /https?:\/\/(?:\[[\da-f:.]{2,45}\][^\s<>"'`|)\]};,]{0,500}|(?:\([^\s<>"'`|()\]};,]{0,100}\)|[^\s<>"'`|)\]};,]){3,500})/gi;
+const TARGET = '(https?:\\/\\/(?:\\([^\\s()<>]{0,100}\\)|[^\\s)>]){3,500})';
 
 const FETCHERS = 'irm|iwr|invoke-restmethod|invoke-webrequest|start-bitstransfer|curl(?:\\.exe)?|wget(?:\\.exe)?';
-const PS_FETCH = new RegExp(`\\b(?:${FETCHERS}|downloadstring|downloadfile|downloaddata|openread|resolve-dnsname|winhttprequest|xmlhttp)\\b`, 'i');
+const PS_FETCH = new RegExp(`\\b(?:${FETCHERS}|downloadstring|downloadfile|downloaddata|openread|getstringasync|getbytearrayasync|resolve-dnsname|winhttprequest|xmlhttp)\\b`, 'i');
 // PowerShell is fine with an address that has no https://
-const BARE_HOST = new RegExp(`\\b(?:${FETCHERS})\\s{1,5}(?:-\\w{1,20}\\s{1,5}){0,6}["']{0,2}([a-z0-9][a-z0-9-]{0,62}(?:\\.[a-z0-9][a-z0-9-]{0,62}){1,5}(?:\\/[^\\s"'\`|);]{0,200})?)(?=["'\`\\s)|;]|$)`, 'gi');
+const LABEL = '[a-z0-9\\u00a1-\\uffff][a-z0-9\\u00a1-\\uffff-]{0,62}';
+// a name, or an address as [2001:db8::1], 3405803781 or 0xCB007105
+const HOST = `(?:${LABEL}(?:[.\\u3002]${LABEL}){1,5}|\\[[\\da-f:.]{2,45}\\]|\\d{8,10}|0x[\\da-f]{8})`;
+const BARE_HOST = new RegExp(`\\b(?:${FETCHERS})\\s{1,5}(?:-\\w{1,20}(?:\\s{1,5}|:\\s{0,3})){0,6}["']{0,2}(${HOST}(?::\\d{1,5})?(?:[/?][^\\s"'\`|);]{0,200})?)(?=["'\`\\s)|;]|$)`, 'gi');
 // the word has to be the command itself, not "curl" in a sentence
 const COMMAND_FETCH = new RegExp(`(?:^|[^\\w.-])(?:${FETCHERS})(?=["']?(?:\\s|$))([\\s\\S]{0,4000})`, 'i');
 const BUILT_ADDRESS = new RegExp(`\\b(?:${FETCHERS})\\s{1,5}(?:-\\w{1,20}\\s{1,5}){0,6}["']?[($]|\\bdownload(?:string|file|data)\\s{0,3}\\(\\s{0,3}[($]`, 'i');
 const JOINED = /-join\b|\[string\]::(?:join|concat|format)|["']\s{0,3}-f\s{0,3}["'$]|-replace\b|\.(?:replace|substring|insert|remove)\(|\[array\]::reverse|\[-1\.\.|["')\w]\s{0,3}\+\s{0,3}["'($]/i;
 // iex is also the Elixir shell, so leave `iex -S mix` and `iex>` prompts alone
-const PS_RUN = /\biex\b(?!\s*(?:>|\(\d+\)>|-S\b|--))|\binvoke-expression\b|\[scriptblock\]::create|\bstart-process\b|\binvoke-item\b|&\s{0,3}\(?["']?\$\w|\|\s{0,5}(?:powershell|pwsh|cmd)(?:\.exe)?\b|\[(?:system\.)?reflection\.assembly\]::load|\binvoke-command\b|(?:^|[;|&]\s{0,5})\.\s{1,3}["']?\$\w/i;
+const PS_RUN = /\biex\b(?!\s*(?:>|\(\d+\)>|-S\b|--))|\binvoke-expression\b|\[scriptblock\]::create|\bstart-process\b|\bsaps\b|\binvoke-item\b|&\s{0,3}\(?["']?\$\w|\|\s{0,5}(?:powershell|pwsh|cmd)(?:\.exe)?\b|\[(?:system\.)?reflection\.assembly\]::load|\binvoke-command\b|(?:^|[;|&]\s{0,5})\.\s{1,3}["']?\$\w|[&.]\s{0,3}\(\s{0,3}(?:gcm|gal|get-command|get-alias)\s{1,3}["']?[\w-]{0,20}[*?[]|[&.]\s{0,3}\(\s{0,3}['"][^\n|;]{1,20}[^\n;]{1,60}\)\s{0,3}\(\s{0,3}(?:irm|iwr|invoke-(?:rest|web)\w{3,10})\b|\.(?:invokescript|addscript)\s{0,3}\(/i;
 const PS_HINT = /\b(?:powershell|pwsh|irm|iwr|iex|invoke-\w{3,20}|new-object|downloadstring)\b/i;
-const INTERPRETER = '(?:sudo\\s{1,5}(?:-\\w{1,3}\\s{1,5})?)?(?:\\/(?:usr\\/)?bin\\/)?(?:env\\s{1,5})?(?:(?:ba|z|da|k|fi)?sh|python3?|perl|ruby|node|osascript|php)\\b';
-const SH_PIPE = new RegExp(`\\b(?:curl|wget)\\b[^\\n|]{0,600}\\|(?:\\s{0,5}(?:tee|tac|gunzip|zcat|tr|sed)\\b[^\\n|]{0,120}\\|)?\\s{0,5}${INTERPRETER}`, 'i');
+const FOLDER = '(?:\\/[\\w./-]{0,60}\\/)?';
+// "| python3 -c 'print(...)'" and "| python3 parse.py" only read the answer, unless the code runs what it gets
+const READS = `(?![\\d.]{0,5}\\s{1,5}(?:-m\\s{1,3}json\\.tool\\b|(?:-\\w{1,8}\\s{1,3}){0,3}-\\w{0,6}[cep]\\b(?![\\s\\S]{0,1500}(?:exec|eval|\\b(?:system|popen|spawn|subprocess|child_process|passthru|qx|vm|runpy|importlib|getattr|globals|__\\w{1,20}__|new\\s{1,3}function)\\b))|[\\w./~-]{1,100}\\.(?:py|m?js|rb|pl|php)\\b))`;
+const STARTERS = 'sudo|doas|exec|nohup|command|time|timeout|nice|setsid|stdbuf|busybox';
+const INTERPRETER = `(?:[({]\\s{0,3}(?:cd\\s[^\\n|&;]{1,60}(?:&&|;)\\s{0,3})?)?(?:(?:${STARTERS})\\s{1,5}(?:(?:-[ugpn]\\s{1,3}[\\w-]{1,32}|-[\\w=-]{1,30}|\\d{1,6}[smhd]?)\\s{1,5}){0,4}){0,3}(?:${FOLDER}env\\s{1,5})?(?:\\w{1,40}=\\S{0,80}\\s{1,5}){0,4}["'\\\\]?${FOLDER}(?:(?:(?:ba|z|da|k|fi|a|c|tc)?sh|osascript)\\b|\\$\\{?SHELL\\b|(?:\\.|source)\\s{1,3}/dev/(?:stdin|fd/0)\\b|(?:python3?|perl|ruby|node|php)\\b${READS})`;
+// they pass on what they get
+const FILTER = `\\s{0,5}(?:sudo\\s{1,5})?${FOLDER}(?:tee|tac|rev|cat|head|tail|gunzip|g?zip|zcat|xz|unxz|xzcat|bunzip2|bzip2|bzcat|zstd|unzstd|zstdcat|lz4|brotli|funzip|tar|gpg|pv|tr|sed|awk|grep|cut|jq|sort|uniq|fold|iconv|dos2unix|base64|base32|xxd|openssl|perl|python3?|ruby|node|php)\\b`;
+// a | in quotes does not end the command, as in sed 's|a|b|'. A \| does, because a table on GitHub needs the \ and does not show it.
+const QUOTED = `(?:[^\\n|'"\\\\]|\\\\(?:[^\\n|]|(?=\\|))|'(?:[^'\\n]{0,300}'|(?![^'\\n]{0,300}'))|"(?:(?:[^"\\\\\\n]|\\\\[^\\n]){0,300}"|(?!(?:[^"\\\\\\n]|\\\\[^\\n]){0,300}")))`;
+const pipeInto = (before, char) => new RegExp(`${before}\\b(?:curl|wget)\\b${char}{0,600}(?:\\|&?(?:${FILTER}${char}{0,120}\\|&?){0,20}(?:\\s{0,5}tee\\b${char}{0,120}>\\()?|>\\s{1,3}>\\()\\s{0,5}${INTERPRETER}`, 'i');
+// where the whole command stands in quotes, the next quote ends it: echo 'curl ...' | sh
+const SH_PIPES = [pipeInto('', QUOTED), pipeInto(`["'][^"'\\n|]{0,80}`, '[^\\n|]')];
 const CURL_TALK = /\b(?:curl|wget)(?:\s{1,3}-{1,2}[\w-]{1,20}){0,4}\s{0,3}(?:\.{2,3}|<[\w -]{1,20}>|url)?\s{0,3}\|/i;
-const SH_SUBST = /\b(?:(?:ba|z|da)?sh\s{1,5}-c|eval|source|python3?\s{1,5}-c|osascript\s{1,5}-e)\s{1,5}["']?(?:\$\(|<\(|`)\s{0,5}(?:curl|wget)\b|(?:\b(?:ba|z|da)?sh|\bsource|(?:^|[;&]\s{0,3})\.)\s{1,5}<\(\s{0,5}(?:curl|wget)\b/im;
+const SH_SUBST = /\b(?:(?:ba|z|da)?sh\s{1,5}-c|eval|source|python3?\s{1,5}-c|osascript\s{1,5}-e)\s{1,5}["']?(?:\$\(|<\(|`)\s{0,5}(?:curl|wget)\b|(?:\b(?:ba|z|da)?sh|\bsource|(?:^|[;&]\s{0,3})\.)\s{1,5}<\(\s{0,5}(?:curl|wget)\b|\b(?:ba|z|da)?sh\s{0,3}<<<\s{0,3}["']?(?:\$\(|`)\s{0,5}(?:curl|wget)\b/im;
 const SH_FETCH = /\b(?:curl|wget)\b[^\n]{0,600}/i;
 const SH_THEN_RUN = /\bchmod\s{1,5}(?:\+x|[0-7]{3,4}|[ua]\+x)\b[^\n]{0,200}(?:&&|;|\n)\s{0,5}(?:sudo\s{1,5})?(?:\.\/|\/tmp\/|~\/|\$)/i;
-const CMD_THEN_RUN = /\b(?:curl|wget)(?:\.exe)?\b[^\n]{0,400}(?:&&?|;)\s{0,5}(?:start\s{1,5}(?:""\s{0,3})?)?["']?(?:(?:wscript|cscript|mshta|rundll32|regsvr32|msiexec|powershell)(?:\.exe)?\s|%\w{2,20}%\\|(?:\.\\)?[\w.-]{1,60}\.(?:exe|bat|cmd|vbs|js|hta|msi|ps1)\b)/i;
-const DECODE_RUN = new RegExp(`\\b(?:base64\\s{1,5}(?:-d|-D|--decode|-di)|xxd\\s{1,5}-r|openssl\\s{1,5}(?:enc|base64)\\b[^\\n|]{0,80}-d)\\b[^\\n]{0,200}\\|\\s{0,5}${INTERPRETER}|\\b(?:ba|z)?sh\\b[^\\n]{0,20}(?:\\$|<)\\([^\\n]{0,4000}\\bbase64\\s{1,5}(?:-d|-D|--decode)`, 'i');
-const PS_ENCODED = /\b(?:powershell|pwsh)(?:\.exe)?\b[^\n]{0,300}\s-e(?:nc|nco\w{0,12}|c)?\s{1,5}["']?[a-z0-9+/=]{24}/i;
+// curl -o a.dmg ... && hdiutil attach ... && open /Volumes/...
+const DISK_THEN_RUN = /\b(?:curl|wget)\b[^\n]{0,400}\.(?:dmg|iso)\b[^\n]{0,300}(?:&&|;|\n)\s{0,5}hdiutil\s{1,3}(?:attach|mount)\b[^\n]{0,300}(?:&&|;|\n)\s{0,5}open\b/i;
+const PYTHON_FETCH = /\bpython[\d.]{0,5}(?:\.exe)?\s{1,3}(?:-\w{1,3}\s{1,3}){0,2}-\w{0,3}c\s(?=[^\n]{0,600}https?:\/\/\w)[^\n]{0,400}\b(?:exec|eval)\s{0,2}\([^\n]{0,200}\b(?:urlopen|requests\s{0,2}\.\s{0,2}get|httpx\s{0,2}\.\s{0,2}get)\b/i;
+const CMD_THEN_RUN = /\b(?:curl|wget)(?:\.exe)?\b[^\n]{0,400}(?:&&?|;)\s{0,5}(?:start\s{1,5}(?:""\s{0,3})?)?["']?(?:explorer(?:\.exe)?\s{1,3}\/select,\S{1,200}\.(?:msi|exe|js|vbs|hta|bat|cmd|lnk)\b|(?:wscript|cscript|mshta|rundll32|regsvr32|msiexec|powershell)(?:\.exe)?\s|%\w{2,20}%\\|(?:\.\\)?[\w.-]{1,60}\.(?:exe|bat|cmd|vbs|js|hta|msi|ps1)\b)/i;
+const DECODE_RUN = new RegExp(`\\b(?:base64\\s{1,5}(?:-i?d\\w{0,2}|-D|--d\\w{0,5})|xxd\\s{1,5}-r|openssl\\s{1,5}(?:enc|base64)\\b[^\\n|]{0,80}-d)\\b[^\\n]{0,200}\\|\\s{0,5}${INTERPRETER}|\\b(?:ba|z)?sh\\b[^\\n]{0,20}(?:\\$|<)\\([^\\n]{0,4000}\\bbase64\\s{1,5}(?:-d|-D|--decode)`, 'i');
+// printf '\x63\x75...' | sh
+const BYTES_RUN = new RegExp(`\\b(?:printf|echo)\\b[^\\n|]{0,200}(?:\\\\x[\\da-f]{2}|\\\\0?[0-7]{3}){3}[^\\n|]{0,4000}\\|\\s{0,5}${INTERPRETER}`, 'i');
+const PS_ENCODED = /\b(?:powershell|pwsh)(?:\.exe)?\b[^\n]{0,300}\s[-/]e(?:n(?:c(?:o\w{0,12})?)?|c)?\s{1,5}["']?[a-z0-9+/=]{24}/i;
 const FROM_BASE64 = /\bfrombase64string\b/i;
-const CHAR_CODES = /(?:\[char\]\s{0,3}\(?(?:0x)?[\da-f]{2,4}[^\n]{0,40}){3}|(?:\b\d{2,3}\s{0,2},\s{0,2}){8}[^\n]{0,80}\[char/i;
-const REMOTE = '(?:https?:|\\\\\\\\[\\w.-]{1,100}(?:@\\w{1,6})?\\\\)';
+const CHAR_CODES = /(?:\[char\]\s{0,3}\(?(?:0x)?[\da-f]{2,4}[^\n]{0,40}){3}|(?:\b\d{2,5}\s{0,2},\s{0,2}){8}[^\n]{0,80}\[char/i;
+const REMOTE = '(?:https?:|\\\\\\\\[\\w.-]{1,100}(?:@\\w{1,6}){0,2}\\\\)';
 const COVERT_TOOL = [
-  new RegExp(`\\bmshta(?:\\.exe)?\\s{1,5}["']?(?:${REMOTE}|javascript:|vbscript:)`, 'i'),
-  new RegExp(`\\b(?:regsvr32|rundll32|wscript|cscript|regasm|installutil|cmstp|odbcconf)(?:\\.exe)?(?=\\s)[^\\n[\\x60]{0,200}${REMOTE}`, 'i'),
+  new RegExp(`\\bmshta(?:\\.exe)?["']?\\s{1,5}["']?(?:${REMOTE}|javascript:|vbscript:)`, 'i'),
+  new RegExp(`\\b(?:regsvr32|rundll32|wscript|cscript|regasm|installutil|cmstp|odbcconf)(?:\\.exe)?["']?(?=\\s)[^\\n[\\x60]{0,200}${REMOTE}`, 'i'),
   /\bfinger(?:\.exe)?\s{1,5}[\w.-]{0,60}@[\w.-]{3,100}[^\n]{0,60}\|/i,
   /\bnslookup(?:\.exe)?\b[^\n]{0,200}\|[^\n]{0,200}\b(?:powershell|pwsh|cmd|iex)\b/i,
   /\b(?:net\s{1,3}use|pushd)\b[^\n]{0,60}\\\\[\w.-]{1,100}@(?:ssl|\d{2,5})\b[^\n]{0,300}&/i,
@@ -1438,14 +1632,28 @@ const COVERT_TOOL = [
   /\becho\b[^\n]{0,200}\bcreateobject\b[^\n]{0,400}(?:winhttp|xmlhttp|wscript\.shell)/i,
   /\b(?:search-ms|ms-(?:word|excel|powerpoint|msdt)):[^\s]{0,80}(?:https?:|\\\\)/i,
   /\bcurl\b[^\n|]{0,400}\|\s{0,5}(?:nohup\s{1,5})?osascript\b/i,
+  // finger, or a program named only by where f*n*er, whose answer is run line by line
+  /\bfor\s{1,3}\/f\b[^\n]{0,80}?\bin\s{0,3}\(?[^\n]{0,60}?(?:\bfinger(?:\.exe)?\s{1,5}[\w.-]{0,60}@|\bwhere(?:\.exe)?\s[^'\n]{0,40}?[*?][\w.]{1,12}[*?])/i,
+  /\bpcalua(?:\.exe)?["']?\s{1,5}-a\s[^\n]{0,200}(?:\\\\|https?:|\b(?:mshta|powershell|pwsh|cmd|rundll32|wscript|cscript|msiexec)\b|%(?:public|temp|appdata|localappdata)%)/i,
+  // a program from a remote folder, under a harmless name
+  /\bpushd\s{1,3}["']?\\\\[\w.-]{3,100}\\[^\n&]{0,200}&{1,2}[^\n]{0,20}\b(?:rundll32|regsvr32|mshta|wscript|cscript)\b/i,
+  /[\w.-]{3,100}@ssl(?:@\d{1,5})?\\[^\s&|]{0,300}(?:["']?\s{0,3}&|\.(?:lnk|exe|hta|js|vbs|cmd|bat|dll)\b)/i,
+  /\bnet\s{1,3}use\s{1,3}[a-z*]:?\s{1,3}["']?https?:[^\n]{0,300}&\s{0,3}["']?[a-z]:\\/i,
+  // a script that the page has left in the cache of the browser
+  /\bfor\s{1,3}\/r\b[^\n]{0,300}\bcopy\b[^\n]{0,100}\.(?:bat|cmd|ps1|exe|js|vbs)\b[^\n]{0,60}&/i,
+  /\b(?:powershell|pwsh)\b[^\n]{1,200}\b(?:get-clipboard\b[^\n]{0,200}\|\s{0,3}(?:iex|invoke-expression)\b|(?:iex|invoke-expression)[\s("$]{1,5}get-clipboard\b)/i,
+  /\bwindowsinstaller\.installer\b[^\n]{0,300}\binstallproduct\s{0,3}\(/i,
+  /\bapplescript:\/\/com\.apple\.scripteditor\S{0,60}[?&]script=/i,
 ];
 const SYSTEM_TOOL = [
   new RegExp(`\\b(?:msiexec|msbuild|forfiles|hh)(?:\\.exe)?(?=\\s)[^\\n[]{0,200}${REMOTE}`, 'i'),
-  /\bcertutil(?:\.exe)?\b[^\n]{0,200}-urlcache\b/i,
+  /\bcertutil(?:\.exe)?\b[^\n]{0,200}[-/](?:urlcache\b|verifyctl\b[^\n]{0,100}https?:)/i,
   /\bbitsadmin(?:\.exe)?\b[^\n]{0,200}\/transfer\b/i,
+  /\bcurl(?:\.exe)?\s(?=[^\n|]{0,300}[.:])[^\n|]{0,400}\|\s{0,5}cmd(?:\.exe)?(?![\w.-])/i,
+  /\bfor\s{1,3}\/f\b[^\n]{0,80}?\bin\s{0,5}\(?\s{0,3}["'`]{0,2}\s{0,3}(?:curl|powershell|pwsh|mshta|certutil)\b(?=[^\n]{0,300}(?:https?:|\.\w))[^\n]{0,400}?[)"'`]\s{0,3}do\s{1,3}@?\(?\s{0,3}(?:(?:call|start|cmd(?:\.exe)?\s{1,3}\/\w)\s{1,3})?["']?%/i,
   /\bssh\b[^\n]{0,80}-o\s{0,3}["']?LocalCommand\b/i,
 ];
-const STEALTH = /-w(?:indowstyle|in|i)?\s{1,5}(?:h(?:id(?:den)?)?|1)\b|-e(?:xecutionpolicy|p|x|xec)\s{1,5}(?:bypass|unrestricted)\b|\bstart\s{1,3}(?:""\s{0,3})?\/min\b|\bnohup\b/i;
+const STEALTH = /-w(?:i(?:n(?:d\w{0,9})?)?)?\s{1,5}(?:h(?:id(?:den)?)?|1)\b|-e(?:xecutionpolicy|p|x|xec)\s{1,5}(?:bypass|unrestricted)\b|\bstart\s{1,3}(?:""\s{0,3})?\/min\b|\bnohup\b/i;
 const SECURITY_OFF = /\bset-mppreference\b[^\n]{0,80}-disable|\badd-mppreference\b[^\n]{0,80}-exclusion|\bspctl\b[^\n]{0,20}--(?:master|global)-disable|\bcsrutil\s{1,3}disable|\b(?:disable|turn\s{1,3}off|deactivate|pause)\s{1,3}(?:your\s{1,3}|the\s{1,3}|windows\s{1,3}|any\s{1,3})?(?:antivirus|anti-virus|windows\s{1,3}defender|defender|real-?time\s{1,3}protection|smart\s?screen|gatekeeper)\b/i;
 const QUARANTINE = /\bxattr\s{1,5}(?:-\w{1,4}\s{1,5}){0,3}(?:com\.apple\.quarantine\b|-c|\/|~|\$)|\bxattr\s{1,5}-\w{0,3}[cd]/i;
 const PASSWORD_PROMPT = /\bdisplay\s{1,3}dialog\b[^\n]{0,400}\bhidden\s{1,3}answer\b|\bget-credential\b[^\n]{0,300}(?:\birm\b|\biwr\b|invoke-)|\bdscl\b[^\n]{0,60}-authonly\b/i;
@@ -1461,6 +1669,8 @@ const SAME_HERE = /\b(?:had|got|hit)\s{1,3}the\s{1,3}(?:exact\s{1,3})?same\b|\bs
 const URGENT = /\b(?:unusual|suspicious|unauthori[sz]ed)\s{1,3}(?:login|sign-?in|access|activity)|\b(?:update|patch|act)\s{1,3}immediately\b|\bcritical\s{1,3}(?:security\s{1,3})?(?:vulnerability|update|alert|exploit)\b|\b(?:severe|serious)\s{1,3}(?:security\s{1,3})?(?:vulnerability|exploit)\b|\b(?:immediate|urgent)\s{1,3}(?:security\s{1,3})?(?:update|action|patch)\s{1,3}(?:is\s{1,3})?(?:required|needed|necessary)\b|\bsecurity\s{1,3}(?:alert|vulnerability\s{1,3}detected)\b|\baccount\s{1,3}(?:will\s{1,3}be|has\s{1,3}been)\s{1,3}(?:suspended|locked|deleted|restricted|compromised)\b|\bgithub\s{1,3}(?:security|support|scanner)\s{0,3}(?:team|notice)?\b/i;
 const PATCHED = /\b(?:patched|fixed|repaired|hot-?fix(?:ed)?|cracked)\s{1,3}(?:[\w.-]{1,14}\s{1,3}){0,2}(?:builds?|version|release|binary|binaries|exe|dll|zip|archive|installer|package|client|copy|apk|jar)\b|\b(?:download|grab|get|install)\s{1,3}(?:[\w.-]{1,12}\s{1,3}){0,2}(?:patch(?:ed)?|fix(?:ed)?|hot-?fix)\b/i;
 const PASSWORD = /(?:^|[^\p{L}\w-])(?:password|passcode|pass|pwd|pw)\s{0,3}(?:is\s|:|-\s|：)[\s*_`]{0,4}(?![!$<{(*[]|(['"])\1(?!\w))\S/imu;
+// "password for the zip is x" and "password → x". A "password=x" is mostly somebody's settings.
+const PASSWORD_BARE = /(?:^|[\s(*_`])(?:password|passcode|pass|pwd|pw)(?:\s{1,3}(?:for|of|to)\s{1,3}(?:\w{1,12}\s{1,3}){0,2}(?:archive|zip|rar|7z|files?|folder|download|it)\s{0,3}(?:is\s|:)|\s{0,3}(?:→|[-=]>))\s{0,3}(?![=!$<{(*[]|(['"])\1(?!\w))\S/im;
 // "password: required" is an error message
 const NO_PASSWORD = /(?:\bis|\bmust|[:：=-]|\best|\bist|\bes|\bjest|\bé|\blà|是|は|는|은)\s{0,3}["'“«*_`]{0,3}\s{0,2}(?:(?:be|required|missing|invalid|incorrect|wrong|empty|blank|null|none|undefined|too|not|expired|changed|must|cannot|should|visible|hidden|shown|displayed|masked|saved|stored|sent|logged|printed|leaked|exposed|hard-?coded|longer|shorter|in|sent|being|always|never|still|the|a|field|shows|visible|sichtbar|im)(?![\p{L}\d_])|visible|erforderlich|requis|obligator|obrigat|obbligator|wymagan|обязател|обов|bắt buộc|wajib|gerekli|zorunlu|必填|必须|必須|필수|مطلوب|आवश्यक|अनिवार्य)/giu;
 // "PASS: Lint check." is a test result, when there are more lines like it
@@ -1477,7 +1687,7 @@ const NO_FIX = /(?:^|[^a-z])(?:logs?|repro\w{0,10}|failed|before|after|manual|do
 const DESK = '(?:(?:web|live|online|customer|official)\\s{1,3})?(?:support|help\\s?desk|customer\\s{1,3}(?:care|service)|live\\s{1,3}(?:chat|agents?))';
 const SUPPORT = new RegExp(`\\b(?:contact|reach(?:\\s{1,3}out)?(?:\\s{1,3}to)?|message|(?:chat|talk|speak|connect)\\s{1,3}(?:to|with)|write\\s{1,3}to)\\s{1,3}(?:[\\w'’-]{1,12}\\s{1,3}){0,3}${DESK}\\b|\\b(?:via|through|visit|open|start)\\s{1,3}(?:(?:an?|the|our|their|this)\\s{1,3})?(?:(?:web|live|online|customer|official)\\s{1,3}(?:support|chat)|support\\s{1,3}(?:ticket|chat|desk|portal|page))\\b`, 'i');
 const AGENT_CHAT = /\b(?:to\s{1,3}an?\s{1,3}agent\b|(?:initiate|start)\s{1,3}(?:an?\s{1,3})?(?:live\s{1,3})?(?:chat|conversation)\b|(?:live\s{1,3})?chat\s{1,3}(?:icon|button)\b|support\s{1,3}(?:line|agents?|team)\b)/i;
-const LINK_TEXT = /\[([^\][\n]{1,80})\]\s?\(\s{0,3}<?https?:\/\/$/;
+const LINK_TEXT = /\[([^\][\n]{1,80})\]\s?\(\s{0,3}<?https?:\/\/$/i;
 const SUPPORT_NAME = /\[[^\][\n]{0,60}\b(?:support|help\s?(?:cent(?:er|re)|desk)|live\s?chat)(?:\s{1,3}(?:page|portal|request|team))?[\s*_]{0,3}\]\s?\(\s{0,3}<?https?:\/\/$/i;
 const CAUTION = /\b(?:do\s?n[o']?t|never|nobody\s{1,3}should|(?:won|wouldn)['’]?t)\s{1,3}(?:\w{1,10}\s{1,3}){0,2}(?:run|execute|open|click|download|paste|install|trust)\b|(?<!\bnot\s)(?<!\bno\s)(?<!\bnot\sa\s)(?<!\banti[ -]?)\b(?:malware|malicious|virus(?:es)?|trojan|scam(?:mer)?s?|infostealer|stealer|phishing|obfuscated|spam|rat\s{1,3}malware)\b/i;
 // The words above turn up in lures too ("don't open a new issue"). When a post also
@@ -1502,13 +1712,14 @@ const MAIL_REPLY = /(?<!-)-{2,}\s{0,3}(?:replied|original|forwarded)\s{1,3}messa
 
 // English is above, the other languages are in languages.js
 // "this never fixed it for me", "nobody has solved it" and "not sure this fixes it" claim nothing
-const NO_FIX_CLAIM = new RegExp('(?:(?:\\b(?:not|cannot|no\\s{1,3}longer|never|nothing|nobody|no\\s{1,3}one|hardly|barely|partly|partially|sometimes|(?:none\\s{1,3}of|not\\s{1,3}even|nothing\\s{1,3}(?:in|on|from|of|here|above|below|about))(?:\\s{1,3}(?!(?:but|until|except|unless|then|so)\\b)\\w{1,15}){0,5}|no\\s{1,3}(?:version|solution|fix|answer|command|script|suggestion|workaround|update|comment|advice|tip|method|option|patch)(?:\\s{1,3}(?!(?:but|until|except|unless|then|so|this|that|it)\\b)\\w{1,15}){0,5}|(?:none|neither|not\\s{1,3}(?:a\\s{1,3}single\\s{1,3})?one)(?:\\s{1,3}of\\s{1,3}(?:this|that|these|those|them|it))?|neither\\s{1,3}\\w{1,12}|nothing\\s{1,3}(?:i|we)(?:[\'’]ve)?(?:\\s{1,3}\\w{1,12}){1,3})|n[\'’]t)'
+const NO_FIX_CLAIM = new RegExp('(?:(?:\\b(?:not|cannot|no\\s{1,3}longer|never|nothing|nobody|no\\s{1,3}one|hardly|barely|partly|partially|sometimes|(?:none\\s{1,3}of|not\\s{1,3}even|nothing\\s{1,3}(?:in|on|from|of|here|above|below|about))(?:\\s{1,3}(?!(?:but|until|except|unless|then|so)\\b)\\w{1,15}){0,5}|no\\s{1,3}(?:version|solution|fix|answer|command|script|suggestion|workaround|update|comment|advice|tip|method|option|patch|amount)(?:\\s{1,3}(?!(?:but|until|except|unless|then|so|this|that|it)\\b)\\w{1,15}){0,5}|(?:none|neither|not\\s{1,3}(?:a\\s{1,3}single\\s{1,3})?one)(?:\\s{1,3}of\\s{1,3}(?:this|that|these|those|them|it))?|neither\\s{1,3}\\w{1,12}|neither(?:\\s{1,3}[\\w.-]{0,19}\\w){1,3}?\\s{1,3}nor(?:\\s{1,3}(?!(?:but|until|except|unless|then|so|this|that|it)\\b)[\\w.-]{0,19}\\w){1,3}|nothing\\s{1,3}(?:i|we)(?:[\'’]ve)?(?:\\s{1,3}\\w{1,12}){1,3})|n[\'’]t)'
   + '|\\b(?:not\\s{1,3}sure|unsure|unclear|wonder|doubt|can(?:not|[\'’]t)\\s{1,3}say|don[\'’]t\\s{1,3}(?:think|believe))\\s{1,3}(?:(?:if|that|whether)\\s{1,3})?(?:this|that|it))\\s{1,3}'
-  + '(?:(?:have|has|had|been|be|really|actually|yet|fully|completely|even|ever)\\s{1,3}){0,3}(?:fix(?:ed|es)?|solve[ds]?|resolve[ds]?|cleared|sorted|work(?:s|ed)?)\\b', 'gi');
-const claimsInEnglish = (t) => {
-  const said = t.replace(NO_FIX_CLAIM, ' - ');
+  + '(?:(?:have|has|had|been|be|really|actually|yet|fully|completely|even|ever|seem|appear|to)\\s{1,3}){0,3}(?:fix(?:ed|es)?|solve[ds]?|resolve[ds]?|cleared|sorted|work(?:s|ed)?)\\b', 'gi');
+// a sentence ends at an empty line, and at a line break when the next line starts with a capital
+const claimsInEnglish = (t) => FIX_CLAIM.test(t) && t.split(/\n[^\S\n]*(?:\n|(?=[A-Z]))/).some((part) => {
+  const said = part.replace(NO_FIX_CLAIM, ' - ');
   return [...said.matchAll(new RegExp(FIX_CLAIM, 'gi'))].some((m) => !isAsked(said.slice(m.index + m[0].length, m.index + m[0].length + 80)));
-};
+});
 const claimsFix = (t) => claimsInEnglish(t) || says('fix', t);
 // "same error here" is how honest bug reports start as well
 const sameHere = (t) => SAME_HERE.test(t) || says('same', t);
@@ -1584,6 +1795,7 @@ const TIDY = new RegExp([
   '\\b(?:block|deny|black|filter|allow)[\\s-]?lists?\\b|\\bblock(?:ed|ing|er)?\\b|\\bspam\\b|\\babuse\\b|\\bphishing\\b|\\bmalware\\b|\\bhacked\\b|\\bdatasets?\\b',
   '\\b(?:classif(?:y|ier|ication)|detect(?:s|ed|or|ion|ing)?|moderation)\\b|垃圾(?:评论|信息|广告)|屏蔽|黑名单|举报|拦截|数据集|洗钱|反诈',
   '\\b(?:deteksi|klasifikasi|(?:mem|di|pem)blokir(?:an)?|diretas|skripsi)\\b|phát hiện|bộ lọc|chặn|\\b(?:engelle|tespit|filtre|sınıfland)|차단|분류|탐지|필터|스팸|блокир|фильтр|классифи|спам|ตรวจจับ|บล็อก|สแปม',
+  '\\b(?:terinfeksi|disusupi|peretas(?:an)?|(?:ter)?kena\\s{1,3}hack\\w{0,6})\\b|bị\\s(?:hack|tấn công)|nhiễm\\s(?:mã độc|virus|malware)|hackle(?:n|di)|взлом|(?:โดน|ถูก)แฮก|挂马|掛馬|해킹 ?당',
 ].join('|'), 'iu');
 
 // "I lost my savings, a hacker got them back, write to him on WhatsApp". The FBI warns of these.
@@ -1597,7 +1809,26 @@ const REACH_THEM = /\b(?:whats?\s?app|wh@ts\s?app|telegram|signal|skype)\b|\bt\.
 const BEWARE = /\b(?:be\s{1,3}careful|beware|watch\s{1,3}out|(?:do\s{1,3}not|don['’]?t|never)\s{1,3}(?:trust|hire|pay|contact|send|fall)|avoid)\b/i;
 const ADDRESS = /\bt\.me\/|[\w.+-]{2,64}\s{0,2}@\s{0,2}[a-z][\w-]{1,40}\s{0,2}\.\s{0,2}[a-z]{2,10}\b|\d[\d\s().-]{7,20}\d|https?:\/\/|\b(?:whats?\s?app|telegram|signal|skype)\b[^\n]{0,20}[@:]/i;
 const BUG_REPORT = /\b(?:fails?\s{1,3}with|stack\s?trace|steps\s{1,3}to\s{1,3}reproduce|expected\s{1,3}behaviou?r)\b/i;
-const recoversCoins = (t) => [COIN, GET_BACK, LOSS, HIRED, REACH_THEM].every((re) => re.test(t)) && !(BEWARE.test(t) && !ADDRESS.test(t)) && !BUG_REPORT.test(t);
+const recoversInEnglish = (t) => [COIN, GET_BACK, LOSS, HIRED, REACH_THEM].every((re) => re.test(t)) && !(BEWARE.test(t) && !ADDRESS.test(t)) && !BUG_REPORT.test(t);
+// The same ad in another language. It is mostly a translation, and the name of the service stays English: "Mighty Hacker Recovery".
+const ANY_COIN = /\b(?:bitcoin|btc|usdt|eth(?:ereum)?|tether|solana|[ck]r[iy]pto)|биткоин|биткойн|біткоїн|крипт[оа]|比特币|比特幣|加密货币|加密貨幣|虚拟货币|虛擬貨幣|虚拟币|虛擬幣|数字货币|數位貨幣|泰达币|泰達幣|비트코인|암호화폐|가상화폐|가상자산|이더리움|ビットコイン|仮想通貨|暗号資産|暗号通貨|بيتكوين|بتكوين|كريبتو|العملات (?:الرقمية|المشفرة)|बिटकॉइन|क्रिप्टो|tiền\s(?:ảo|điện\stử|mã\sh(?:oá|óa)|số)/iu;
+const ENGLISH_NAME = /\b(?:hack\w{0,6}|cyber\w{0,12}|wizard|spyware|adware)\s{1,3}(?:[\w-]{1,20}\s{1,3}){0,2}(?:recovery|retrieval)\b|\b(?:recovery|retriev\w{1,4})\s{1,3}(?:hack\w{0,6}|experts?|wizards?|firm|agency)\b/i;
+// "CYBER TECH WIZARD", "Salvage Asset Recovery": a name in English in the middle of another language
+const SERVICE_NAME = /\b(?:[A-Z][\w-]{0,20}\s{1,3}){1,4}(?:R(?:ecovery|ECOVERY)|R(?:etrieval|ETRIEVAL)|W(?:izards?|IZARDS?))\b|\b(?:[A-Z][\w-]{0,20}\s{1,3}){2,4}H(?:ackers?|ACKERS?)\b|\b(?:C(?:yber|YBER)|H(?:ack|ACK))\w{0,12}\s{1,3}(?:[\w-]{1,20}\s{1,3}){0,2}(?:T(?:ech|ECH)|F(?:orce|ORCE)|P(?:ro|RO)|E(?:xperts?|XPERTS?)|S(?:olutions?|OLUTIONS?)|S(?:ervices?|ERVICES?)|I(?:ntelligence|NTELLIGENCE)|A(?:gency|GENCY)|S(?:pecialists?|PECIALISTS?))\b/;
+const NO_SERVICE = /\bhacker\s?news\b|\b(?:cyber\s?security|cyber\s?punk\w{0,6})\b|\b(?:wallet|account|disaster|data|error|crash|password|seed|social|key|system|automatic)\s{1,3}recovery\b/gi;
+const MESSENGER = '(?:whats?\\s?app|telegram|signal|skype|zalo|wechat|line\\s?id|ватсап|вотсап|вацап|телеграмм?|тг|вайбер|微信|薇信|威信|电报|電報|飞机|飛機|카카오톡|카톡|텔레그램|왓츠앱|ライン|テレグラム|واتس\\s?(?:اب|آب|أب)|واتساب|تيليجرام|تلغرام|تلجرام|تيليغرام|व्हाट्स\\s?(?:ऐप|एप|अप)|व्हाट्सएप|व्हाट्सऐप|टेलीग्राम)';
+const WRITE_TO = new RegExp(`${MESSENGER}[^\\n]{0,20}(?:[:：@+]|\\d{3})|\\d{4}[^\\n]{0,20}${MESSENGER}|\\b(?:t|wa)\\.me/|[\\w.+-]{2,64}\\s{0,2}(?:@|\\(@\\))\\s{0,2}[a-z][\\w-]{1,40}\\s{0,2}\\.\\s{0,2}[a-z]{2,10}\\b|\\+\\d[\\d\\s().-]{8,20}\\d`, 'iu');
+/** One stretch of the text has to say all of it. An article about crypto names each of these things somewhere. */
+function recoversElsewhere(text) {
+  const t = text.replace(/[\u0640\u064b-\u0652]/g, ''); // vowel signs and stretched letters of Arabic
+  if (!ANY_COIN.test(t) || !WRITE_TO.test(t) || BUG_REPORT.test(t)) return false;
+  for (let at = 0; at === 0 || at < t.length - 1500; at += 1500) {
+    const part = t.slice(at, at + 3500);
+    if (ANY_COIN.test(part) && WRITE_TO.test(part) && (ENGLISH_NAME.test(part) ? says('backOrLoss', part) : says('lostCoins', part) && (HIRED.test(part) || SERVICE_NAME.test(part.replace(NO_SERVICE, ' ')) || says('rescuer', part)))) return true;
+  }
+  return false;
+}
+const recoversCoins = (t) => recoversInEnglish(t) || recoversElsewhere(t);
 
 // "Your card was charged $499. Did not order this? Call 1-800-..." Somebody at that number wants to be let into the computer.
 const PHONE = /(?<![\w.-])(?:\+?\d{1,3}[\s.-]{0,2})?\(?\d{3}\)?[\s.-]{1,2}\d{3}[\s.-]{1,2}\d{4}(?![\w-])/g;
@@ -1677,8 +1908,19 @@ function parseUrls(text) {
     const raw = m[0].replace(/[.:!?*_~]+$/, '');
     if (seen.has(raw)) continue;
     seen.add(raw);
-    try { out.push(new URL(raw)); } catch { /* not a URL */ }
+    // "https://..." is a place for an address and no address
+    try { const u = new URL(raw); if (/[\p{L}\p{N}]/u.test(u.hostname)) out.push(Object.assign(u, { raw })); } catch { /* not a URL */ }
   }
+  return out;
+}
+
+// The Turkish ı alone is no disguise, and the words for a login are spelled with it
+const foldAlphabets = (t) => (/[\u0370-\u052f]/.test(t) ? foldLookalikes(t) : t);
+
+/** Where the address stands in the text, behind its https://. `raw` is how the post writes it, `href` can differ. */
+function places(text, u) {
+  const out = [];
+  for (let at = text.indexOf(u.raw); at >= 0 && out.length < 20; at = text.indexOf(u.raw, at + u.raw.length)) out.push(at + u.raw.indexOf('//') + 2);
   return out;
 }
 
@@ -1688,7 +1930,7 @@ function imitatesGitHub(host) {
 }
 
 function privateIp(h) {
-  return /^(?:127\.|10\.|192\.168\.|172\.(?:1[6-9]|2\d|3[01])\.|0\.|169\.254\.)/.test(h);
+  return /^(?:127\.|10\.|192\.168\.|172\.(?:1[6-9]|2\d|3[01])\.|0\.|169\.254\.|\[(?:::1\]|f[cd]|fe80))/.test(h);
 }
 
 /** Code blocks first, then every line outside them. */
@@ -1709,10 +1951,13 @@ function segments(body) {
 }
 
 // curl flags that are followed by a value, so the value is not a second address
-const VALUE_FLAG = /^(?:-[a-zS]{0,8}[oHAmXdw]|--(?:output|header|user-agent|retry(?:-delay|-max-time)?|connect-timeout|max-time|proto(?:-redir|-default)?|request|data|write-out)|-(?:[Oo]ut[Ff]ile|[Hh]eaders?|[Mm]ethod|[Uu]ser[Aa]gent|[Tt]imeout[Ss]ec|[Mm]aximum[Rr]edirection))$/;
+// In a row such as -fsSLo only the last one can take a value. In -bo the b takes the o, and what follows is an address.
+const VALUE_FLAG = /^(?:-[afgijklnpqsvGLNORSZ0-46#]{0,8}[oHAmXdw]|--(?:output|header|user-agent|retry(?:-delay|-max-time)?|connect-timeout|max-time|proto(?:-redir|-default)?|request|data|write-out)|-(?:[Oo]ut[Ff]ile|[Hh]eaders?|[Mm]ethod|[Uu]ser[Aa]gent|[Tt]imeout[Ss]ec|[Mm]aximum[Rr]edirection))$/;
+const WGET_VALUE = /^-(?:nv|[cqvNS]){0,5}[OoPTtU]$/;
 // -x is a proxy, -K a settings file
 const CURL_REROUTED = /^-[a-jl-wyzA-JL-WYZ#0-9]{0,8}[xK]/;
 const REROUTED = /prox(?:y|ies)|--(?:resolve|connect-to|socks\w{0,12}|config|doh-url|interface|unix-socket|abstract-unix-socket)\b|\betc[\\/]hosts\b|-replace\b|\.replace\(/i;
+const SOURCE_VARIABLE = /\b\w{0,30}(?:url|host|mirror|repo|registry|source|server|endpoint|index|base)\w{0,12}\s{0,3}=\s{0,3}["']?([a-z0-9-]{1,63}(?:\.[a-z0-9-]{1,63}){0,4}\.[a-z]{2,24}(?::\d{1,5})?(?:\/[^\s"';|&]{0,200})?)(?=["'\s;|&]|$)/gi;
 const NEXT_STAGE = new RegExp(`^\\s{0,5}(?:sudo\\s{1,5})?(?:(?:tee|gunzip|zcat|tar|iex|invoke-expression|out-(?:file|null|string)|powershell|pwsh|cmd)\\b|${INTERPRETER}(?!\\s{1,5}-\\w{0,6}[cep]\\b))`, 'i');
 
 /** Text between https:// and the first slash, when it points somewhere else than it seems to. */
@@ -1730,22 +1975,27 @@ function onlyTrusted(seg, plain, isSafe) {
     for (const m of text.matchAll(/(["'])https?:\/\/([^"'\n]{1,500})\1(.?)/gi)) if (/\s/.test(m[2]) || /[\w@.$/:-]/.test(m[3])) return false;
     for (const m of text.matchAll(/\b([a-z][a-z0-9+.-]{1,12}):\/\//gi)) if (!/^https?$/i.test(m[1])) return false;
   }
+  // some installers take the place to download from out of a variable
+  for (const m of plain.matchAll(SOURCE_VARIABLE)) {
+    try { if (!isSafe(new URL(`https://${m[1]}`))) return false; } catch { return false; }
+  }
   if (/\.\.[\\/]/.test(plain) && /https?:[^\s"']{0,300}\$/i.test(plain)) return false;
-  if (/\b(?:downloadstring|downloadfile|downloaddata|openread)\b(?!\s{0,3}\(?\s{0,3}["']https?:)|\b(?:resolve-dnsname|winhttprequest|xmlhttp)\b/i.test(plain)) return false;
+  if (/\b(?:downloadstring|downloadfile|downloaddata|openread|getstringasync|getbytearrayasync)\b(?!\s{0,3}\(?\s{0,3}["']https?:)|\b(?:resolve-dnsname|winhttprequest|xmlhttp)\b/i.test(plain)) return false;
   const parts = plain.split(/([;\n|&()`])/);
   for (let i = 0; i < parts.length; i += 2) {
     const call = COMMAND_FETCH.exec(parts[i]);
     if (!call) continue;
     const words = call[1].replace(/^["']/, '').trim().split(/\s+/).filter(Boolean);
+    const wget = /wget/i.test(call[0].slice(0, 12));
     let named = false;
     let flags = false;
     for (let n = 0; n < words.length; n++) {
-      const word = words[n].replace(/^["']+|["',.:]+$/g, '');
+      const word = words[n].replace(/^["']+|["',.:]+$/g, '').replace(/^(?:-uri:|--(?:url|input-file)=)["']?(?=.)/i, '');
       if (/curl/i.test(call[0].slice(0, 12)) && CURL_REROUTED.test(word) && !/^-o/.test(word)) return false;
-      if (/^-/.test(word)) { flags = true; if (VALUE_FLAG.test(word)) n++; continue; }
+      if (/^-/.test(word)) { flags = true; if (VALUE_FLAG.test(word) || (wget && WGET_VALUE.test(word))) n++; continue; }
       if (/>$/.test(word)) { n++; continue; }
       if (/>/.test(word)) continue;
-      const address = /^https?:\/\//i.test(word) ? word : /^[a-z0-9-]+(?:\.[a-z0-9-]+)+(?:[/:]|$)/i.test(word) ? `https://${word}` : null;
+      const address = /^https?:\/\//i.test(word) ? word : /^(?:[a-z0-9\u00a1-\uffff-]+(?:[.\u3002][a-z0-9\u00a1-\uffff-]+)+|\[[\da-f:.]+\]|\d{6,}|0x[\da-f]+)(?:[/:]|$)/i.test(word) ? `https://${word}` : null;
       if (!address) { if (/[$@{]/.test(word)) return false; continue; }
       let url;
       try { url = new URL(address); } catch { return false; }
@@ -1791,7 +2041,7 @@ function commandSignals(raw, isSafe, depth = 0) {
   // true when putting the pieces back together uncovered something
   const lower = seg.toLowerCase();
   const revealed = [PS_FETCH, PS_RUN, PS_HINT, /\bhttps?:\/\/[\w-]/i].some((re) => re.test(plain) && !re.test(seg))
-    || urls.some((u) => !lower.includes(u.hostname) && !/[^\x00-\x7f]/.test(seg));
+    || urls.some((u) => !lower.includes(u.hostname) && u.hostname[0] !== '[' && !/[^\x00-\x7f]/.test(seg));
 
   const fetches = PS_FETCH.test(plain) && PS_HINT.test(plain);
   const runs = PS_RUN.test(plain);
@@ -1800,12 +2050,12 @@ function commandSignals(raw, isSafe, depth = 0) {
   const hiddenAddress = runs && built && !urls.length && JOINED.test(plain);
 
   if (fetches && runs && (urls.length || revealed || charCodes || built || /\bresolve-dnsname\b/i.test(plain))) hits.add('ps-download-run');
-  if (SH_PIPE.test(plain) || SH_SUBST.test(plain)) hits.add('shell-download-run');
-  if (SH_FETCH.test(plain) && SH_THEN_RUN.test(plain)) hits.add('shell-download-run');
+  if (SH_PIPES.some((re) => re.test(plain)) || SH_SUBST.test(plain)) hits.add('shell-download-run');
+  if ((SH_FETCH.test(plain) && SH_THEN_RUN.test(plain)) || DISK_THEN_RUN.test(plain) || PYTHON_FETCH.test(plain)) hits.add('shell-download-run');
   if (COVERT_TOOL.some((re) => re.test(plain))) hits.add('covert-tool');
   if (CMD_THEN_RUN.test(plain)) hits.add('system-tool-remote');
   if (SYSTEM_TOOL.some((re) => re.test(plain))) hits.add('system-tool-remote');
-  if (DECODE_RUN.test(plain) || PS_ENCODED.test(plain) || (FROM_BASE64.test(plain) && runs)) hits.add('encoded-command');
+  if (DECODE_RUN.test(plain) || BYTES_RUN.test(plain) || PS_ENCODED.test(plain) || (FROM_BASE64.test(plain) && runs)) hits.add('encoded-command');
   if (hiddenAddress || ((revealed || charCodes) && (fetches || runs) && PS_HINT.test(plain))) hits.add('hidden-address');
   // "I replaced the curl | bash step" names no address at all
   if (!urls.length && CURL_TALK.test(plain) && !/\b(?:curl|wget)\b[^\n|]{0,300}[$@"']/i.test(plain)) hits.delete('shell-download-run');
@@ -1818,8 +2068,9 @@ function commandSignals(raw, isSafe, depth = 0) {
 
   // one level of Base64 is enough, nobody has nested it so far
   if (depth === 0) {
-    for (const blob of decodeBlobs(plain)) {
-      const inner = commandSignals(blob, () => false, 1);
+    const blobs = decodeBlobs(plain).join('\n');
+    if (blobs) {
+      const inner = commandSignals(blobs, () => false, 1);
       if (['ps-download-run', 'shell-download-run', 'system-tool-remote', 'covert-tool', 'hidden-address'].some((id) => inner.has(id))) {
         hits.add('encoded-command');
         for (const id of inner) hits.add(id);
@@ -1859,26 +2110,25 @@ const isAttachment = (u) => u.hostname === 'github.com' && /^\/(?:user-attachmen
 function passwordNearLink(text, links) {
   const prose = (text.match(TEST_LINE)?.length ?? 0) > 1 || /\bfail(?:ed)?:/i.test(text) ? text.replace(PASSED, '$1') : text;
   let found = null;
-  for (const u of links) {
-    const at = prose.indexOf(u.hostname);
-    if (at < 0) continue;
-    const near = prose.slice(Math.max(0, at - 160), at + u.href.length + 200).replace(NO_PASSWORD, ' ');
-    if (!PASSWORD.test(near) && !says('password', near)) continue;
+  for (const [u, at] of links.flatMap((u) => places(prose, u).map((at) => [u, at])).slice(0, 200)) {
+    const near = foldAlphabets(prose.slice(Math.max(0, at - 160), at + u.raw.length + 200)).replace(NO_PASSWORD, ' ');
+    if (!PASSWORD.test(near) && !PASSWORD_BARE.test(near) && !says('password', near)) continue;
     const bare = near.replace(/https?:\/\/\S{0,500}/g, ' \u0001 ');
     const word = PASSWORD.exec(bare)?.index ?? bare.length;
     const before = bare.slice(Math.max(0, word - 60), word + 12).split(/[\u0001\n]/).pop();
-    if (ARCHIVE.test(near) || !(LOGIN_WITH.test(prose) || LOGIN.test(before) || (PASSWORD.exec(bare) === null && LOGIN.test(bare)))) return 'archive';
+    if (ARCHIVE.test(near) || !(LOGIN_WITH.test(prose) || LOGIN.test(before) || (!PASSWORD.test(bare) && LOGIN.test(bare)))) return 'archive';
     found = 'login';
   }
   return found;
 }
 
 function patchedNear(prose, u) {
-  const at = prose.indexOf(u.pathname.length > 1 ? u.pathname : u.hostname);
-  if (at < 0) return false;
-  // the words around the address, not the ones in it
-  const near = `${prose.slice(Math.max(0, at - 250), at)}\n${prose.slice(at + u.pathname.length, at + u.pathname.length + 150)}`.replace(/https?:\/\/\S{0,500}/g, ' ');
-  return PATCHED.test(near) || says('patched', near);
+  return places(prose, u).some((at) => {
+    // the words around the address, not the ones in it
+    const end = at + u.raw.length - u.raw.indexOf('//') - 2;
+    const near = foldAlphabets(`${prose.slice(Math.max(0, at - 250), at)}\n${prose.slice(end, end + 150)}`.replace(/https?:\/\/\S{0,500}/gi, ' '));
+    return PATCHED.test(near) || says('patched', near);
+  });
 }
 
 /** [Live support](https://some-name.web.app/), the start page of a free site and not a page of somebody's docs */
@@ -1886,21 +2136,20 @@ function patchedNear(prose, u) {
 const OWN_SITE = /\b(?:my|mi|meu|mein|mon)\s{1,3}(?:\w{1,14}\s{1,3}){0,2}(?:site|website|app|project|portfolio|demo|proyecto|projeto|projekt|projet)\b|\b(?:previews?|demo|deployed|portfolio|theme)\b/i;
 function namedSupport(prose, u) {
   if (u.pathname !== '/' || /\.git(?:hub|lab)\.io$/i.test(u.hostname)) return false;
-  const at = prose.indexOf(u.hostname);
-  if (at < 0) return false;
-  const before = prose.slice(Math.max(0, at - 100), at);
-  if (OWN_SITE.test(before)) return false;
-  return SUPPORT_NAME.test(before) || says('help', LINK_TEXT.exec(before)?.[1] ?? '');
+  return places(prose, u).some((at) => {
+    const before = prose.slice(Math.max(0, at - 100), at);
+    return !OWN_SITE.test(before) && (SUPPORT_NAME.test(before) || says('help', LINK_TEXT.exec(before)?.[1] ?? ''));
+  });
 }
 
 /** "Contact our support agent" right next to the address, and not a quote of it. */
 function supportNear(prose, u, isOpening) {
-  const at = prose.indexOf(u.hostname);
-  if (at < 0) return false;
-  const near = prose.slice(Math.max(0, at - 200), at + u.href.length + 100).replace(/https?:\/\/\S{0,500}/g, ' ');
-  if (OWN_SITE.test(near)) return false;
-  // the start page of a site needs fewer words than a page of somebody's docs. An issue about a broken demo has such words too.
-  return SUPPORT.test(near) || (!isOpening && u.pathname === '/' && !/\.git(?:hub|lab)\.io$/i.test(u.hostname) && (AGENT_CHAT.test(near) || says('support', near)));
+  return places(prose, u).some((at) => {
+    const near = prose.slice(Math.max(0, at - 200), at + u.raw.length + 100).replace(/https?:\/\/\S{0,500}/gi, ' ');
+    if (OWN_SITE.test(near)) return false;
+    // the start page of a site needs fewer words than a page of somebody's docs. An issue about a broken demo has such words too.
+    return SUPPORT.test(near) || (!isOpening && u.pathname === '/' && !/\.git(?:hub|lab)\.io$/i.test(u.hostname) && (AGENT_CHAT.test(near) || says('support', near)));
+  });
 }
 
 /** A fix.zip on a file host, attached to the comment, or in the releases of somebody else's repository. */
@@ -1929,7 +2178,7 @@ function isOddArchive(text, u, attached, onHost) {
   if (/^(?=[a-f]*\d)[0-9a-f]{24}\./.test(name)) return true;
   // GitHub itself turns a name in Japanese into default.zip, and these hosts give every file a random name
   if (attached || /(?:^|\.)(?:catbox\.moe|uguu\.se|0x0\.st|pomf\.\w+)$/i.test(u.hostname)) return false;
-  const at = text.indexOf(`](${u.href.slice(0, 60)}`);
+  const at = text.indexOf(`](${u.raw.slice(0, 60)}`);
   const shown = at < 0 ? null : /\[([^\][\n]{3,120})$/.exec(text.slice(Math.max(0, at - 130), at))?.[1];
   // "[my broken save](.../World1.zip)" describes the file, while a lure gives it the name of a tool, in one word.
   // A sample to reproduce a bug is seldom named well.
@@ -1940,7 +2189,7 @@ function isOddArchive(text, u, attached, onHost) {
 
 /** Every link that has a name: Markdown with the address behind it or further down, HTML, and "GitHub Support: https://..." */
 function* links(text) {
-  for (const m of text.matchAll(/\[([^\n]{3,160}?)\]\(\s{0,3}<?(https?:\/\/[^\s)>]{3,500})/gi)) yield [m[1], m[2]];
+  for (const m of text.matchAll(new RegExp(`\\[([^\\n]{3,160}?)\\]\\(\\s{0,3}<?${TARGET}`, 'gi'))) yield [m[1], m[2]];
   const below = new Map([...text.matchAll(/^[ \t]{0,3}\[([^\]\n]{1,80})\]:\s{0,3}<?(https?:\/\/[^\s>]{3,500})/gim)].map((m) => [m[1].toLowerCase(), m[2]]));
   if (below.size) for (const m of text.matchAll(/\[([^\]\n]{3,160})\](?:\[([^\]\n]{0,80})\])?(?![(:])/g)) if (below.has((m[2] || m[1]).toLowerCase())) yield [m[1], below.get((m[2] || m[1]).toLowerCase())];
   for (const m of text.matchAll(/<a\s[^>]{0,300}?\bhref\s{0,3}=\s{0,3}["']?(https?:\/\/[^\s"'>]{3,500})[^>]{0,300}>([^\n]{3,200}?)<\/a>/gi)) yield [m[2].replace(/<[^>]{0,200}>/g, ''), m[1]];
@@ -1962,10 +2211,7 @@ function linkSignals(text, all, repo, isSafe, isOpening, accountAgeDays, title) 
   // Some reporters lock their log files, so an attachment must also be sold as the fix.
   const locked = (isOpening || !claimsFix(text) ? outside : all).filter((u) => isBinary(u) || isHost(u) || isShort(u));
   // In a long text, such as a log, only the words around the link count.
-  const password = prose.length < 3000 ? passwordNearLink(prose, locked) : locked.slice(0, 20).map((u) => {
-    const at = prose.indexOf(u.hostname);
-    return at < 0 ? null : passwordNearLink(prose.slice(Math.max(0, at - 1200), at + 1200), [u]);
-  }).find((x) => x === 'archive') ?? null;
+  const password = prose.length < 3000 ? passwordNearLink(prose, locked) : locked.slice(0, 20).some((u) => places(prose, u).some((at) => passwordNearLink(prose.slice(Math.max(0, at - 1200), at + 1200), [u]) === 'archive')) ? 'archive' : null;
   if (password === 'archive') hits.add('archive-password');
   // Maintainers offer test builds too, so this one only asks for a second look
   const releases = (u) => /^(?:www\.)?(?:github|gitlab)\.com$/.test(u.hostname) && /\/releases(?:\/|$)/.test(u.pathname);
@@ -1979,8 +2225,8 @@ function linkSignals(text, all, repo, isSafe, isOpening, accountAgeDays, title) 
   // "I ran into this too, try the attached helper": no password, no sales phrase, only fix.zip
   // Attached to the comment, it can also be the test build of somebody who has helped here for years
   const settled = typeof accountAgeDays === 'number' && accountAgeDays >= 60;
-  if (!isOpening && all.some((u) => isFixArchive(u, repo, isAttachment(u) ? () => !settled && own.includes(u.pathname) : isHost))) hits.add('fix-archive');
-  if (!isOpening && !settled && all.some((u) => own.includes(u.hostname) && isOddArchive(own, u, isAttachment(u), isHost(u)))) hits.add('odd-archive');
+  if (!isOpening && all.some((u) => isFixArchive(u, repo, isAttachment(u) ? () => !settled && own.includes(u.raw) : isHost))) hits.add('fix-archive');
+  if (!isOpening && !settled && all.some((u) => own.includes(u.raw) && isOddArchive(own, u, isAttachment(u), isHost(u)))) hits.add('odd-archive');
   const owner = repo?.split('/')[0];
   if (outside.some((u) => FREE_HOSTING.test(u.hostname) && u.hostname !== `${owner}.github.io` && (supportNear(own, u, isOpening) || (!isOpening && namedSupport(own, u))))) hits.add('support-chat');
   if (outside.some((u) => /\.vsix$/i.test(u.pathname))) hits.add('outside-extension');
@@ -2007,7 +2253,7 @@ function linkSignals(text, all, repo, isSafe, isOpening, accountAgeDays, title) 
   const words = announced.replace(/\[[^\]\n]{0,200}\]\([^)\n]{0,500}\)/g, ' '); // the name of a link is no alert
   if (FROM_GITHUB.test(announced) && (URGENT.test(words) || says('alert', words)) && namedLinks(announced).some(([name, address]) => {
     if (!ACCOUNT_PAGE.test(name)) return false;
-    try { const u = new URL(address); return !isSafe(u) && !inList(u.hostname, REAL_GITHUB) && !NO_COPY.test(u.hostname); } catch { return false; }
+    try { const u = new URL(address); return /[\p{L}\p{N}]/u.test(u.hostname) && !isSafe(u) && !inList(u.hostname, REAL_GITHUB) && !NO_COPY.test(u.hostname); } catch { return false; }
   })) hits.add('fake-notice');
   // close together, because release notes have all of these words somewhere
   if (outside.length) {
@@ -2015,7 +2261,7 @@ function linkSignals(text, all, repo, isSafe, isOpening, accountAgeDays, title) 
       const near = announced.slice(Math.max(0, m.index - 400), m.index + 600);
       if (!PRIZE.test(near)) continue;
       const people = (near.match(/(?<![\w/`.])@[a-z\d]/gi) ?? []).length;
-      if (GIVE_WALLET.test(near) || people >= 8 || outside.some((u) => isShort(u) && near.includes(u.hostname))) { hits.add('wallet-prize'); break; }
+      if (GIVE_WALLET.test(near) || people >= 8 || outside.some((u) => isShort(u) && near.includes(foldLookalikes(u.raw)))) { hits.add('wallet-prize'); break; }
     }
   }
   const mentions = new Set(prose.match(/(?<![\w/`.])@[a-z\d][a-z\d-]{0,38}/gi) ?? []);
@@ -2032,7 +2278,7 @@ function linkSignals(text, all, repo, isSafe, isOpening, accountAgeDays, title) 
   if (/\bgithub\.com\/login\/oauth\/authorize\b[^\s]{0,40}\bclient_id=/i.test(text)) hits.add('oauth-link');
   if (/\b(?:github\.com\/login\/device|microsoft\.com\/devicelogin|microsoft\.com\/link)\b/i.test(text) && /\b[A-Z0-9]{4}-?[A-Z0-9]{4,5}\b/.test(text) && /\b(?:enter|code|use)\b/i.test(text)) hits.add('device-code');
 
-  for (const m of text.matchAll(/\[([^\]\n]{4,200})\]\(\s{0,3}<?(https?:\/\/[^\s)>]{3,500})/gi)) {
+  for (const m of text.matchAll(new RegExp(`\\[([^\\]\\n]{4,200})\\]\\(\\s{0,3}<?${TARGET}`, 'gi'))) {
     const shown = /^[\s*_`]{0,5}(?:https?:\/\/|www\.)((?:[a-z0-9-]{1,63}\.){1,5}[a-z]{2,24})(?=[/:?#\s]|[\s*_`]{0,5}$)/i.exec(m[1])
       ?? /^[\s*_`]{0,5}((?:[a-z0-9-]{1,63}\.){1,4}(?:com|org|net|io|dev|gov|edu))(?:\/\S{0,200})?[\s*_`]{0,5}$/i.exec(m[1]);
     if (!shown) continue;
@@ -2047,13 +2293,13 @@ function linkSignals(text, all, repo, isSafe, isOpening, accountAgeDays, title) 
     } catch { /* not a URL */ }
   }
 
-  const clone = /\bgit\s{1,3}clone\s{1,3}(?:-\S{1,20}\s{1,3}){0,4}(https?:\/\/[^\s"'`]{4,300})/i.exec(text);
-  if (clone && !(repo && clone[1].toLowerCase().includes(`/${repo}`)) && /\btrust\s{1,3}(?:the\s{1,3})?(?:authors?|workspace|folder)|\b(?:run|double-?click)\s{1,3}(?:the\s{1,3})?\S{1,40}\.(?:exe|bat|cmd|ps1|sh)\b/i.test(text)) hits.add('clone-and-run');
+  const clones = [...text.matchAll(/\bgit\s{1,3}clone\s{1,3}(?:-\S{1,20}\s{1,3}){0,4}(https?:\/\/[^\s"'`]{4,300})/gi)];
+  if (clones.some((m) => !(repo && m[1].toLowerCase().includes(`/${repo}`))) && /\btrust\s{1,3}(?:the\s{1,3})?(?:authors?|workspace|folder)|\b(?:run|double-?click)\s{1,3}(?:the\s{1,3})?\S{1,40}\.(?:exe|bat|cmd|ps1|sh)\b/i.test(text)) hits.add('clone-and-run');
   if (mentions.size >= 8 && outside.length) hits.add('mass-mention');
   return hits;
 }
 
-function agentSignals(raw, visible, comments, title) {
+function agentSignals(raw, visible, comments, title, isSafe) {
   const hits = new Set();
   const n = hiddenDataLength(raw);
   if (n >= 8) {
@@ -2065,7 +2311,7 @@ function agentSignals(raw, visible, comments, title) {
     for (let at = 0; at < c.length && !hits.has('hidden-instructions'); at += 19_000) {
       const t = clean(c.slice(at, at + 20_000));
       if (AGENT.test(t) || COMMENT_SECRET.test(t) || asksForSecret(t)) hits.add('hidden-instructions');
-      else for (const id of commandSignals(t, () => false)) if (DANGER.has(id)) hits.add('hidden-instructions');
+      else for (const id of commandSignals(t, isSafe)) if (DANGER.has(id)) hits.add('hidden-instructions');
     }
   }
   // <|system|> next to print(token) is somebody's program
@@ -2115,7 +2361,7 @@ function trustCheck({ repo, allow = [], learned = [] }) {
  */
 function installAddresses(readme) {
   const found = new Set();
-  const segs = segments(clean(String(readme ?? '').slice(0, MAX_INPUT)));
+  const segs = segments(plainSigns(clean(String(readme ?? '').slice(0, MAX_INPUT))));
   const stepped = new Set(steppedDownloads(segs).map((x) => x.command));
   for (const seg of [...segs, ...stepped]) {
     const ids = commandSignals(seg, () => false);
@@ -2132,6 +2378,9 @@ function installAddresses(readme) {
   return [...found].slice(0, 50);
 }
 
+/** The text as the page shows it, with every link written out. */
+const readable = (shown) => plainLinks(decoded(clean(shown)));
+
 /**
  * Score one post.
  * @param {string} body Markdown source of the post.
@@ -2145,27 +2394,28 @@ function analyze(body, ctx = {}) {
   const raw = String(body ?? '').slice(0, MAX_INPUT);
   // HTML comments are invisible on the page, but AI assistants do read them
   const { shown, comments } = splitComments(raw);
-  const { text, disguised } = plainLinks(decodeEntities(clean(shown)));
+  const { text, disguised } = readable(shown);
   const repo = (ctx.repo ?? '').toLowerCase();
   const isSafe = trustCheck({ ...ctx, repo });
 
   const hits = new Set();
   const look = (t) => {
-    const segs = segments(t);
+    const segs = segments(plainSigns(t));
     const ids = segs.flatMap((seg) => [...commandSignals(seg, isSafe)]);
     return ids.some((id) => DANGER.has(id)) ? ids : [...ids, ...steppedSignals(segs, isSafe)];
   };
   // the reader copies what the page shows, so i<b></b>rm is irm
   const scan = (t) => {
-    const page = withoutTags(t);
+    const page = withoutMarks(withoutTags(t));
     return page === t ? look(t) : [...new Set([...look(t), ...look(page)])];
   };
   for (const id of scan(text)) hits.add(id);
   const outside = parseUrls(text).filter((u) => !isSafe(u) && !privateIp(u.hostname) && u.hostname !== 'localhost');
   for (const id of linkSignals(text, outside, repo, isSafe, ctx.isOpening, ctx.accountAgeDays, ctx.title)) hits.add(id);
   if (disguised) hits.add('disguised-link');
-  for (const id of agentSignals(raw, text, comments, ctx.title)) hits.add(id);
-  if (asksToPaste(text) && ([...hits].some((id) => DANGER.has(id)) || BROWSER_PASTE.test(text))) hits.add('paste-and-run');
+  for (const id of agentSignals(raw, text, comments, ctx.title, isSafe)) hits.add(id);
+  const words = foldLookalikes(text);
+  if (asksToPaste(words) && ([...hits].some((id) => DANGER.has(id)) || BROWSER_PASTE.test(text))) hits.add('paste-and-run');
 
   // asks for a review only, so it never helps to hide a post
   if (ctx.isThreadAuthor || ctx.isRelease || [...hits].some((id) => DANGER.has(id))) for (const id of ['patched-build', 'fix-archive', 'odd-archive']) hits.delete(id);
@@ -2177,13 +2427,13 @@ function analyze(body, ctx = {}) {
   const isContent = (id) => RULE[id].kind === 'content';
   if (![...hits].some(isContent)) return { score: 0, signals: [], hold: null };
 
-  if (asksToRun(text)) hits.add('run-request');
-  if (claimsFix(text) || sameHere(text)) hits.add('fix-claim');
+  if (asksToRun(words)) hits.add('run-request');
+  if (claimsFix(words) || sameHere(words)) hits.add('fix-claim');
   // npm and other tools print "critical security vulnerability" into every log
   if (URGENT.test(prose) || says('alert', prose)) hits.add('urgent-alert');
   // a new account is only interesting when the post is trying to sell something
   if (ctx.previousBody != null && (ctx.editDelaySeconds ?? 0) >= 3600
-    && !scan(clean(String(ctx.previousBody).slice(0, MAX_INPUT))).some((id) => DANGER.has(id))) hits.add('edited-in');
+    && !scan(readable(splitComments(String(ctx.previousBody).slice(0, MAX_INPUT)).shown).text).some((id) => DANGER.has(id))) hits.add('edited-in');
   // developers post install commands all day long, somebody new handing one over deserves a look
   const bare = !hits.has('workflow-code') && [...hits].some((id) => DANGER.has(id)) && ![...hits].some((id) => LURE.has(id) || DISGUISE.has(id));
   const visitor = !ctx.isOpening && !ctx.isThreadAuthor && !ctx.isRelease;

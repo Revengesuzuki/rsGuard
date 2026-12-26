@@ -11,12 +11,32 @@ on:
 permissions: {}
 jobs:
   live:
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: ubuntu-latest, browser: firefox }
+          - { os: ubuntu-latest, browser: chromium }
+          - { os: ubuntu-latest, browser: google-chrome }
+          - { os: windows-latest, browser: google-chrome }
+          - { os: windows-latest, browser: edge }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
     permissions:
       contents: read
+    defaults:
+      run:
+        shell: bash
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - run: node scripts/live-check.js
+      # The same files as in rsguard-extension.zip. Every run starts with a new, empty profile.
+      - run: |
+          case "$RUNNER_OS ${{ matrix.browser }}" in
+            'Linux chromium') export CHROMIUM="$(command -v chromium || command -v chromium-browser)" ;;
+            'Linux google-chrome') export CHROMIUM="$(command -v google-chrome)" ;;
+            'Windows google-chrome') export CHROMIUM='C:\Program Files\Google\Chrome\Application\chrome.exe' ;;
+            'Windows edge') export CHROMIUM='C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe' ;;
+          esac
+          node scripts/live-check.js

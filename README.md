@@ -1,4 +1,4 @@
-<picture><source media="(prefers-color-scheme: light)" srcset="docs/images/banner-light.webp"><img src="docs/images/banner-dark.webp" width="100%" alt="rsGuard. An adhesive bandage used as bait on a fish hook."></picture>
+<picture><source media="(prefers-color-scheme: light)" srcset="docs/images/art/banner-light.webp"><img width="100%" src="docs/images/art/banner-dark.webp" alt="rsGuard. A medicine bottle labelled fix, with a skull."></picture>
 
 # Malware is posted as bug fixes. rsGuard finds it.
 
@@ -6,17 +6,19 @@
 [![License: GPL-3.0-or-later](https://img.shields.io/badge/license-GPL--3.0--or--later-a8443a)](LICENSE)
 
 Open an issue in a popular repository and you may get a reply within a minute: same error here, this command fixed it.
-Run the command and you have installed malware. A researcher counted at least
-[50 of these replies across 45 repositories](https://www.bleepingcomputer.com/news/security/fake-fixes-in-openai-codex-claude-code-github-issues-push-malware/)
-in December 2026.
+Run the command and you have installed malware. On 19 December 2026 alone, Unit 42 counted
+[516 of these replies in 386 repositories](https://github.com/PaloAltoNetworks/Unit42-timely-threat-intel/blob/main/2026-12-22-%28Tuesday%29-Remus-Stealer-Activity.txt).
+Half of them came within 48 seconds.
 
 rsGuard catches the reply, hides it in your repository and tells readers not to run it. It works from fixed rules, so it
 needs no AI service, no API key and no server.
 
 On 725,352 real posts from 120 randomly chosen days, version 1.0.0 hid two. Both were attacks. Checks of later versions on
-other days found four honest comments that were hidden, and each mistake was fixed in the next version. The newest rules
-only ask for a review. On 12.8 million posts that no check had used, they labelled 15 honest ones. Eight of these mistakes are fixed.
+other days found four honest comments that were hidden, and each mistake was fixed in the next version. The rules that
+came with 2.5 only ask for a review. On 12.8 million posts that no check had used, they labelled 15 honest ones. Eight of these mistakes are fixed.
 [How that was measured](docs/accuracy.md)
+
+<picture><source media="(prefers-color-scheme: light)" srcset="docs/images/art/how-light.webp"><img width="100%" src="docs/images/art/how-dark.webp" alt="Three steps. Somebody posts a “fix” under an issue. rsGuard looks for danger, a lure and proof. The reply is hidden and readers are warned."></picture>
 
 ## One fake fix, taken apart
 
@@ -31,7 +33,7 @@ only ask for a review. On 12.8 million posts that no check had used, they labell
 | **Total** | | **90** |
 
 A comment is hidden from 60 points, and only with all three kinds of evidence: something dangerous, a lure, and proof
-that it is not normal advice. From 40 points it is *suspicious* and gets a label for you to check. That is why an install
+that it is not normal advice. Only a command that nobody but malware uses needs no lure. From 40 points it is *suspicious* and gets a label for you to check. That is why an install
 command, a password in a log or a new account is not a problem by itself.
 
 These always stay visible: comments that quote or warn about an attack or ask "is this safe?", and comments by the person
@@ -39,6 +41,8 @@ who opened the thread. An attacker can write such a sentence too, so if the comm
 warning in the thread.
 
 <sub>The screenshots show real rsGuard output on invented posts, on a test page.</sub>
+
+<picture><source media="(prefers-color-scheme: light)" srcset="docs/images/art/divider-light.webp"><img width="100%" src="docs/images/art/divider-dark.webp" alt=""></picture>
 
 ## Choose where you need it
 
@@ -62,6 +66,8 @@ warning in the thread.
 
 ### GitHub Action
 
+<picture><source media="(prefers-color-scheme: light)" srcset="docs/images/art/action-light.webp"><img align="right" width="110" src="docs/images/art/action-dark.webp" alt=""></picture>
+
 1. Try it on your last 30 days. Copy [`examples/try.yml`](examples/try.yml) into `.github/workflows/`, open the **Actions**
    tab, pick **rsGuard trial** and press **Run workflow**. The page of that run lists what rsGuard would have done. It
    changes nothing.
@@ -83,12 +89,13 @@ warning in the thread.
    failed run. After you have allowed it, the next commit starts it. It never checks out the code of the pull request.
 
    To keep your own files short, use [`shared.yml`](examples/shared.yml) and [`shared-sweep.yml`](examples/shared-sweep.yml)
-   instead. They do the same with steps that live in this repository. If your repository requires lockfiles or full commit
-   SHAs for actions, use the longer files.
+   instead. They do the same with steps that live in this repository, and take only the settings `mode`, `allow` and
+   `alert-issue`. For any other setting use the longer files, and also when your repository requires lockfiles or full
+   commit SHAs for actions.
 4. Check the setup. Copy [`examples/check.yml`](examples/check.yml), and run **rsGuard check** from the **Actions** tab. It
    says what works, what is broken and what it cannot see.
 
-rsGuard trusts [250 well-known installers](engine/installers.js) and the install commands in your README. If yours is
+rsGuard trusts [256 well-known installers](engine/installers.js) and the install commands in your README. If yours is
 written down somewhere else, add its address:
 
 ```yaml
@@ -97,8 +104,9 @@ with:
   allow: get.example.com
 ```
 
-`alert-issue: true` also lists what rsGuard did in one open issue for the maintainers. It opens the issue at the first find,
-adds a line for each new one and repeats nothing from the lure. In a public repository everybody can read it.
+In protect mode, `alert-issue: true` also lists what rsGuard did in one open issue for the maintainers. A malicious post opens
+the issue, and so does one that may have reached the secrets of a workflow. While it is open, posts that only need a review get
+a line too. It repeats nothing from the lure. In a public repository everybody can read it.
 
 More settings are in [`action.yml`](action.yml).
 
@@ -107,7 +115,8 @@ More settings are in [`action.yml`](action.yml).
 If your repository has an assistant that answers issues or comments, let rsGuard look first.
 [`examples/before-ai.yml`](examples/before-ai.yml) starts it only when the output `result` is `not-flagged`. The other values are
 `flagged` and `unchecked`, when something could not be read. rsGuard finds commands, disguised links and hidden text. It does
-not understand orders written in plain words, so do not give the assistant secrets that a stranger must not have.
+not understand orders written in plain words, so do not give the assistant secrets that a stranger must not have. A comment that is
+posted or edited after the check is not covered by it, so let the assistant leave out what is newer than the comment that started it.
 
 After a false alarm, read the thread and add the label `rsguard-ignore`. With `maintainer-approval: true` that approves the
 posts which were there before. A later post or an edit counts again, and so do the files of a pull request. In discussions it does not work,
@@ -130,8 +139,8 @@ Report mode needs `read` only. rsGuard never checks out or runs code from your r
 #### Updates
 
 The examples name an exact version, so nothing changes in your repository until you change it. To hear about new versions,
-save this as `.github/dependabot.yml`. Dependabot then opens a pull request for a new version, usually a few days after the
-release. It waits for security releases too, so also watch this repository: **Watch > Custom > Releases**.
+save this as `.github/dependabot.yml`. Dependabot then opens a pull request for a new version, by default no sooner than three
+days after the release. That delay also holds back a fix for a security problem, unless GitHub lists it as an advisory. So also watch this repository: **Watch > Custom > Releases**.
 
 ```yaml
 version: 2
@@ -148,7 +157,8 @@ Download `rsguard-extension.zip` from the [latest release](https://github.com/Re
 unpack it into a folder that you keep. The browser reads it from there at every start.
 
 1. In Chrome, open `chrome://extensions`. In Edge, open `edge://extensions`.
-2. Turn on **Developer mode**, click **Load unpacked** and pick the folder that has `manifest.json` in it.
+2. Turn on **Developer mode**, click **Load unpacked** and pick the folder that has `manifest.json` in it. Leave Developer mode on,
+   because the browser switches the extension off without it.
 3. Reload the GitHub pages that are already open.
 4. Open [this page](docs/try-extension.md) to see whether it works. It shows a harmless lure and what to do when nothing happens.
 
@@ -156,10 +166,12 @@ In Firefox 140 or newer, open `about:debugging#/runtime/this-firefox`, click **L
 Firefox removes it when it closes, because the extension is not signed by Mozilla.
 
 It does not update itself. For a new version, replace the files in the folder and press the reload button of the extension. It runs on github.com and gist.github.com, stores nothing and sends nothing. It reads posts, the
-title of a thread, README files, commit messages and the files of a gist. In a post that looks like malware it blocks copying,
-and a link asks before it opens. In lists and search results it marks a title that looks like malware, and asks before you copy it.
+title of a thread, README files, commit messages and the files of a gist. In a post that looks like malware it blocks copying
+and dragging text out of it, and a link asks before it opens. In lists and search results it marks a title that looks like malware, and asks before you copy it.
 
 ### Command line
+
+<picture><source media="(prefers-color-scheme: light)" srcset="docs/images/art/use-light.webp"><img align="right" width="110" src="docs/images/art/use-dark.webp" alt=""></picture>
 
 With Git and Node.js 22 or newer, and nothing to install:
 
@@ -173,6 +185,8 @@ with the option too.
 
 Set `GITHUB_TOKEN` to include discussions, reviews and commit comments. If you use the GitHub CLI, `gh auth token` prints one.
 Without a token GitHub allows 60 requests an hour, which is enough for a small repository.
+
+<picture><source media="(prefers-color-scheme: light)" srcset="docs/images/art/divider-light.webp"><img width="100%" src="docs/images/art/divider-dark.webp" alt=""></picture>
 
 ## The tricks it knows
 
@@ -242,12 +256,14 @@ own warning. In issues and pull requests you can delete the warning too, because
 discussions it does not, so leave the warning there. With `reply: false` the label is all rsGuard has to go by, and in
 discussions it has nothing.
 
-To keep rsGuard out of a whole thread, add the label `rsguard-ignore`. It skips owners, members and collaborators. It never
-blocks a user, and the only comment it can delete is its own, when two runs posted a warning at the same moment.
+To keep rsGuard out of a whole thread, add the label `rsguard-ignore`. It skips posts by owners, members, collaborators
+and bots, but not their releases. It never blocks a user, and the only comment it can delete is its own, when two runs posted a warning at the same moment.
 
 Then please [report it](https://github.com/Revengesuzuki/rsguard/issues/new/choose), but never paste a working malicious command.
 
 ## Before you rely on it
+
+<picture><source media="(prefers-color-scheme: light)" srcset="docs/images/art/limits-light.webp"><img align="right" width="110" src="docs/images/art/limits-dark.webp" alt=""></picture>
 
 - **New tricks can get through.** The two big campaigns it was built on are caught almost completely. How it does against
   the next one is unknown.
@@ -266,13 +282,16 @@ Then please [report it](https://github.com/Revengesuzuki/rsguard/issues/new/choo
   or more days ago, the check of a new post says so in its summary and as a warning.
 - **It cannot read every file.** GitHub lists no more than 3,000 files of a pull request and leaves out the changes of large
   ones. rsGuard fetches the risky ones up to 3 MB. The report says how many were not read.
-- **Languages:** it knows the usual wording in English and 16 other languages, but it was only tested on real attacks in
-  English.
+- **Languages:** it knows the usual wording in English and 16 other languages, but nearly all real attacks it was tested on are in English. In the other languages only
+  ads turned up, for stolen coins, betting and the like, and no fake fix. False alarms were measured there: [9 labels on 101,092 posts, and nothing hidden](docs/accuracy.md#honest-posts-in-other-languages).
+  Hindi is the weakest of them, with only 113 posts read.
 - **It does not read** images, wikis or the pages behind links.
 
 Other tools do some things better. [docs/comparison.md](docs/comparison.md) says which.
 
 ## License
+
+<picture><source media="(prefers-color-scheme: light)" srcset="docs/images/art/license-light.webp"><img align="right" width="110" src="docs/images/art/license-dark.webp" alt=""></picture>
 
 rsGuard is free software under the [GNU General Public License](LICENSE), version 3 or later. [NOTICE](NOTICE) has additional terms: copies
 keep the author's name and the link to this project, and a changed version says that it was changed and does not pose as the original.

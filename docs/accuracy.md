@@ -444,7 +444,7 @@ A fifth reading tried honest sentences on the same rules, such as "Is it safe to
 a label and no longer do. That change can only take labels away, so it was not measured again.
 A sixth reading, on 25 December 2026, looked at the phrases of the other languages. "No me funcionó", "nicht geholfen" and "не помогло" counted as "it worked", so
 an honest reply of a new account, with the command it had tried, would have been hidden. English had the same mistake in "this never fixed it for me". Such a
-post now only asks for a review. That was tried on 87 sentences written for it, not on the archive.
+post now only asks for a review. That was first tried on 87 sentences written for it, and [later on the archive](#it-did-not-work-in-the-archive).
 The same reading made `target-trigger` and `weaker-workflow` read the other ways to write the same setting, with quotes or as a list.
 A seventh reading on the same day found the same mistake in questions such as "Has anyone solved this?" and in "nobody has solved it". `target-trigger` and
 `weaker-workflow` had also read settings that stand in a comment.
@@ -454,6 +454,87 @@ From the ninth reading on, such sentences were put together from parts instead o
 corrected, most of them with "nothing", "none", "cannot" or "no longer". The last two readings changed nothing: 991 honest sentences in 16 languages, and
 336 lures in 16 languages, all of which are still found. On 7,206 texts mixed from the samples and the pages of this repository the verdict stayed the same as before.
 All of these sentences were written for the test, so somebody who knows a language will still find others.
+
+### "It did not work" in the archive
+
+On 25 December 2026 the phrases for "it worked" ran on 240 random hours of 2025 and 2026, one of them cut short by a broken download. The last 80 were
+opened after the corrections described below:
+
+| | First 160 hours | Other 80 hours |
+|---|---:|---:|
+| Posts | 335,359 | 171,885 |
+| Posts that say "it worked", according to 2.5.0 | 2,676 | 1,320 |
+| according to 2.5.1 | 2,499 | 1,227 |
+
+2.5.1 no longer counts 271 of the posts that 2.5.0 did. Most of them ask "have you solved it?" or report that something did not help. In about 20
+somebody did say that something had worked, at least partly. With such a post rsGuard is more careful than it has to be, and asks for a review.
+
+If every author had a new account, 2.5.0 would label two honest posts here because of such a sentence, and 2.5.1 neither. 2.5.0 would not
+have hidden an honest comment in these hours. Both versions hide the same two comments, which are lures of the December campaign.
+
+In 24 of the first hours, the 703 posts that still counted were searched for words such as "not" and "neither". Four of them were about something that did
+not work or worked only in part. "Doesn't appear to have fixed it" and "neither Sharp nor Jimp resolved it" are corrected.
+
+A typing mistake had kept "Das hat bei mir funktioniert" from counting in German. The corrected phrase ran on the 244 German posts with "bei mir" or
+"für mich" from 450 other hours, where 28 posts count instead of 18. All ten say that something works. Two that say it used to work were left out after a
+first try. In 81 such posts from 200 more hours it is seven instead of six. No verdict changed.
+
+Reading these changes again showed three new mistakes in them. In "Neither helped. Solved it with this" the full stop did not end the first sentence, so a real claim was
+lost. At a line break without a full stop 2.5.1 had that mistake from the start. And "Bei mir funktioniert gar nichts" counted as "it worked". All three
+are corrected. After that, two readings in a row found nothing: 20,000 lures and 20,000 honest sentences put together from other parts, and 100 more hours of the archive.
+Of their 236,717 posts 1,843 say "it worked" according to 2.5.0 and 1,699 according to 2.5.1. The corrections changed no verdict in them.
+
+### Honest posts in other languages
+
+On 25 December 2026 the rules of 2.5.1 ran on 400 random hours from October 2024 to December 2026 that no check had used. Of their 1,105,875 posts 101,092 are in one of
+the 16 other languages that rsGuard knows, more than 58,500 of them comments and reviews that it could hide. It hid none. Every labelled post was read:
+
+| Language | Posts | Labelled | Honest among them |
+|---|---:|---:|---:|
+| Chinese | 44,189 | 30 | 4 |
+| Korean | 23,531 | 0 | 0 |
+| Russian | 11,666 | 3 | 3 |
+| Japanese | 4,833 | 0 | 0 |
+| French | 4,437 | 2 | 2 |
+| Spanish | 3,423 | 1 | 0 |
+| Portuguese | 2,945 | 0 | 0 |
+| German | 2,355 | 0 | 0 |
+| Indonesian | 1,354 | 1 | 0 |
+| Italian | 715 | 0 | 0 |
+| Polish | 595 | 0 | 0 |
+| Vietnamese | 447 | 4 | 0 |
+| Ukrainian | 260 | 0 | 0 |
+| Turkish | 216 | 0 | 0 |
+| Arabic | 117 | 0 | 0 |
+| Hindi | 9 | 0 | 0 |
+
+The honest ones are two installers, a report about an installer, two test builds in a `fix.zip` on a file-sharing site, a guide with a link to one, a reply that
+quotes such a link, and two long texts by an AI. No word in the lists turned out to be wrong, so the rules stay as they are. The others are ads for
+betting and sex, offers to get betting money back and one page about hacking Instagram accounts.
+
+If every account were a day old and answered within 30 seconds, 34 honest posts would get a label instead of 9, and one of them, in Russian, would be hidden.
+
+A program ([eld](https://github.com/nitotm/efficient-language-detector-js)) and the letters told the languages apart, after code, links and quotes were taken out. 222,600 posts were too short or unclear for
+that and are not in the table. Many of the Indonesian posts are copies of a few templates. In the last five rows there are so few posts that a missing false alarm says
+little, so four of these languages got a second run below. No fake fix turned up in these languages, so how well the word lists catch one is still unknown.
+
+Later that day Turkish, Arabic, Hindi and Ukrainian were searched for in 2,400 more hours from October 2024 to December 2026, and then Hindi and Ukrainian in 4,499 hours
+from January 2024 on. A fourth run looked for Hindi only, in 2,047 hours from the same time that fall between 4:00 and 18:00 UTC, when it is day in India. No check had
+used any of these hours. Only lines with letters that these languages have and English and Russian lack were read, so posts written without them are missing.
+
+| Language | First run | Second run | Third run | Fourth run | Together | Labelled | Honest among them | True rate, with 95% confidence |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| Ukrainian | 260 | 2,039 | 4,521 | not run | 6,820 | 2 | 0 | below 1 in 2,277 |
+| Turkish | 216 | 1,211 | not run | not run | 1,427 | 0 | 0 | below 1 in 476 |
+| Arabic | 117 | 569 | not run | not run | 686 | 0 | 0 | below 1 in 229 |
+| Hindi | 9 | 24 | 42 | 28 | 103 | 0 | 0 | below 1 in 34 |
+
+Both labels are on ads for casinos. If every account were a day old, one honest post would get a label, an Arabic mail reply about a file. No rule was changed.
+
+An earlier version of this page gave 291 posts for Hindi after two runs. Most of those were Sanskrit, from a few projects that publish old texts, and the program that tells the languages apart called them
+Hindi. All 926 such posts of the four runs were sorted again by common Hindi words, and what was left was read one by one. In more than 9,300 hours there are only 103, so
+rsGuard can hardly be measured in Hindi. One of the 103 is an ad for somebody who gets stolen coins back. 2.5.1 gives it no
+label, because its `coin-recovery` only knows English. [The version after it](#ads-for-stolen-coins-in-other-languages) knows the other languages too.
 
 ### Files of pull requests
 
@@ -476,6 +557,210 @@ an action to a commit, and a Python project that builds itself with its own code
 snapshots with a package name in backticks in the file name. One word alone in backticks does no harm in a shell unless it is the name of a program such as
 `env`, so that is corrected. The fourth is a test that reads the environment of a process it has started. An attacker could use the same line, so that label stays.
 
+### The extension on the pages of GitHub
+
+On 25 December 2026 `scripts/live-check.js` opened public pages of GitHub in five browsers, all without a window and with a new, empty profile: Firefox 162, Chromium 159 and
+Google Chrome 159 on Linux, Google Chrome 159 and Edge 159 on Windows. The pages are a list of issues, an issue, a pull request with its commits and files, a discussion, a commit, a
+README, a wiki and a gist. The script puts an invented lure into them that nobody else sees. All 83 checks passed in each browser. They include going from the list to
+an issue without a reload, comments that arrive later, and the light and the dark theme, where the text of the warning has a contrast of at least 6.1.
+
+In an earlier run one click on "Load more" brought no comments. That step was repeated 1,200 times:
+
+| What the script did before the click | Firefox | Chromium |
+|---|---:|---:|
+| Put a lure in, tried its menu, took it out and clicked at once | 19 of 180 missed | 0 of 60 |
+| The same and one more second before taking it out | 3 of 60 | 0 of 60 |
+| The same without the extension | 0 of 120 | 0 of 120 |
+| The same, and waited until the warning was gone | 0 of 120 | not run |
+| The same, and waited until the button stood still | 0 of 120 | 0 of 120 |
+| Only opened the page | 0 of 60 | 2 of 60 |
+| Only opened the page, without the extension | 0 of 60 | 1 of 60 |
+
+In each of the 25 the mouse hit something else, because the page moved between finding the button and pressing it, and a second click worked. GitHub scrolls smoothly and still loads
+parts of the page, which is enough in Chromium, with the extension and without. In Firefox it was the warning: it goes away when the script takes its lure out, and what is below moves up
+while the page is still scrolling. A reader sees that only when the text of a post changes in that moment. Without scrolling, both browsers keep the place: the button moved by 0 pixels
+when a warning came or went above it. So the extension stays as it is, and the script now waits until the page stands still.
+
+Not tried:
+
+- With an account. GitHub then builds some pages differently, and goes from a pull request to its files without a reload. Without an account it reloads there.
+- **Load unpacked** by hand in Google Chrome and Edge. The script installs the extension through the driver of the browser.
+- The colour themes that only an account can choose, such as high contrast.
+
+### From 2.4.1 to 2.5.1
+
+On 25 December 2026 the published 2.4.1 was installed first and 2.5.1 then put over it.
+
+- The extension has no settings of its own, stores nothing and asks for no permissions, in both versions. What can be changed is in the browser. In Chromium 159 the access
+  to gist.github.com was taken away and private windows were allowed. After the files were replaced and the reload button was pressed, and again after a restart, both were as before, and
+  the new rules worked. Firefox 162 kept the permission for private windows too. The pages were stand-ins for GitHub.
+- For the Action, 2.4.1 hid a comment on a simulated GitHub with other limits, labels and trusted addresses than the usual ones. 2.5.1 went on with the same settings. It
+  did not hide, label or warn a second time, left a comment visible that a maintainer had unhidden, and added a second lure to the warning of 2.4.1. It read the state file of
+  2.4.1 and went through the files of the pull request once more, without a second note. The example workflows ask for the same permissions as before.
+
+## Check of version 2.6.0
+
+### Ads for stolen coins in other languages
+
+`coin-recovery` finds ads for somebody who gets lost or stolen coins back. Up to 2.5.1 it only knew English. Two real ads in other languages were the start: the Hindi one above and
+[a Spanish one](https://github.com/estherfords/My-solana-recovery-experience-with-Mighty-Hacker-Recovery-Expert./issues/1) that the search of GitHub shows. Both tell the same story as the English ads, and the name of the service stays English. A search on GitHub in German,
+French, Portuguese, Turkish, Russian, Chinese and Korean brought no other.
+
+On 25 December 2026 the rule was written with 527 random hours from January 2024 on. Then it was left as it was and ran next to 2.5.1 on 1,892 other hours. No check of rsGuard had used any of them.
+
+| Hours that the rule had not seen | |
+|---|---:|
+| Events of issues, comments and reviews, bots included | 25,271,998 |
+| Posts by visitors that name a coin | 27,820 |
+| of these in the 16 other languages | 3,297 |
+| Labels by both versions, not read again | 291 |
+| Labels only by the new version | 1 |
+| Honest posts among the new labels | 0 |
+
+The new label is on another copy of the Hindi ad, posted the day before. No other verdict changed, also not with every account a day old. So among honest posts that name a coin in one of these languages the
+true rate of false alarms is below 1 in 1,100, with 95% confidence. Four of five of them are Chinese, and Hindi, Italian, Vietnamese and Indonesian have fewer than five each. A wide text search
+over the same posts showed no ad in another language that the rule missed.
+
+One real ad says little about how many the rule finds. Ads that were written for this check say a bit more. They came in sets of 32, two for each language, and each set had other words than the lists:
+
+| | Found at the first try | After the lists were corrected |
+|---|---:|---:|
+| Second set | 7 of 32 | 32 of 32 |
+| Third set | 16 of 32 | 24 of 32 |
+
+The lists were written with the first set. 48 honest texts in the 16 languages are about stolen coins, wallets that do not open and recovery services that crash. Six of them got a label at first and none did in the end.
+
+### Real ads, translated by a machine
+
+Later that day a better test took the place of invented ads. The archive has hundreds of real ads in English, and whoever posts them in another language lets a program translate them.
+So 40 of them were translated into all 16 languages with the translation models of Firefox, 640 texts. The rule above found 393 of these, 61%. Four things were missing:
+
+- telephone numbers written so that filters miss them, such as `+1, 240 ( 803 37 06`
+- names of services in English that the rule did not know, such as "CYBER TECH WIZARD"
+- "contact them" and "I am forever grateful to their team". Honest help says "contact us"
+- words that such a program picks, "Genesungsexperte" for a recovery expert
+
+With these it found 586, 92%. "I highly recommend" was tried as well and taken out again. It found six more ads, but 13 honest texts too, such as "I highly recommend a backup of your seed phrase".
+
+Then the rule was left as it was. 38 other real ads, from hours that the rule had not seen, were translated in the same way:
+
+| 38 real ads in 16 languages | Before | Now |
+|---|---:|---:|
+| Found | 389 of 608 (64%) | 513 of 608 (84%) |
+| Best language | Turkish, 32 of 38 | Turkish, 37 of 38 |
+| Weakest language | Vietnamese, 13 of 38 | Japanese, 28 of 38 |
+
+The English ads were picked by the English rule, so ads that it misses are not in this test. A person who writes the ad in another language chooses other words than a program.
+
+For false alarms both versions ran on 2,442 more random hours from January 2024 on:
+
+| Hours that the rule had not seen | |
+|---|---:|
+| Posts by visitors | 7,874,916 |
+| of these name a coin | 36,010 |
+| in one of the 16 other languages | 3,896 |
+| Labels by both versions, not read again | 350 |
+| Labels only by the new version | 1 |
+| Honest posts among the new labels | 0 |
+
+The new label is on a Spanish ad for hackers who also "get money back from scammers". So among honest posts that name a coin in one of these languages the true rate of false alarms is below 1 in 1,300, with 95% confidence.
+Three of four of them are Chinese. Of 34 honest texts written to be hard, one still gets a label: a note in French that a protocol has returned stolen ETH, with "contact them on Telegram".
+
+### Hindi, Italian, Vietnamese and Indonesian
+
+The first check had few posts in these languages. The same 2,442 hours brought more. Here every post was read by the program that tells the languages apart, also those without special letters:
+
+| Language | Before | New | Together | New labels | Honest among them | True rate in the new posts, with 95% confidence |
+|---|---:|---:|---:|---:|---:|---:|
+| Vietnamese | 447 | 2,373 | 2,820 | 4 | 0 | below 1 in 792 |
+| Indonesian | 1,354 | 1,195 | 2,549 | 13 | 1 | 1 in 1,195 seen, below 1 in 252 |
+| Italian | 715 | 1,215 | 1,930 | 0 | 0 | below 1 in 406 |
+| Hindi | 103 | 10 | 113 | 0 | 0 | below 1 in 38 for all of them |
+
+The labels count posts that get one from an old or from a new account. 16 are on ads for betting or cracked apps. The honest one is a report that a library catalogue was taken over by hackers who advertise betting. `shady-ad` now leaves
+reports of a hacked site alone, in Indonesian, Vietnamese, Turkish, Russian, Thai, Chinese and Korean, and the label is gone. All other labelled posts of this day kept theirs. Hindi stays hard to measure: these hours had ten posts.
+
+## Check of version 2.6.1
+
+The rules were read line by line on 25 December 2026, and each suspicion was tried on the engine. Most of the mistakes found were ways to write a dangerous command that 2.6.0 did not see. The
+corrected rules then ran next to 2.6.0 on random hours from June 2025 to December 2026, every account taken as three days old:
+
+| | Posts that name a command, a download or a password | Every post |
+|---|---:|---:|
+| Hours | 501 | 17 |
+| Posts in them | 3,315,140 | 106,619 |
+| Posts that both versions judged, one in eight of those by bots | 103,082 | 70,436 |
+
+The 17 hours are among the 501. The first column has three parts of the same size, and the last one ran with the finished rules. The first part had two new labels on honest posts, both a hidden note of CodeRabbit with its own installer, and that is corrected.
+
+What was left:
+
+- 917 new labels, none on an honest post. 915 are `support-chat` on copies of one fake guide to "staking" in 14 repositories of the scammers. Two are releases that offer a cheat and "unlimited"
+  storage as a download with a password.
+- 18 honest posts have lost a label. Nine read the answer of a server with `python3` or `node`, six name their own installer in a variable such as `$env:SCRIPT_URL`, two save a known installer in a file, and one is
+  a hidden note of CodeRabbit.
+
+None of the disguises that are new here has met a real case, so the archive says that they cause no false alarms, and not how often they are needed.
+
+The rules for files read 105,608 source files of 16 well-known projects as if a pull request had added them, among them Go, Kubernetes, Elasticsearch, ASP.NET Core and Redis. `hidden-code`, which now
+reads compiled languages too, matched one, a generated C# file with very deep indentation.
+
+A post with letters of an alphabet that no phrase uses took up to ten times as long as others. One of 65,000 characters needed 3.4 seconds and takes 0.2 now.
+
+### The extension and the Action
+
+The extension reads a post from the page, the Action from its Markdown. To see whether both judge alike, 1,528 posts went through cmark-gfm, the parser that GitHub publishes, and then through the script of the
+extension in Chrome: the 540 samples of this repository and 988 posts from the archive. Four verdicts differed, as they should. Three samples hide something in an HTML comment, which no page shows. The fourth
+is an address without `https:`, which leads nowhere in the test page because that is a file.
+
+The tests of the extension passed in Chrome and in Firefox 162. The setup check has its own small reader for workflow files. On 165 workflows of 16 well-known projects and of this one it read the
+events, permissions, steps and settings like a full YAML parser, except for one long line in a workflow of curl that rsGuard has no use for.
+
+## Check of version 2.6.2
+
+The new rules for pipes ran next to 2.6.1 on 160 random hours from June 2025 to December 2026, every account taken as three days old. These hours have 1,040,091 posts. 9,921 of them name one of the
+commands that the change is about together with a pipe, and only those were judged. Not one got another result. So the archive shows no new false alarm, and it has no attack that needed the change either.
+
+The documentation and scripts of 14 projects, among them tldr, Docker, Kubernetes, Home Assistant and GitHub, have 1,512 different lines with such a command and a pipe. They got the same result from both
+versions too. An earlier draft of the rule lost a command in a table, where GitHub needs `\|`, and took a pattern that looks for `curl | sh` for the command itself. These lines showed both mistakes.
+
+### Odd and very long input
+
+26,357 texts of up to 66,000 characters were put together from pieces of commands, Markdown, HTML, YAML and the phrases of all languages, and went through the rules for posts and files, the README reader and the
+setup check. None made the rules stop with an error, and none took a second. The time grows with the length and not faster. Brackets nested thousands of times stop the reader for
+workflow files, and the setup check then says that it could not read that file. The command line read files of up to 20 MB to their end, in one to four seconds per megabyte.
+
+The dangerous samples of this repository were also changed in 29 ways, most of which no reader sees, such as other spaces, other line breaks and signs without a width. That showed the variation selectors and control
+characters that hid a word. The corrected version ran next to the one before it on the same 160 hours. 87,620 posts have such a sign or a tab in them, and none got another result.
+
+### Attacks that were missed
+
+On 26 December 2026 commands from public reports were put into a reply with the usual "this fixed it, paste this", from an account three days old, and nothing was run or opened. These are the ones that
+rsGuard labelled or would have hidden:
+
+| Source | Commands | Before | Now |
+|---|---:|---:|---:|
+| [Threat-Hunting-KQL-Queries](https://github.com/Sergio-Albea-Git/Threat-Hunting-KQL-Queries), a collection of commands seen in attacks on Windows | 52 | 39 | 51 |
+| [Unit 42 reports](https://github.com/PaloAltoNetworks/Unit42-timely-threat-intel) that show the pasted command | 15 | 9 | 13 |
+| Own list with other reports and with ways to do the same that nobody has reported | 48 | 27 | 35 |
+
+The rules were then written with these commands in view, so "Now" does not predict the next attack, and "Before" is the better guess. The one that is left in the first row only downloads a file. In the second row one
+has its address taken out by the report, and one was cut off when it was copied. In the third row these are left out, most of them because honest replies use them too: `pip install`, `cargo install`, `go run`, `deno run`,
+`docker run` and `brew` with an address, `winget`, `certutil -decode`, `ftp -s`, a shell that connects to a server, and "clone this and run it".
+
+The new rules ran next to the version before them on 128 random hours from June 2025 to December 2026, every account taken as three days old. These hours have 814,989 posts. 47,751 of them name one of the
+commands or signs that the change is about, and only those were judged. Not one got another result. The 1,512 lines from the documentation of 14 projects did not change either. The rules for files read the
+4,049 workflow files of 80 well-known projects as if a pull request had added them. The new parts of `secret-reader` matched none.
+
+The first draft reported the changelog of this version, because it named two of the commands in a sentence. Both rules now need the whole command.
+
+### The campaign of December 2026
+
+All 576 hours from 1 to 24 December were searched for posts that download and run something, with a wide text search that does not use rsGuard's rules. They have 647,505 posts. 92 replies by 84 accounts in 83 repositories
+belong to the campaign, and rsGuard would have hidden each, also if the account were 400 days old. 14 comments quote such a reply or warn of it and stay visible, 11 of them with a label. One more honest answer has a label. It names
+the installer of its own project, which rsGuard knows from the README in real use. Another 68 posts named a real command and got no label. All were read, and none was a lure. [Unit 42](https://github.com/PaloAltoNetworks/Unit42-timely-threat-intel/blob/main/2026-12-22-%28Tuesday%29-Remus-Stealer-Activity.txt) counted 516 replies on
+19 December alone, so the archive has only a small part of them.
+
 ## What to keep in mind
 
 - The archive does not say who is a member of a project. Only owners were left out, so many posts counted here would have
@@ -489,7 +774,7 @@ snapshots with a package name in backticks in the file name. One word alone in b
 
 ## Samples in this repository
 
-`npm run benchmark` runs 191 malicious and 211 harmless samples. They were written for this project, so they only show that
+`npm run benchmark` runs 268 malicious and 305 harmless samples. They were written for this project, so they only show that
 nothing broke. They carry a `¦` inside commands and addresses, and no name in them resolves to a live download.
 
 [Back to rsGuard](../README.md)
