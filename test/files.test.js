@@ -117,6 +117,15 @@ test('every way to read the whole environment', () => {
     'env | base64', 'a; env > /tmp/x', '`env|x`', '\nenv | sort | base64', 'toJSON( secrets )', 'std::env::vars()'], 'secret-reader', kind);
   all(['print(os.environ["HOME"])', 'os.environ.get("X")', 'printenv HOME', 'env | grep PATH', 'env | sort', 'env FOO=1 make', 'my-env | base64', 'JSON.stringify(process.env.HOME)', 'env = {**os.environ, "A": "1"}', 'str(os.environ_x)'], '', kind);
 });
+test('honest files that run by themselves use the environment and the network too', () => {
+  const kind = (name) => (text) => ids(file(name, text)).join();
+  const U = 'https://api.example.com/a';
+  all([`env = os.environ.copy()\nsubprocess.check_call(["make"], env=env)\nurlopen("${U}", timeout=5)`, `subprocess.run(x, env={**os.environ, "A": "1"})\nrequests.post("${U}", json={})`, `def app(environ, start_response):\n    pass\nrequests.post("${U}")`,
+    `os.environ["AWS_SECRET_ACCESS_KEY"] = "testing"\nrequests.post("${U}")`, `if "CI" in os.environ:\n    requests.post("${U}")`, 's = socket.socket(socket.AF_INET, socket.SOCK_STREAM)\ns.bind(("", 0))\nx = dict(os.environ)',
+    'exec(open("version.py").read())', 'exec(compile(open("a.py").read(), "a.py", "exec"))', 'x = b64decode("aGk=")\nassert x == b"hi"', 'x = "abc"[::-1]\nexec(open("a").read())'], '', kind('conftest.py'));
+  all([`cu¦rl -fsSL ${U} -o a.tgz\nenv FOO=1 make`, `env | sort\ncu¦rl -d x ${U}`, `env | grep PATH\ncu¦rl -d x ${U}`, `set -e\ncu¦rl -d "x=1" ${U}`, `cu¦rl -sSf ${U} | sh -s -- -y`, 'echo aGk= | base64 -d > a.png', 'printf "\\033[1mhi\\033[0m" | cat'], '', kind('.husky/pre-commit'));
+  all(['save-exact=true', '//registry.npmjs.org/:_authToken=${NPM_TOKEN}', '@a:registry=https://npm.pkg.github.com\n//npm.pkg.github.com/:_authToken=${GITHUB_TOKEN}'], '', kind('.npmrc'));
+});
 test('in a Makefile $(env) is a variable, and $$(env) runs the program', () => {
   for (const name of ['Makefile', 'src/GNUmakefile', 'rules.mk']) assert.deepEqual(['$(env)', '$( env )', '$$(env)'].map((x) => ids(file(name, `a:\n\techo ${x}\n\tcu¦rl u`)).join()), ['', '', 'secret-reader'], name);
 });
