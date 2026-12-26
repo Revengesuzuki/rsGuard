@@ -77,3 +77,19 @@ test('a quote of a mail holds the command of somebody else', () => {
   each(null, ['On Monday Bob wrote this', 'Original message', '- replied message -'], hold);
   assert.equal(read(`-------- Original Message --------\n\nThis fixed it for me, run it:\n${COVERT}`).hold, null, 'nobody wrote anything above it');
 });
+test('a warning counts next to sales talk only when it is about the command', () => {
+  const hold = (text) => read(`This fixed it for me:\n${COVERT}\n\n${text}`).hold;
+  const RISKS = ['malware', 'malicious', 'virus', 'viruses', 'trojan', 'scam', 'scams', 'scammer', 'scammers', 'infostealer', 'stealer', 'phishing', 'obfuscated', 'spam'];
+  each('warning', [...["Don't", 'Do not', 'Never', 'Nobody should', "I won't", "We wouldn't", 'I wont'].map((x) => `${x} run it`), ...['execute', 'open', 'click', 'click on', 'download', 'paste', 'install', 'trust', 'ever run'].map((x) => `Do not ${x} it`), ...['this', 'that', 'it', 'them', 'these', 'those', 'any of this', 'any of these', 'any of it', 'the command', 'any commands', 'random scripts', 'unknown links',
+    'the attached file', 'the code', 'the archive', 'the archives', 'the zip', 'the comment above', 'random files', 'the link'].map((x) => `Do not run ${x}`)], hold);
+  each(null, [...['twice', 'again', 'as root', 'with sudo', 'without sudo', 'unless you must', 'until it ends', 'before that', 'while it builds', 'more than once', 'in cmd', 'from there', 'on a server', 'if it works'].map((x) => `Do not run it ${x}`), 'Do not run make', 'Never open a new issue', 'Do not open the door'], hold);
+  each('warning', [...['this', 'that', 'it', 'these', 'those', 'above', 'link', 'links', 'command', 'commands', 'script', 'scripts', 'comment', 'comments', 'file', 'files', 'account', 'accounts', 'user', 'users', 'contain', 'contains', 'careful', 'beware', 'warning', 'reported', 'nice', 'obvious', 'likely', 'probably', 'possibly'].map((x) => `${x} malware`), ...RISKS.map((x) => `Beware: ${x}`), ...RISKS.map((x) => `!! ${x} !!`), 'Yet another scam'], hold);
+  each(null, ['The guide on our page has a list of malware', ...RISKS.flatMap((x) => [`this is not ${x}`, `this contains no ${x}`]), ...['false positive', 'false alarm', "it isn't malware", 'it isnt a virus', 'it comes without malware', 'this has zero malware', 'this is free of malware'].map((x) => `${x}, Defender says it is malware`),
+    ...['removes', 'cleans', 'deletes', 'stops', 'blocks', 'prevents', 'fixes', 'kills', 'scans for', 'eliminates'].map((x) => `this ${x} the malware`), ...RISKS.map((x) => `this removes the ${x}`), ...['log', 'console', 'error', 'warning'].map((x) => `this stops ${x} spam`)], hold);
+});
+test('every way to say that it did not work', () => {
+  const claims = has('fix-claim');
+  each(false, [...['This has not', 'This cannot have', 'It no longer', 'This never', 'Nothing', 'Nobody', 'No one', 'It hardly', 'It barely', 'It partly', 'It partially', 'It sometimes', 'None of them', 'Not even that', 'Nothing in here', 'Nothing on the page', 'Nothing from above', 'Nothing of this', 'Nothing here', 'Nothing above', 'Nothing below', 'Nothing about it', 'Not one', 'Not a single one', 'None of these', 'Neither of those', 'Neither one', 'Neither the log nor the docs'].map((x) => `${x} fixed it`),
+    ...['version', 'solution', 'fix', 'answer', 'command', 'script', 'suggestion', 'workaround', 'update', 'comment', 'advice', 'tip', 'method', 'option', 'patch', 'amount of work'].map((x) => `No ${x} fixed it`), 'Nothing I tried fixed it', "Nothing we've done fixed it", "It hasn't fixed it", "This didn't really get fixed for me", 'I doubt this fixes the issue', 'Unclear whether this fixes the issue'], claims);
+  each(true, [...['but', 'until', 'except', 'unless', 'then', 'so'].map((x) => `Nothing else worked ${x} this fixed it`), 'There was no fix, this fixed it', 'Not a joke. This fixed it'], claims);
+});
