@@ -45,3 +45,14 @@ test('every word that turns a claim into its opposite', () => {
   assert.deepEqual(wrong(false, 'fix', (_, all) => all('none').map((x) => `${x} ${all('fix')[0]}`)), []);
   assert.deepEqual(wrong(false, 'fix', (_, all) => all('late').map((x) => `${all('fix')[0]} ${x}`)), []);
 });
+test('capitals, accents and the ’ of a word processor change nothing', () => {
+  const upper = (t) => t.toUpperCase();
+  for (const what of ['fix', 'same', 'alert', 'warn']) assert.deepEqual(wrong(true, what, (_, all) => all(what).map(upper)), [], what);
+  assert.deepEqual(wrong(true, 'fix', (l, all) => (l.accents ? [] : all('fix').map((x) => x.normalize('NFD').replace(/[\u0300-\u036f]/g, '').normalize('NFC')))), []);
+  for (const sign of ["'", '’', '‘']) for (const [text, want] of [[`ça n${sign}a pas marché`, false], [`ce n${sign}est pas résolu`, false], ['ça a marché', true]]) assert.equal(says('fix', text), want, text);
+  // a letter of an alphabet that no phrase uses is a letter all the same
+  for (const text of ['ωdüzeldi', 'düzeldiω', 'กdüzeldi']) assert.equal(says('fix', text), false, text);
+  for (const text of ['ω düzeldi ω', 'ก düzeldi']) assert.equal(says('fix', text), true, text);
+  // four scripts in one text, and still each of them is read
+  for (const own of ['düzeldi', '修复了', '해결됐', 'починилось', 'حل المشكلة']) { const alone = says('fix', own); assert.equal(says('fix', `ы 한 あ ا अ ${own}`), alone, own); }
+});
