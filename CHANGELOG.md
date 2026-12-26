@@ -1,9 +1,19 @@
 # Changelog
 
-## Not released yet
+## 2.6.3
 
 The browser extension did not start on pages of accounts whose name begins with `login`, such as `github.com/login-tools`. It gave no warning there and blocked no copying. The line that keeps it away from the
 sign-in pages now names only those: `/login` itself and what is below it.
+
+Rules:
+
+- `shady-ad` finds Chinese ads for lotteries and sex that write their contact so that filters miss it, such as `⎝1234567⎠`, `佱鵝` for QQ or letters in a phone number. It also knows more words of
+  such ads and of Indonesian ones, and "nhà cái" written without accents.
+- "When the wrong password is entered" next to a link to a file host counted as the password of an archive, and an honest comment by a new account could be hidden for it. The same went for a list of
+  logins with the user name in the line above the password.
+- A link whose text has `cscript` or a similar word in it is no command any more. `clone-and-run` leaves out a program that is already installed, such as `C:\msys64\mingw64.exe`.
+
+README: a post that only needs a review does not open the issue of `alert-issue`, and `shared.yml` takes only three settings. The sample in CONTRIBUTING says how old the account is. Without that it failed the tests.
 
 ## 2.6.2
 
