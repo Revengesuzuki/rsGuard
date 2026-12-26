@@ -31,6 +31,8 @@ const PAGES = {
     <script>const menu = document.querySelector('ul');
       document.addEventListener('focusin', (e) => { if (menu.isConnected && !menu.contains(e.target)) document.querySelector('#link').focus(); });
       document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && menu.isConnected) { menu.remove(); setTimeout(() => document.querySelector('#more').focus(), 30); } });</script>`,
+  // sign-in pages of GitHub, and one of an account whose name starts the same
+  ...Object.fromEntries(['/login', '/login?return_to=%2F', '/login/device', '/login-tools/app/issues/1'].map((path) => [path, `<div class="markdown-body"><p>Had the exact same error, this fixed it for me:</p><pre>${CMD}</pre></div>`])),
   '/acme/app/issues': `<textarea id="box"></textarea><ul><li><a id="good" href="/acme/app/issues/2">Crash when the file is empty</a></li><li><a id="bad" href="/acme/app/issues/3">This fixed it for me, run ${SPLIT}</a></li></ul>`,
 };
 
@@ -49,7 +51,9 @@ test.before(async () => {
   const copy = mkdtempSync(join(tmpdir(), 'rsguard-firefox-'));
   cpSync(fileURLToPath(new URL('../extension', import.meta.url)), copy, { recursive: true });
   const manifest = JSON.parse(readFileSync(join(copy, 'manifest.json'), 'utf8'));
-  manifest.content_scripts[0].matches = ['http://github.com/*'];
+  const [script] = manifest.content_scripts;
+  script.matches = ['http://github.com/*'];
+  script.exclude_matches = script.exclude_matches.map((p) => p.replace('https:', 'http:'));
   writeFileSync(join(copy, 'manifest.json'), JSON.stringify(manifest));
   f = await openFirefox({ prefs: {
     'network.dns.localDomains': 'github.com', // the name leads to this computer
@@ -142,6 +146,14 @@ real('a menu that holds the focus is closed, so that the reason can be heard', a
     assert.match(await focus(), BLOCKED);
     assert.equal(await f.run('return !!document.querySelector("[role=menu]")'), false);
     assert.deepEqual(await f.run('return pressed'), []);
+  }
+});
+real('a sign-in page is left alone, the page of an account called login-tools is not', async () => {
+  await open('/login-tools/app/issues/1');
+  for (const path of ['/login', '/login?return_to=%2F', '/login/device']) {
+    await f.go(origin + path);
+    await sleep(700);
+    assert.deepEqual(await f.run('return [!!document.querySelector("pre"), !!document.querySelector(".rsguard-banner")]'), [true, false], path);
   }
 });
 real('what stands next to a bad post can be copied', async () => {

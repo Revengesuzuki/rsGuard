@@ -330,6 +330,15 @@ test('the folder that people load has eight files, asks for no rights and sends 
   assert.deepEqual([script.js, script.css], [['engine.js', 'content.js'], ['content.css']]);
   assert.doesNotMatch(read('content.js'), /\b(?:fetch|XMLHttpRequest|WebSocket|EventSource|sendBeacon|localStorage|sessionStorage|indexedDB|cookie|innerHTML|chrome|browser)\b[.(]/);
 });
+test('the extension stays away from the sign-in pages, and from no other page', () => {
+  const [{ matches, exclude_matches }] = JSON.parse(read('manifest.json')).content_scripts;
+  // the browser compares such a pattern with the address and what stands behind the ?, and only the * has a meaning
+  const fits = (list, url) => list.some((p) => new RegExp(`^${p.split('*').map((x) => x.replace(/[.?/\\]/g, '\\$&')).join('.*')}$`).test(url));
+  const runs = (path) => fits(matches, `https://github.com${path}`) && !fits(exclude_matches, `https://github.com${path}`);
+  for (const path of ['/login', '/login?return_to=%2Facme%2Fapp', '/login/device', '/login/oauth/authorize?client_id=1']) assert.ok(!runs(path), path);
+  // these are accounts
+  for (const path of ['/login-tools/app/issues/1', '/logins/app', '/loginapp', '/login.app/x?tab=readme', '/acme/login/issues/1', '/acme/app/issues/1']) assert.ok(runs(path), path);
+});
 test('the page to try the extension on is a lure, and its source can not be copied into a terminal', () => {
   const text = readFileSync(new URL('../docs/try-extension.md', import.meta.url), 'utf8');
   assert.equal(verdict(analyze(text)), 'malicious');
