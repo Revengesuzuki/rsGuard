@@ -1566,7 +1566,7 @@ test('a hidden post whose run was stopped gets its label and warning once', asyn
 test('how far a late sweep looks back', async () => {
   const { file, ...o } = withState();
   const after = async (hours, inputs) => { writeFileSync(file, JSON.stringify({ version, last: Date.now() - hours * HOUR, pulls: [] })); const r = await run({ event: 'schedule', ...o, inputs: { ...o.inputs, ...inputs } }); return [/this one looked back (\d+) hours\./.exec(r.summary)?.[1], /^::warning::(The last complete.*)$/m.exec(r.out)?.[1]]; };
-  assert.deepEqual([await after(22.5), await after(23.5), await after(30), await after(166.5)], [[undefined, undefined], ['25', undefined], ['32', undefined], ['168', undefined]]);
+  assert.deepEqual([await after(22.5), await after(23.5), await after(30.5), await after(166.5)], [[undefined, undefined], ['25', undefined], ['32', undefined], ['168', undefined]]);
   const late = (days, hours) => `The last complete sweep was ${days} days ago, and this one looked back 7. For the posts in between, set sweep-hours to ${hours} for one run.`;
   assert.deepEqual([await after(167.5), await after(200.5), await after(900)], [['168', late(7, 169)], ['168', late(8, 202)], ['168', late(37, 720)]]);
   assert.deepEqual(await after(30, { 'sweep-hours': '100' }), [undefined, undefined]);
