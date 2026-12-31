@@ -14,7 +14,9 @@ const HTML_BLOCK = /^<\/?(?:address|article|aside|base|basefont|blockquote|body|
 const DECLARED = [[/^<\?/, '?>'], [/^<!\[CDATA\[/, ']]>'], [/^<![a-z]/i, '>']];
 const declared = (text) => DECLARED.find(([re]) => re.test(text))?.[1];
 const MARKER = /^(?:[-*+]|(\d{1,9})[.)])(?=[ \t]|$)/;
-const RULER = /^(?:(?:\*[ \t]*){3,}|(?:-[ \t]*){3,}|(?:_[ \t]*){3,}|=+[ \t]*)$/;
+const RULER = /^(?:(?:\*[ \t]*){3,}|(?:-[ \t]*){3,}|(?:_[ \t]*){3,})$/;
+const NOTE = /^\[\^[^\]\s]+\]:[ \t]*/; // a footnote, which holds other blocks like a list item
+const DEFINITION = /^\s*\[(?:[^\[\]\\]|\\[\s\S]){1,999}\]:/; // [a]: <x>, of which nothing is seen
 const BLOCK_START = /^(?:`{3,}[^`]*$|~{3,}|#{1,6}(?:[ \t]|$)|>|<!--|<\?|<![a-z]|<!\[CDATA\[)/i;
 const UNDERLINE = /^(?:=+|-+)[ \t]*$/;
 const TABLE_LINE = /^\|?[ \t]*:?-+:?[ \t]*(?:\|[ \t]*:?-+:?[ \t]*)*\|?[ \t]*$/;
@@ -28,11 +30,16 @@ function indent(line, at, column) {
   return { at: i, width: col - column };
 }
 
-export function splitComments(body) {
-  const source = body.replace(/\r\n?/g, '\n');
-  if (!source.includes('<!--')) return { shown: source, comments: [] };
+/** Stands behind the ``` of a real code block, until settleFences in normalize.js has read it. No keyboard has it. */
+export const FENCE = '\ue0fe';
+const MAY_FENCE = /^[ \t>]*(?:(?:[-*+]|\d{1,9}[.)]|\[\^[^\]\s]+\]:)[ \t]+){0,20}(?:`{3}|~{3})/m;
+
+/** @param marked also write down where a code block starts and ends, since the rules look for it with less care than GitHub */
+export function splitComments(body, marked = false) {
+  const source = (marked ? body.replaceAll(FENCE, '') : body).replace(/\r\n?/g, '\n');
+  if (!source.includes('<!--') && !(marked && MAY_FENCE.test(source))) return { shown: source, comments: [] };
   const comments = [];
-  const cuts = [];
+  const cuts = []; // from, to, and what comes in its place
   let open = -1; // where a comment started that has no end yet
   let fence = null;
   let doubt = false;
@@ -44,6 +51,7 @@ export function splitComments(body) {
   let depth = 0;
   let outlived = false;
   let mixed = false;
+  let noted = 0; // how many list items are open in the outermost footnote, itself included
   let pieces = []; // the lines of the paragraph, without > and spaces in front
 
   const cut = (from, to, inside) => { cuts.push([from, to]); comments.push(inside); };
@@ -94,7 +102,12 @@ export function splitComments(body) {
   /** Text of a paragraph, a heading or a table cell. */
   function inline(parts) {
     const text = parts.map(([a, b]) => source.slice(a, b)).join('\n');
-    if (!text.includes('<!--')) return;
+    if (!/<!--|<!\[CDATA\[|<\?|<![a-z]/i.test(text)) return;
+    if ((doubt || DEFINITION.test(text)) && text.includes('<!--')) { // where it ends is hard to tell, so all of it is shown
+      for (const m of text.matchAll(/<!--([\s\S]*?)-->/g)) comments.push(m[1]);
+      doubt = true;
+      return;
+    }
     const starts = [];
     let sum = 0;
     for (const [a, b] of parts) { starts.push(sum); sum += b - a + 1; }
@@ -125,6 +138,8 @@ export function splitComments(body) {
         const inside = text.slice(i + 4, end);
         // <!-- a ---> is no comment in the middle of a sentence, and after a <? without an end GitHub reads <!-- in its own way
         odd ||= !!missing.size || /-$|<!|--!>/.test(inside);
+        // a tag behind it may swallow what comes next
+        doubt ||= odd && /<[a-z]/i.test(text.slice(i + 4));
         if (odd) comments.push(inside);
         else cut(place(i), place(end + 2) + 1, inside);
         i = end + 3;
@@ -132,11 +147,16 @@ export function splitComments(body) {
         const until = declared(text.slice(i, i + 9));
         const end = until && !missing.has(until) ? text.indexOf(until, i + 2) : -1;
         if (until && end < 0) missing.add(until);
+        // to a browser it ends at the first >
+        if (end >= 0 && /<[a-z]/i.test(text.slice(i + 2, end))) odd = doubt = true;
         i = end < 0 ? i + (tagAt(text, i) || 1) : end + until.length;
       }
     }
   }
   const endsHtml = (line) => (/^\w/.test(html) ? RAW_END.test(line) : line.includes(html));
+  const put = (at, text) => { if (marked) cuts.push([at, at, text]); };
+  /** The quote or list item around a code block is over, and so is the block. It gets a last line that says so. */
+  const leave = (at) => { if (fence) put(at, `${fence.empty ? '\n' : ''}${fence.quote}${fence.mark}${FENCE}\n`); fence = null; };
   const flush = () => { if (pieces.length) inline(pieces); pieces = []; };
   const cells = (from, to) => {
     let start = from;
@@ -153,9 +173,16 @@ export function splitComments(body) {
     const begin = start;
     start = stop + 1;
 
+    // GitHub moves a footnote to the end of the page, with a comment that is still open in it
+    if (open >= 0 && line && ((noted && lists.length >= noted && ((line.match(/^[\s>]*/)[0].match(/>/g) ?? []).length < depth || indent(line, 0, 0).width < lists[noted - 1])) || NOTE.test(line.replace(/^[\s>]+/, '')))) {
+      cut(open, begin, source.slice(open + 4, begin));
+      open = -1;
+      doubt = true;
+    }
     // A tag in raw HTML that never ends, a comment that ends with --!>, or one that ends inside another. What a browser makes of the rest is anybody's guess, so show all of it.
     if (doubt || (inTag && !html && open < 0)) {
       for (const m of source.slice(begin).matchAll(/<!--([\s\S]*?)(?:-->|$)/g)) comments.push(m[1]);
+      open = -1;
       break;
     }
     if (open >= 0) {
@@ -185,15 +212,16 @@ export function splitComments(body) {
       quotes++;
       column += space.width + 1;
       at = space.at + 1;
-      if (line[at] === ' ' || line[at] === '\t') { at++; column++; }
+      if (line[at] === ' ') { at++; column++; }
       space = indent(line, at, column);
+      if (line[at] === '\t') { space.width--; column++; } // one column of the tab belongs to the >
     }
     const blank = space.at >= line.length;
     let lazy = false; // text that goes on with the paragraph of a quote or list without its > or spaces
     if (quotes !== depth) {
       // a paragraph may go on without its >
       lazy = quotes < depth && !!pieces.length && !blank && !startsBlock();
-      if (!lazy) { flush(); lists = []; fence = null; html = null; table = false; depth = quotes; }
+      if (!lazy) { flush(); lists = []; leave(begin); html = null; table = false; depth = quotes; }
     }
     let popped = false;
     let base = lists.length ? lists[lists.length - 1] : 0;
@@ -203,7 +231,7 @@ export function splitComments(body) {
         if (lazy) break;
         lists.pop();
         popped = true;
-        if (fence && fence.base > (lists[lists.length - 1] ?? 0)) fence = null;
+        if (fence && fence.base > (lists[lists.length - 1] ?? 0)) leave(begin);
         if (html) html = null;
         table = false;
         base = lists[lists.length - 1] ?? 0;
@@ -212,13 +240,17 @@ export function splitComments(body) {
     function offset() { return quotes ? at && column : 0; }
     function startsBlock() {
       const rest = line.slice(space.at);
-      return space.width < 4 && (MARKER.test(rest) || RULER.test(rest) || BLOCK_START.test(rest) || HTML_BLOCK.test(rest) || RAW_BLOCK.test(rest) || onlyTag(rest));
+      return space.width < 4 && (NOTE.test(rest) || MARKER.test(rest) || RULER.test(rest) || BLOCK_START.test(rest) || HTML_BLOCK.test(rest) || RAW_BLOCK.test(rest) || onlyTag(rest));
     }
     let left = column + space.width - offset() - base;
 
     if (fence) {
       const end = /^(`{3,}|~{3,})[ \t]*$/.exec(line.slice(space.at));
-      if (end && left <= 3 && end[1][0] === fence.mark[0] && end[1].length >= fence.mark.length) fence = null;
+      if (end && left <= 3 && end[1][0] === fence.mark[0] && end[1].length >= fence.mark.length) {
+        if (fence.empty) put(begin, '\n');
+        put(begin + space.at + end[1].length, FENCE);
+        fence = null;
+      } else fence.empty = false;
       continue;
     }
     if (html) {
@@ -233,6 +265,8 @@ export function splitComments(body) {
       flush();
       table = false;
       if (emptyItem) lists.pop();
+      // a line of spaces ends a footnote, an empty one does not
+      if (noted && lists.length >= noted && line && space.width < 4) lists.length = noted - 1;
       emptyItem = false;
       continue;
     }
@@ -243,10 +277,22 @@ export function splitComments(body) {
     // new list items, also several on one line
     for (;;) {
       const rest = line.slice(space.at);
+      const note = left <= 3 && lists.length < 50 ? NOTE.exec(rest)?.[0].length : 0;
+      if (note) {
+        flush();
+        table = false;
+        if (!noted || lists.length < noted) noted = lists.length + 1;
+        lists.push((lists[lists.length - 1] ?? 0) + 4);
+        column += space.width + note;
+        space = { at: space.at + note, width: 0 };
+        left = 0;
+        emptyItem = !line.slice(space.at).trim();
+        continue;
+      }
       const item = left <= 3 && lists.length < 50 && !RULER.test(rest) ? MARKER.exec(rest) : null;
       if (!item) break;
-      const empty = rest.length === item[0].length || !rest.slice(item[0].length).trim();
-      if (pieces.length && !popped && (empty || (item[1] !== undefined && Number(item[1]) !== 1))) break;
+      const empty = !rest.slice(item[0].length).replace(/^[ \t]+\[[ x]\](?=[ \t]+$)/i, '').trim();
+      if (pieces.length && !popped && (!rest.slice(item[0].length).trim() || (item[1] !== undefined && Number(item[1]) !== 1))) break;
       flush();
       table = false;
       const from = column + space.width + item[0].length;
@@ -261,7 +307,7 @@ export function splitComments(body) {
     }
     const rest = line.slice(space.at);
     const from = begin + space.at;
-    if (!rest) continue;
+    if (!rest || emptyItem) continue;
     if (left >= 4) {
       // code, unless it goes on with a paragraph
       if (pieces.length) pieces.push([from, stop]);
@@ -270,15 +316,24 @@ export function splitComments(body) {
     }
     if (rest[0] === '>') { // a quote inside a list item
       flush();
-      const inner = /^(?:>[ \t]{0,4})+/.exec(rest)[0].length;
-      if (/^(?:`{3,}|~{3,}|[-*+\d<])/.test(rest.slice(inner))) continue;
-      if (rest.slice(inner).trim()) pieces.push([from + inner, stop]);
+      const inner = /^>[ \t]{0,4}(?:(?:>|(?:[-*+]|\d{1,9}[.)])(?=[ \t]|$))[ \t]{0,4})*/.exec(rest)[0].length;
+      if (/^(?:`{3,}|~{3,}|<)/.test(rest.slice(inner))) continue;
+      if (/^#{1,6}(?:[ \t]|$)/.test(rest.slice(inner))) inline([[from + inner, stop]]);
+      else if (rest.slice(inner).trim() && !RULER.test(rest.slice(inner))) pieces.push([from + inner, stop]);
       continue;
     }
     const mark = /^(`{3,}(?![^\n]*`)|~{3,})/.exec(rest)?.[1];
-    if (mark) { flush(); table = false; fence = { mark, base: lists[lists.length - 1] ?? 0 }; continue; }
+    if (mark) { flush(); table = false; 
+      const quote = '> '.repeat(quotes);
+      fence = { mark, base: lists[lists.length - 1] ?? 0, quote, empty: true };
+      // behind the - of a list it gets a line of its own
+      if (/[^ \t>]/.test(line.slice(0, space.at))) put(from, `\n${quote}`);
+      put(from + mark.length, FENCE);
+      continue;
+    }
     if (rest.startsWith('<!--')) {
       flush();
+      if (doubt) { start = begin; continue; }
       table = false;
       raw(from, stop);
       // the block ends with the first --> on this line, a second comment may run on
@@ -286,8 +341,10 @@ export function splitComments(body) {
       continue;
     }
     const until = declared(rest);
+    if (/^<![a-z]/.test(rest)) { doubt = true; start = begin; continue; } // GitHub takes capitals only, other programs these too
     if (until) {
       flush();
+      if (doubt) { start = begin; continue; }
       table = false;
       raw(from, stop);
       html = rest.includes(until) ? null : until;
@@ -297,6 +354,7 @@ export function splitComments(body) {
     const tag = RAW_BLOCK.exec(rest)?.[1] ?? (HTML_BLOCK.test(rest) || ((!pieces.length || popped) && onlyTag(rest)) ? 'blank' : null);
     if (tag) {
       flush();
+      if (doubt) { start = begin; continue; }
       table = false;
       raw(from, stop);
       html = tag !== 'blank' && RAW_END.test(rest) ? null : tag;
@@ -318,13 +376,14 @@ export function splitComments(body) {
     pieces.push([from, stop]);
   }
   flush();
-  if (open >= 0) cut(open, source.length, source.slice(open + 4));
+  if (open >= 0 && !doubt) cut(open, source.length, source.slice(open + 4));
 
   cuts.sort((a, b) => a[0] - b[0]);
   let shown = '';
   let done = 0;
-  for (const [from, to] of cuts) {
+  for (const [from, to, text = ''] of cuts) {
     if (from > done) shown += source.slice(done, from);
+    if (from >= done) shown += text;
     done = Math.max(done, to);
   }
   return { shown: shown + source.slice(done), comments };
