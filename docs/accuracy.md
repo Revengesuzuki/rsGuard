@@ -761,6 +761,21 @@ belong to the campaign, and rsGuard would have hidden each, also if the account 
 the installer of its own project, which rsGuard knows from the README in real use. Another 68 posts named a real command and got no label. All were read, and none was a lure. [Unit 42](https://github.com/PaloAltoNetworks/Unit42-timely-threat-intel/blob/main/2026-12-22-%28Tuesday%29-Remus-Stealer-Activity.txt) counted 516 replies on
 19 December alone, so the archive has only a small part of them.
 
+## Check of version 2.6.3
+
+On 26 December 2026 the new rules for posts ran next to 2.6.2 on random hours that were picked before any of them was opened. Every account was taken as three days old, and replies also as 900 days old. Only posts with
+a word that the change is about were judged.
+
+| Hours | Posts by people | Judged | New labels | Honest among them |
+|---|---:|---:|---:|---:|
+| 99 of 2019 and 2020 | 587,096 | 5,293 | 0 | 0 |
+| 50 of 2022 and 2023 | 484,056 | 3,437 | 71 | 0 |
+| 50 of 2026 | 154,900 | 2,173 | 48 | 0 |
+
+All 71 are ads for lotteries in one repository, and the 48 are ads of one campaign in a single hour. So the rule was hardly tried on ads by others. The words for the rule came from that same repository, which
+makes the 71 no surprise. No post lost a label here. The two mistakes about passwords were found in other hours of 2022 and 2023, one comment and one release that 2.6.2 would have hidden.
+No earlier check names hours of 2019 or 2020. Some hours of the other rows may have been in one.
+
 ## What to keep in mind
 
 - The archive does not say who is a member of a project. Only owners were left out, so many posts counted here would have
@@ -774,7 +789,7 @@ the installer of its own project, which rsGuard knows from the README in real us
 
 ## Samples in this repository
 
-`npm run benchmark` runs 268 malicious and 305 harmless samples. They were written for this project, so they only show that
+`npm run benchmark` runs 270 malicious and 307 harmless samples. They were written for this project, so they only show that
 nothing broke. They carry a `¦` inside commands and addresses, and no name in them resolves to a live download.
 
 [Back to rsGuard](../README.md)

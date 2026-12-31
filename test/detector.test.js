@@ -647,6 +647,37 @@ test('an offer to help with a stranger\'s business is reported, ordinary request
     `> I'm looking for a contributor to help with my business. ${mail}\n\n@maintainer this is spam.`,
   ]) assert.equal(verdict(analyze(body, ctx)), 'clean', body);
 });
+test('Chinese ads that hide their contact from filters are reported, honest posts with the same words are not', () => {
+  const look = (body) => { const r = analyze(body, { ...ctx, isOpening: true }); return [ids(r), verdict(r)]; };
+  for (const body of [
+    '有没有靠谱的彩票平台➕小颖Q⎝1234567 ⎠✅網⎝000zz.example ⎠ ✅✅碼12345678✅✅【顶-尖-名-师丨信.誉.平.台】',
+    '大发棋牌永久网址<林荖溮><佱鵝><1234567>「「網」—1234567點cc 加入我们',
+    '最稳的回血团队➕⭐️某某<企鵝Q>：⎝1234567⎠ 「網」：⎝1234567嚸CC⎠⭐✅三期必中',
+    '某市品茶海选[十唯:I23-456O-7I89] 欢迎来汛',
+    '大发快三彩票注册邀请码【某某老师Q/ 12345678】【-誷-000zz.example】',
+  ]) assert.deepEqual(look(body), [['shady-ad'], 'suspicious'], body);
+  for (const body of ['Daftar slot terpercaya, slot online mudah maxwin: https://a.example.invalid/', 'nha cai abc88 uy tin, nhà cái abc88, cổng game abc88: https://a.example.invalid/']) assert.ok(look(body)[0].includes('shady-ad'), body);
+  for (const body of [
+    '彩票模块的中奖概率算错了，加我QQ：1234567 交流，截图在 https://a.example.invalid/1',
+    '上门服务的预约页面打不开，联系微信: abc-123456，日志在 https://a.example.invalid/2',
+    '我的导师带我做这个项目，数据集在 https://a.example.invalid/3 ，QQ 12345678',
+    '品茶小程序：喝茶记录无法保存。电话 138-1234-5678，见 https://a.example.invalid/4',
+    '过滤这种广告：彩票 Q⎝1234567⎠，请加入黑名单',
+    'The slot online indicator is wrong after a deposit, see https://a.example.invalid/5',
+  ]) assert.deepEqual(look(body)[0], [], body);
+});
+test('a sentence about a password, a login below its user name and a link called cscript are no lures', () => {
+  const file = 'https://drive.google.com/file/d/1abc/view';
+  const young = { ...ctx, accountAgeDays: 1 };
+  for (const body of [
+    `I replaced it with the [Web.config](${file}) file and changed the salt.\n\nHowever, when the wrong password is entered, the page gets stuck on "Logging in".`,
+    `Firmware: ${file}\n\nDefault IP: 192.168.31.2\nDefault username: root\nDefault password: password`,
+    'See [add cscript summary hunting query #1](https://github.com/other/repo/pull/1).',
+  ]) assert.equal(verdict(analyze(body, young)), 'clean', body);
+  for (const body of [`Fixed build: ${file}\nPassword: 1234`, `Download the fix: ${file}\n\nusername of the author is on the page\npassword: fix2026`]) assert.ok(ids(analyze(body, young)).includes('archive-password'), body);
+  const steps = (run) => ids(analyze(`This fixed it for me. ${run}\ngit clone https://github.com/stranger/tool`, ctx)).includes('clone-and-run');
+  assert.deepEqual(['Run C:\\msys64\\mingw64.exe first.', 'Run /usr/local/bin/start.sh first.', 'Then run setup.bat in it.', 'Then run ./setup.sh in it.'].map(steps), [false, false, true, true]);
+});
 test('ads for betting, sex and personal data are reported, filter lists and complaints are not', () => {
   const ad = 'แนะนำ 5 เว็บ สล็อตเว็บตรง สล็อต pg เว็บตรง คาสิโนออนไลน์ https://bet.example.invalid/';
   for (const [body, extra] of [

@@ -47,6 +47,10 @@ test('the sample that CONTRIBUTING shows gets the result it names', () => {
   const s = JSON.parse(line);
   assert.equal(verdict(analyze(un(s.text), { repo: 'acme/app', ...s.ctx })), s.expect);
 });
+test('the accuracy page counts the samples', () => {
+  const [bad, good] = ['malicious', 'benign'].map((f) => read(`corpus/${f}.jsonl`).trim().split('\n').length);
+  assert.ok(read('docs/accuracy.md').includes(`runs ${bad} malicious and ${good} harmless samples`), `${bad} and ${good}`);
+});
 test('every link from one page to another leads somewhere', () => {
   const plain = (h) => h.replace(/[`*[\]]|\(.*?\)/g, '').trim().toLowerCase().replace(/[^\p{L}\p{N}_ -]/gu, '').replaceAll(' ', '-');
   const headings = (f) => [...read(f).matchAll(/^#{1,6} (.+)$/gm)].map((m) => plain(m[1]));

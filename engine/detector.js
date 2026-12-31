@@ -56,7 +56,7 @@ const CHAR_CODES = /(?:\[char\]\s{0,3}\(?(?:0x)?[\da-f]{2,4}[^\n]{0,40}){3}|(?:\
 const REMOTE = '(?:https?:|\\\\\\\\[\\w.-]{1,100}(?:@\\w{1,6}){0,2}\\\\)';
 const COVERT_TOOL = [
   new RegExp(`\\bmshta(?:\\.exe)?["']?\\s{1,5}["']?(?:${REMOTE}|javascript:|vbscript:)`, 'i'),
-  new RegExp(`\\b(?:regsvr32|rundll32|wscript|cscript|regasm|installutil|cmstp|odbcconf)(?:\\.exe)?["']?(?=\\s)[^\\n[\\x60]{0,200}${REMOTE}`, 'i'),
+  new RegExp(`\\b(?:regsvr32|rundll32|wscript|cscript|regasm|installutil|cmstp|odbcconf)(?:\\.exe)?["']?(?=\\s)[^\\n[\\]\\x60]{0,200}${REMOTE}`, 'i'),
   /\bfinger(?:\.exe)?\s{1,5}[\w.-]{0,60}@[\w.-]{3,100}[^\n]{0,60}\|/i,
   /\bnslookup(?:\.exe)?\b[^\n]{0,200}\|[^\n]{0,200}\b(?:powershell|pwsh|cmd|iex)\b/i,
   /\b(?:net\s{1,3}use|pushd)\b[^\n]{0,60}\\\\[\w.-]{1,100}@(?:ssl|\d{2,5})\b[^\n]{0,300}&/i,
@@ -104,7 +104,7 @@ const PASSWORD = /(?:^|[^\p{L}\w-])(?:password|passcode|pass|pwd|pw)\s{0,3}(?:is
 // "password for the zip is x" and "password → x". A "password=x" is mostly somebody's settings.
 const PASSWORD_BARE = /(?:^|[\s(*_`])(?:password|passcode|pass|pwd|pw)(?:\s{1,3}(?:for|of|to)\s{1,3}(?:\w{1,12}\s{1,3}){0,2}(?:archive|zip|rar|7z|files?|folder|download|it)\s{0,3}(?:is\s|:)|\s{0,3}(?:→|[-=]>))\s{0,3}(?![=!$<{(*[]|(['"])\1(?!\w))\S/im;
 // "password: required" is an error message
-const NO_PASSWORD = /(?:\bis|\bmust|[:：=-]|\best|\bist|\bes|\bjest|\bé|\blà|是|は|는|은)\s{0,3}["'“«*_`]{0,3}\s{0,2}(?:(?:be|required|missing|invalid|incorrect|wrong|empty|blank|null|none|undefined|too|not|expired|changed|must|cannot|should|visible|hidden|shown|displayed|masked|saved|stored|sent|logged|printed|leaked|exposed|hard-?coded|longer|shorter|in|sent|being|always|never|still|the|a|field|shows|visible|sichtbar|im)(?![\p{L}\d_])|visible|erforderlich|requis|obligator|obrigat|obbligator|wymagan|обязател|обов|bắt buộc|wajib|gerekli|zorunlu|必填|必须|必須|필수|مطلوب|आवश्यक|अनिवार्य)/giu;
+const NO_PASSWORD = /(?:\bis|\bmust|[:：=-]|\best|\bist|\bes|\bjest|\bé|\blà|是|は|는|은)\s{0,3}["'“«*_`]{0,3}\s{0,2}(?:(?:be|required|missing|invalid|incorrect|wrong|empty|blank|null|none|undefined|too|not|expired|changed|must|cannot|should|visible|hidden|shown|displayed|masked|saved|stored|sent|logged|printed|leaked|exposed|entered|typed|accepted|rejected|refused|checked|verified|encrypted|hashed|salted|reset|requested|needed|optional|correct|valid|hard-?coded|longer|shorter|in|sent|being|always|never|still|the|a|field|shows|visible|sichtbar|im)(?![\p{L}\d_])|visible|erforderlich|requis|obligator|obrigat|obbligator|wymagan|обязател|обов|bắt buộc|wajib|gerekli|zorunlu|必填|必须|必須|필수|مطلوب|आवश्यक|अनिवार्य)/giu;
 // "PASS: Lint check." is a test result, when there are more lines like it
 const TEST_LINE = /^[ \t]{0,8}(?:[-*]\s{1,3})?(?:PASS|FAIL)(?:ED)?:\s/gm;
 const PASSED = /^([ \t]{0,8}(?:[-*]\s{1,3})?)PASS(?:ED)?:(?=\s{1,3}[A-Za-z-]{2,20}\s)|\bpass(?:ed)?:(?=\s{0,3}\d{1,6}\s{0,3}[|,;/]\s{0,3}fail)/gim;
@@ -215,13 +215,18 @@ const PRIVATE_CONTACT = /\b(?:(?:calendly\.com|t\.me|wa\.me)\/|cal\.com\/[\w.-]{
 // takes two from a new account and three from an old one.
 const SHADY = new RegExp([
   'สล็อต\\s?(?:เว็บตรง|pg|แตก|ออนไลน์)|(?:บาคาร่า|คาสิโน|ไฮโล|แทงบอล|หวย)(?:ไทย)?ออนไลน์|เว็บพนัน|เว็บแทง',
-  'nhà cái|cổng game|game bài đổi thưởng|slot\\s?gacor|(?:situs|agen|bandar)\\s(?:judi|slot|togel)|judi online',
+  'nhà cái|nha cai(?=[^\\n]{0,80}\\buy tin\\b)|cổng game|game bài đổi thưởng|slot\\s?gacor|(?:situs|agen|bandar)\\s(?:judi|slot|togel)|judi online',
+  '\\bslot\\s(?:online\\s)?(?:terpercaya|resmi|mudah\\s(?:menang|maxwin)|maxwin)|\\bmudah\\s(?:menang|maxwin)|\\b(?:daftar|link)\\s(?:situs\\s)?(?=slot\\b)',
   'deneme bonusu|canlı bahis|kaçak iddaa|bahis siteleri|онлайн[ -]казино|казино онлайн',
-  '社工库|开盒网|娱乐城|博彩(?:平台|网站)|线上赌场|网赌被黑|网络赌博被黑|海角社区|福[-·\\s]?利[-·\\s]?动[-·\\s]?漫|约炮',
+  '社工库|开盒网|娱乐城|博彩(?:平台|网站)|线上赌场|网赌被黑|网络赌博被黑|海角社区|(?:彩票|快三)[^\\s，。]{0,8}(?:导师|邀请码)|导师[^\\s，。]{0,4}带赚|大小单双|福[-·\\s]?利[-·\\s]?动[-·\\s]?漫|约炮',
   '먹튀\\s?검증|(?:토토|카지노|바카라)\\s?사이트|(?:no deposit|free spins) bonus|\\b(?:escort|call girls?) (?:service|agency|in)\\b',
 ].join('|'), 'giu');
 // common words of such ads, only counted next to one of the above
 const GAMBLING = /สล็อต|บาคาร่า|คาสิโน|เดิมพัน|cá (?:cược|độ)|game giải trí|đặt cược|\b(?:casinos?|slots?|jackpot|gacor|taruhan|togel|bahis)\b|казино|слот|ставк|фриспин|赌博|赌场|博彩|投注|娱乐平台|카지노|도박|베팅/giu;
+// Chinese ads for lotteries and sex, whose own words also stand in honest posts: tea, sauna, a service at home. What gives them away is
+// a contact written so that filters miss it: other characters for QQ and WeChat, odd brackets, or letters in place of digits.
+const ZH_AD = /彩票|彩金|飞艇|长龙|必中|邀请码|赛车|上岸|单双|棋牌|快三|大发|导师|回血|带赚|计划群|上门|品茶|喝茶|茶友|新茶|按摩|桑拿|养生|会所|外围|兼职|保健|妹子|约会|莞式|夜场|全套|放水|\bspa\b/iu;
+const ZH_HIDDEN = /[佱企][鵝鹅]\s?[a-z]?[^\p{L}\n]{1,8}\d{5,11}|荖溮|(?<![a-z])q\)?\s?\/\s?\d{6,11}|⎝\s?\d{5,11}|\d{5,11}\s?[嚸點点]\s?cc|[唯薇威葳]\s?[:：]\s?(?=[\dilo-]{9,16}(?![\w-]))(?=[\d-]{0,14}[ilo])[\dilo-]+/iu;
 // words of people who fight such ads: filter lists, spam detectors, a hacked site
 const TIDY = new RegExp([
   '\\b(?:block|deny|black|filter|allow)[\\s-]?lists?\\b|\\bblock(?:ed|ing|er)?\\b|\\bspam\\b|\\babuse\\b|\\bphishing\\b|\\bmalware\\b|\\bhacked\\b|\\bdatasets?\\b',
@@ -547,7 +552,9 @@ function passwordNearLink(text, links) {
     if (!PASSWORD.test(near) && !PASSWORD_BARE.test(near) && !says('password', near)) continue;
     const bare = near.replace(/https?:\/\/\S{0,500}/g, ' \u0001 ');
     const word = PASSWORD.exec(bare)?.index ?? bare.length;
-    const before = bare.slice(Math.max(0, word - 60), word + 12).split(/[\u0001\n]/).pop();
+    const lines = bare.slice(Math.max(0, word - 60), word + 12).split(/[\u0001\n]/);
+    // "username: root" can stand in the line above
+    const before = /^\W{0,6}(?:default\s)?user\s?name\s{0,3}[:：]\s{0,3}\S{1,30}\s{0,3}$/i.test(lines.at(-2) ?? '') ? `username ${lines.at(-1)}` : lines.at(-1);
     if (ARCHIVE.test(near) || !(LOGIN_WITH.test(prose) || LOGIN.test(before) || (!PASSWORD.test(bare) && LOGIN.test(bare)))) return 'archive';
     found = 'login';
   }
@@ -674,7 +681,8 @@ function linkSignals(text, all, repo, isSafe, isOpening, accountAgeDays, title) 
     && ((APPROACH.test(offer) && PITCH.test(offer)) || (HELPER.test(offer) && MY_BUSINESS.test(offer)))
     && !APPLICANT.test(offer)) hits.add('side-job');
   const ads = `${title ?? ''}\n${own}`;
-  if (!TIDY.test(ads) && (outside.length || /[\w-]{2,40}\s?\.\s?(?:com|net|top|cc|vip|xyz|online|win|one)\b/i.test(ads))) {
+  if (!TIDY.test(ads) && ZH_HIDDEN.test(ads) && ZH_AD.test(ads)) hits.add('shady-ad');
+  else if (!TIDY.test(ads) && (outside.length || /[\w-]{2,40}\s?\.\s?(?:com|net|top|cc|vip|xyz|online|win|one)\b/i.test(ads))) {
     const count = (re) => [...ads.matchAll(re)].length;
     const sure = count(SHADY);
     const isNew = typeof accountAgeDays === 'number' && accountAgeDays < 60;
@@ -726,7 +734,7 @@ function linkSignals(text, all, repo, isSafe, isOpening, accountAgeDays, title) 
   }
 
   const clones = [...text.matchAll(/\bgit\s{1,3}clone\s{1,3}(?:-\S{1,20}\s{1,3}){0,4}(https?:\/\/[^\s"'`]{4,300})/gi)];
-  if (clones.some((m) => !(repo && m[1].toLowerCase().includes(`/${repo}`))) && /\btrust\s{1,3}(?:the\s{1,3})?(?:authors?|workspace|folder)|\b(?:run|double-?click)\s{1,3}(?:the\s{1,3})?\S{1,40}\.(?:exe|bat|cmd|ps1|sh)\b/i.test(text)) hits.add('clone-and-run');
+  if (clones.some((m) => !(repo && m[1].toLowerCase().includes(`/${repo}`))) && /\btrust\s{1,3}(?:the\s{1,3})?(?:authors?|workspace|folder)|\b(?:run|double-?click)\s{1,3}(?:the\s{1,3})?(?![a-z]:\\|\/)\S{1,40}\.(?:exe|bat|cmd|ps1|sh)\b/i.test(text)) hits.add('clone-and-run');
   if (mentions.size >= 8 && outside.length) hits.add('mass-mention');
   return hits;
 }

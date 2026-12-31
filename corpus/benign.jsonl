@@ -303,3 +303,5 @@
 {"id": "placeholder-link", "family": "text", "expect": "clean", "text": "Your GitHub account settings page says \"GitHub Support: https://...\" without an address. Critical security update or a typo?"}
 {"id": "clipboard-run-named", "family": "text", "expect": "clean", "text": "The page copies one half of the script and the command runs the other half with `Get-Clip¦board | i¦ex`. Our scanner should look for that."}
 {"id": "python-exec-named", "family": "text", "expect": "clean", "text": "New in this version: `py¦thon -c \"ex¦ec(urlopen(...))\"` is reported. A security problem in the updater is fixed."}
+{"id": "wrong-password-entered", "family": "text", "expect": "clean", "text": "I replaced it with the [Web.config](https://drive.google¦.com/file/d/1abc/view) file and changed the salt.\n\nHowever, when the wrong password is entered, the page gets stuck on \"Logging in\"."}
+{"id": "router-login", "family": "text", "expect": "clean", "text": "Firmware: https://drive.google¦.com/file/d/1abc/view\n\nDefault IP: 192.168.31.2\nDefault username: root\nDefault password: password"}
