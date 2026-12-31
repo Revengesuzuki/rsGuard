@@ -95,7 +95,7 @@ warning in the thread.
 4. Check the setup. Copy [`examples/check.yml`](examples/check.yml), and run **rsGuard check** from the **Actions** tab. It
    says what works, what is broken and what it cannot see.
 
-rsGuard trusts [256 well-known installers](engine/installers.js) and the install commands in your README. If yours is
+rsGuard trusts [259 well-known installers](engine/installers.js) and the install commands in your README. If yours is
 written down somewhere else, add its address:
 
 ```yaml
@@ -128,7 +128,7 @@ because GitHub keeps no record of their labels.
 
 | Permission | Used for |
 |---|---|
-| `contents: read` | Reading your README, to learn your own install commands, and large files that a pull request changes |
+| `contents: read` | Reading your README, to learn your own install commands, and files that a pull request changes when GitHub does not show enough of them |
 | `issues: write` | Hiding comments, adding labels and posting the warning in issues |
 | `pull-requests: write` | The same in pull requests |
 | `discussions: write` | The same in discussions |
@@ -150,6 +150,32 @@ updates:
     schedule:
       interval: weekly
 ```
+
+### Before you open a project
+
+A "coding test" from a recruiter or a repository with a fix can be the trap itself. Opening the folder in an editor is
+enough: a task starts with it, downloads a program and runs it. `rsguard repo owner/name` reads the repository first, without
+cloning it. `rsguard folder my-project` does the same for a folder that you already have, such as an unpacked zip.
+
+```text
+Looks like an attack:
+  .vscode/tasks.json:12  An editor task starts this as soon as the folder is opened
+      node ./public/fonts/fa-solid-400.woff2
+  public/fonts/fa-solid-400.woff2:1  Code far outside the visible part of a line, or inside a font or image file
+
+Runs by itself:
+  When the folder is opened
+    .vscode/tasks.json:12  node ./public/fonts/fa-solid-400.woff2
+  With an install
+    package.json:9  husky
+
+Found 2 things in 48 files. Read those lines before you open, install or build the project.
+```
+
+It lists what starts by itself when you open the folder, install, build, test, use Git or start an AI assistant in it. Above
+that stands what looks like an attack, and what you should look at yourself because honest projects do it too. It runs nothing,
+writes nothing and follows no link. Nothing found does not mean that a project is safe. It reads no packages that an install
+fetches, no compiled programs and no workflows, and a new trick can get through. [How it was measured](docs/accuracy.md#whole-projects).
 
 ### Browser extension
 
@@ -176,9 +202,13 @@ and dragging text out of it, and a link asks before it opens. In lists and searc
 With Git and Node.js 22 or newer, and nothing to install:
 
 ```bash
+npx --allow-git=root github:Revengesuzuki/rsGuard repo owner/name
+npx --allow-git=root github:Revengesuzuki/rsGuard folder my-project
 npx --allow-git=root github:Revengesuzuki/rsGuard scan owner/name --hours 168
 npx --allow-git=root github:Revengesuzuki/rsGuard check comment.txt
 ```
+
+`repo` and `folder` look at a [whole project](#before-you-open-a-project). `scan` checks the recent posts of a repository, and `check` one text.
 
 npm 12 fetches a package from GitHub only with `--allow-git`. Without it the command stops with `EALLOWGIT`. npm 10 and 11 work
 with the option too.
@@ -230,6 +260,14 @@ request. A change to written instructions such as `AGENTS.md` is only listed in 
 </details>
 
 <details>
+<summary><b>Projects that attack whoever opens them</b></summary>
+<br>
+
+Editor tasks that start with the folder, hooks of AI assistants, settings of Git that start a program, programs that pose as a font or a
+picture, code that runs whatever a server sends, and install scripts. [`rsguard repo`](#before-you-open-a-project) looks for them in a whole repository.
+</details>
+
+<details>
 <summary><b>Traps that wait</b></summary>
 <br>
 
@@ -243,7 +281,8 @@ task which runs when someone opens the folder, or code pushed so far to the righ
 
 Shell code in a title, an HTML comment, a branch or a file name. It runs when one of your workflows pastes that text into a
 script, and can take your secrets. Pull requests from outsiders get a label when they take a protection out of a workflow, or
-add code that reads tokens during an install, a build or a test. This is an alarm. The workflow may have run
+add code that reads tokens during an install, a build or a test. So do those that make an install or a build download something, in
+`package.json`, a dev container or a Visual Studio project. This is an alarm. The workflow may have run
 already, so look at its log and change the secrets it could read.
 </details>
 
@@ -281,7 +320,8 @@ Then please [report it](https://github.com/Revengesuzuki/rsguard/issues/new/choo
   after 60 days without activity, until you turn the sweep on again in the **Actions** tab. When the last complete sweep was two
   or more days ago, the check of a new post says so in its summary and as a warning.
 - **It cannot read every file.** GitHub lists no more than 3,000 files of a pull request and leaves out the changes of large
-  ones. rsGuard fetches the risky ones up to 3 MB. The report says how many were not read.
+  ones. rsGuard fetches the risky ones up to 3 MB. The report says how many were not read. In a Visual Studio project, a
+  command that stands in a file which the pull request does not change can be missed.
 - **Languages:** it knows the usual wording in English and 16 other languages, but nearly all real attacks it was tested on are in English. In the other languages only
   ads turned up, for stolen coins, betting and the like, and no fake fix. False alarms were measured there: [9 labels on 101,092 posts, and nothing hidden](docs/accuracy.md#honest-posts-in-other-languages).
   Hindi is the weakest of them, with only 113 posts read.
