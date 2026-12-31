@@ -8,9 +8,9 @@ const USES = /^revengesuzuki\/rsguard(\/\.github\/workflows\/[\w.-]+)?@(\S+)$/i;
 const SHA = /^[0-9a-f]{40}$/i;
 // the type of each event that stands for a new post
 const LIVE = { issues: 'opened', issue_comment: 'created' };
-const EVENTS = ['issues', 'issue_comment', 'discussion', 'discussion_comment', 'release', 'pull_request_target', 'schedule', 'push', 'workflow_dispatch', 'workflow_call'];
-// those that come with a post, or look for posts
-const POSTS = EVENTS.filter((e) => !['push', 'workflow_dispatch', 'workflow_call'].includes(e));
+const EVENTS = ['issues', 'issue_comment', 'discussion', 'discussion_comment', 'release', 'pull_request', 'pull_request_target', 'pull_request_review', 'pull_request_review_comment', 'schedule', 'push', 'workflow_dispatch', 'workflow_call'];
+// those that come with a post, or look for posts. Nearly every project builds its pull requests, so that is no hint of rsGuard in a file that we cannot see.
+const POSTS = EVENTS.filter((e) => !['pull_request', 'pull_request_review', 'pull_request_review_comment', 'push', 'workflow_dispatch', 'workflow_call'].includes(e));
 const SWEEP = ['schedule', 'push', 'workflow_dispatch'];
 // what a file has to be allowed to change for the posts that its events bring
 const NEEDS = {
@@ -24,7 +24,7 @@ const bare = (s) => s.trim().replace(/^(["'])(.*)\1$/s, '$2');
 
 /** `[a, {b: c}]` */
 function flow(text) {
-  const tokens = text.match(/"[^"]*"|'[^']*'|[[\]{},]|:(?=\s|$)|(?:\$\{\{.*?\}\}|[^[\]{},:]|:(?!\s|$))+/g).map((t) => t.trim()).filter(Boolean);
+  const tokens = text.match(/\s+|"[^"]*"|'[^']*'|[[\]{},]|:(?=[\s,[\]{}]|$)|(?:\$\{\{.*?\}\}|[^[\]{},:]|:(?![\s,[\]{}]|$))+/g).map((t) => t.trim()).filter(Boolean);
   const value = () => {
     const open = tokens.shift();
     if (open !== '[' && open !== '{') return bare(open ?? '');
@@ -35,7 +35,8 @@ function flow(text) {
       const v = value();
       if (tokens[0] !== ':') { list.push(v); continue; }
       tokens.shift();
-      map[v] = /^[,\]}]$/.test(tokens[0] ?? ',') ? null : value();
+      const x = /^[,\]}]$/.test(tokens[0] ?? ',') ? null : value();
+      if (open === '[') list.push({ [v]: x }); else map[v] = x; // [cron: '0 1 * * *']
     }
     tokens.shift();
     return open === '[' ? list : map;
@@ -55,11 +56,12 @@ export function readYaml(text) {
     let col = s.search(/\S/);
     let rest = s.slice(col);
     const wasOpen = depth > 0;
-    if (wasOpen || /^(?:-\s+){0,20}(?:[^\s"'{[][^:]*:\s+|["'][^"']*["']:\s+)?[[{]/.test(rest)) for (const c of rest.replace(/"[^"]*"|'[^']*'/g, '')) depth += '[{'.includes(c) ? 1 : ']}'.includes(c) ? -1 : 0;
+    if (wasOpen || /^(?:-\s+){0,20}(?:[^\s"'{[][^:]*:\s+|["'][^"']*["']:\s+)?(?:&\S+\s+)?[[{]/.test(rest)) for (const c of rest.replace(/"[^"]*"|'[^']*'/g, '')) depth += '[{'.includes(c) ? 1 : ']}'.includes(c) ? -1 : 0;
     if (wasOpen) { lines.at(-1).text += ` ${rest}`; continue; }
     for (let m, n = 0; n < 20 && (m = /^-(?:\s+|$)/.exec(rest)); n++, col += m[0].length, rest = rest.slice(m[0].length)) lines.push({ col, dash: true });
     if (rest = rest.replace(/^&\S+\s*/, '')) lines.push({ col, text: rest });
-    if (/(?:^|\s)[|>][-+\d]*$/.test(rest)) block = col;
+    // the text below "- |" may start right under the |
+    if (/(?:^|\s)[|>][-+\d]*$/.test(rest)) block = /^[|>]/.test(rest) && lines.at(-2)?.dash ? lines.at(-2).col : col;
   }
   let i = 0;
   const node = (min) => {
@@ -114,7 +116,8 @@ export function readWorkflow(text) {
     for (const step of [job, ...stepsOf(job)]) {
       const m = USES.exec(step.uses ?? '');
       if (!m) continue;
-      const set = isMap(step.with) ? step.with : {};
+      // to GitHub, Mode and mode are the same setting
+      const set = Object.fromEntries(Object.entries(isMap(step.with) ? step.with : {}).map(([name, x]) => [name.toLowerCase(), x]));
       const mode = String(set.mode ?? 'report').toLowerCase();
       const permissions = 'permissions' in job ? job.permissions : doc.permissions;
       uses.push({
