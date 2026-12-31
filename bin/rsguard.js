@@ -2,14 +2,19 @@
 // rsGuard. Copyright (C) 2026 Revengesuzuki
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Additional terms: see NOTICE
-import { readFileSync } from 'node:fs';
+import { createReadStream, readFileSync, statSync } from 'node:fs';
 import { parseArgs } from 'node:util';
 import { analyze, verdict } from '../engine/detector.js';
+import { WHEN } from '../engine/project.js';
 import { RULES } from '../engine/rules.js';
 import { GitHub } from '../src/github.js';
+import { inspect, readFolder, readRepo } from '../src/project.js';
 import { decode, inspectAll, recentItems, unreadFiles } from '../src/scan.js';
 
 const HELP = `Usage:
+  rsguard repo <owner/name>       look at a repository before you clone or open it
+      --ref main                  a branch, tag or commit (default: its main branch)
+  rsguard folder <folder>         the same for a project on your computer
   rsguard check <file>            check one text file ("-" reads standard input)
   rsguard scan <owner/name>       check a repository's recent posts (its address works too)
       --hours 168                 how far back to look (default 168)
@@ -17,11 +22,11 @@ const HELP = `Usage:
 
 Options:
   --json                          print JSON
-  --allow host/path               trust an extra install address (repeatable)
+  --allow host/path               trust an extra install address (check and scan, repeatable)
   --version                       print the version
 
-Exit code: 0 nothing found, 1 something flagged, 2 wrong usage or incomplete scan.
-rsguard never changes anything on GitHub, opens a link or runs a command.
+Exit code: 0 nothing found, 1 something flagged, 2 wrong usage or something was not read.
+rsguard never changes anything on GitHub or in a folder, opens a link in what it reads or runs a command.
 Set GITHUB_TOKEN (or GH_TOKEN) to also scan discussions, reviews and commit comments.`;
 
 const HOLD = {
@@ -40,25 +45,65 @@ class Usage extends Error {}
 const wrong = (text) => { throw new Usage(text); };
 const why = (r) => [...r.signals.map((s) => `  +${s.points} ${s.text}`), ...(r.score >= 60 && r.hold ? [`  Would stay visible: ${HOLD[r.hold]}`] : [])].join('\n');
 
-async function readInput() {
-  const parts = [];
-  // readFileSync(0) fails with EAGAIN when the program in front of the pipe is slow
-  for await (const part of process.stdin) parts.push(part);
-  return Buffer.concat(parts);
-}
+const LARGEST = 64_000_000; // bytes. A pipe or a device can go on forever, and would fill the memory of the computer.
 
 async function readText(target) {
-  let bytes;
-  try { bytes = target === '-' ? await readInput() : readFileSync(target); } catch (e) {
-    wrong(e.code === 'EISDIR' ? `${target} is a folder. Name one text file.` : `Cannot read ${target} (${e.code})`);
+  const name = target === '-' ? 'The input' : target;
+  const parts = [];
+  let size = 0;
+  // readFileSync(0) fails with EAGAIN when the program in front of the pipe is slow
+  try {
+    for await (const part of target === '-' ? process.stdin : createReadStream(target)) {
+      if ((size += part.length) > LARGEST) break;
+      parts.push(part);
+    }
+  } catch (e) {
+    wrong(e.code === 'EISDIR' ? `${name} is a folder. Name one text file.` : `Cannot read ${target} (${e.code})`);
   }
+  if (size > LARGEST) wrong(`${name} is larger than ${LARGEST / 1_000_000} MB, so nothing was checked. Check it in parts.`);
+  const bytes = Buffer.concat(parts);
   // Windows PowerShell writes UTF-16 with ">". Read as UTF-8, no rule would see a word of it.
   const text = bytes.length ? decode(bytes) : '';
-  const name = target === '-' ? 'The input' : target;
   if (text === null) wrong(`${name} is not a text file. Save it as UTF-8.`);
   // the program in front of the pipe has probably failed
   if (!text.trim()) wrong(`${name} is empty, so nothing was checked.`);
   return text;
+}
+
+/** Text from others for a terminal: signs that it obeys become ?, and nothing looks like a command to GitHub in the log of a workflow. */
+const shown = (text) => text.replace(/[\0-\x1f\x7f-\x9f\u061c\u200e\u200f\u2028-\u202e\u2066-\u2069]/g, '?').replace(/##\[/g, '## [').replace(/^(?=\s*::)/, './');
+const json = (x) => JSON.stringify(x, null, 2).replace(/[\x7f-\x9f\u061c\u200e\u200f\u2028-\u202e\u2066-\u2069]/g, (c) => `\\u${c.charCodeAt(0).toString(16).padStart(4, '0')}`).replaceAll('##[', '##\\u005b');
+const count = (n, name) => `${n} ${name}${n === 1 ? '' : 's'}`;
+const MOST_LINES = 15; // of one kind
+
+/** What `repo` and `folder` say about a project. */
+async function report(project, asJson) {
+  const { found, runs, unread } = await inspect(project);
+  const read = project.files.filter((f) => typeof f.text === 'string').length;
+  if (asJson) console.log(json({ ...(project.commit && { commit: project.commit }), read, others: project.others, found, runs, unread, skipped: project.skipped, ...(project.stopped && { stopped: project.stopped }) }));
+  else {
+    const list = (lines, more) => { for (const l of lines.slice(0, more)) console.log(l); if (lines.length > more) console.log(`  and ${lines.length - more} more, which --json lists`); };
+    for (const [level, title] of [['attack', 'Looks like an attack:'], ['look', 'Honest projects have this too, so look at it yourself:']]) {
+      const some = found.filter((x) => x.level === level);
+      if (some.length) { console.log(title); list(some.map((x) => `  ${shown(`${x.file}:${x.line}`)}  ${x.text}${x.what ? `\n      ${shown(x.what)}` : ''}`), level === 'attack' ? 50 : MOST_LINES); console.log(''); }
+    }
+    if (runs.length) {
+      console.log('Runs by itself:');
+      for (const [when, title] of Object.entries(WHEN)) {
+        const some = runs.filter((x) => x.when === when);
+        if (some.length) { console.log(`  ${title}`); list(some.map((x) => `    ${shown(`${x.file}:${x.line}`)}  ${shown(x.what)}`), MOST_LINES); }
+      }
+      console.log('');
+    }
+    const reasons = new Map();
+    for (const x of unread) reasons.set(x.why, [...reasons.get(x.why) ?? [], x.file]);
+    for (const [why, files] of reasons) console.log(`Not checked: ${files.slice(0, 3).map(shown).join(', ')}${files.length > 3 ? ` and ${files.length - 3} more` : ''} (${shown(why)})`);
+    if (project.stopped) console.log(`Not checked: the rest, because ${shown(project.stopped)}`);
+    if (project.skipped.length) console.log(`Left out: ${project.skipped.slice(0, 3).map(shown).join(', ')}${project.skipped.length > 3 ? ` and ${project.skipped.length - 3} more` : ''}, the code of installed packages`);
+    console.log(`Found ${found.length ? count(found.length, 'thing') : 'nothing'} in ${count(read, 'file')}. ${found.length ? 'Read those lines before you open, install or build the project.'
+      : 'That does not make it safe. rsguard knows the usual tricks, and the packages that an install fetches were not looked at.'}`);
+  }
+  process.exitCode = found.length ? 1 : unread.length || project.stopped ? 2 : 0;
 }
 
 const PART = 120_000; // the engine reads no more than a post on GitHub can hold, a file can be longer
@@ -107,7 +152,7 @@ async function main() {
   try {
     args = parseArgs({
       allowPositionals: true,
-      options: { hours: { type: 'string', default: '168' }, json: { type: 'boolean' }, allow: { type: 'string', multiple: true, default: [] }, help: { type: 'boolean', short: 'h' }, version: { type: 'boolean', short: 'v' } },
+      options: { hours: { type: 'string', default: '168' }, ref: { type: 'string' }, json: { type: 'boolean' }, allow: { type: 'string', multiple: true, default: [] }, help: { type: 'boolean', short: 'h' }, version: { type: 'boolean', short: 'v' } },
     });
   } catch (e) { wrong(`${e.message.split(/\.\s/)[0]}. See rsguard --help.`); }
   const { values: v, positionals: [command, target, ...more] } = args;
@@ -117,22 +162,45 @@ async function main() {
   if (v.version) return console.log(JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')).version);
   if (!command) { console.error(HELP); process.exitCode = 2; return undefined; }
   if (command === 'rules') {
-    return console.log(v.json ? JSON.stringify(RULES, null, 2) : RULES.map((r) => `${String(r.points).padStart(3)}  ${r.id.padEnd(20)} ${r.text}`).join('\n'));
+    return console.log(v.json ? json(RULES) : RULES.map((r) => `${String(r.points).padStart(3)}  ${r.id.padEnd(20)} ${r.text}`).join('\n'));
   }
-  if (!['check', 'scan'].includes(command)) wrong(`Unknown command "${command}". Use check, scan or rules.`);
-  if (!target) wrong(command === 'check' ? 'Name a text file: rsguard check comment.txt' : 'Name a repository: rsguard scan owner/name');
+  if (!['check', 'scan', 'repo', 'folder'].includes(command)) wrong(`Unknown command "${command}". Use repo, folder, check, scan or rules.`);
+  if (!target) wrong({ check: 'Name a text file: rsguard check comment.txt', folder: 'Name a folder: rsguard folder my-project' }[command] ?? `Name a repository: rsguard ${command} owner/name`);
   // silence about the second file would look like "clean"
-  if (more.length) wrong(`${command} takes one ${command === 'check' ? 'file' : 'repository'} at a time, so "${more[0]}" was not checked.`);
+  if (more.length) wrong(`${command} takes one ${{ check: 'file', folder: 'folder' }[command] ?? 'repository'} at a time, so "${more[0]}" was not checked.`);
 
   if (command === 'check') {
     const { line, ...r } = analyzeAll(await readText(target), { allow });
     const result = verdict(r);
-    console.log(v.json ? JSON.stringify({ verdict: result, ...r, ...(line > 1 && { line }) }, null, 2) : [`${result} (${r.score})${line > 1 ? `, in the part that starts at line ${line}` : ''}`, why(r), r.bare && '  Contains a download-and-run command. Check who posted it and where it leads.'].filter(Boolean).join('\n'));
+    console.log(v.json ? json({ verdict: result, ...r, ...(line > 1 && { line }) }) : [`${result} (${r.score})${line > 1 ? `, in the part that starts at line ${line}` : ''}`, why(r), r.bare && '  Contains a download-and-run command. Check who posted it and where it leads.'].filter(Boolean).join('\n'));
     process.exitCode = result === 'clean' ? 0 : 1;
     return undefined;
   }
 
+  if (command === 'folder') {
+    let project;
+    try {
+      if (!statSync(target).isDirectory()) wrong(`${target} is a file. Name the folder of a project, or use rsguard check for a text.`);
+      project = await readFolder(target);
+    } catch (e) { if (e instanceof Usage) throw e; wrong(`Cannot read ${target} (${e.code ?? e.message})`); }
+    if (!project.files.length && !project.others && !project.skipped.length) wrong(`${target} has no files, so nothing was checked.`);
+    await report(project, v.json);
+    return undefined;
+  }
+
   const asked = repoOf(target);
+  if (command === 'repo') {
+    const gh = new GitHub(process.env.GITHUB_TOKEN || process.env.GH_TOKEN);
+    const repo = await currentName(gh, asked);
+    let project;
+    try { project = await readRepo(gh, repo, { ref: v.ref }); } catch (e) {
+      if ([404, 409, 422].includes(e.status)) wrong(v.ref ? `${repo} has no branch, tag or commit "${v.ref}".` : `${repo} is empty, so nothing was checked.`);
+      throw e;
+    }
+    if (!v.json) console.log(`${repo} at commit ${project.commit.slice(0, 12)}\n`);
+    await report(project, v.json);
+    return undefined;
+  }
   const hours = Number(v.hours);
   if (!(hours > 0 && hours <= MOST_HOURS)) wrong(`--hours must be a number above 0 and up to ${MOST_HOURS}, not "${v.hours}".`);
   const gh = new GitHub(process.env.GITHUB_TOKEN || process.env.GH_TOKEN);
@@ -144,7 +212,7 @@ async function main() {
   missed.push(...unreadFiles(results), ...gh.problems);
   const flagged = results.filter((r) => !['clean', 'noted'].includes(r.verdict)).sort((a, b) => b.score - a.score);
   if (v.json) {
-    console.log(JSON.stringify({ checked: seen.length, missed, flagged: flagged.map((r) => ({ verdict: r.verdict, score: r.score, kind: r.item.kind, url: r.item.url, author: r.item.login, signals: r.signals })) }, null, 2));
+    console.log(json({ checked: seen.length, missed, flagged: flagged.map((r) => ({ verdict: r.verdict, score: r.score, kind: r.item.kind, url: r.item.url, author: r.item.login, signals: r.signals })) }));
   } else {
     for (const r of flagged) console.log(`${r.verdict} (${r.score}) ${r.item.kind} ${r.item.url}\n${why(r)}`);
     console.log(`Checked ${seen.length} posts, flagged ${flagged.length}.`);
@@ -155,6 +223,8 @@ async function main() {
 }
 
 main().catch((e) => {
-  console.error(e instanceof Usage ? e.message : `rsguard stopped: ${e.message}`);
+  // The name of a file can hold signs that a terminal obeys, and one that begins with :: would be a command to GitHub in the log of a workflow.
+  const text = (e instanceof Usage ? e.message : `rsguard stopped: ${e.message}`).replace(/[\0-\x1f\x7f-\x9f]/g, '?').replace(/##\[/g, '## [');
+  console.error(text.replace(/^(?=\s*::)/, 'File '));
   process.exitCode = 2;
 });
