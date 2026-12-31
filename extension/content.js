@@ -36,13 +36,25 @@
     return /^(?:https?:)?\/\/[^/?#]*%/i.test(raw) ? raw : a.href;
   }
 
+  // %7C and | are the same address
+  const plain = (address) => { try { return decodeURIComponent(address).toLowerCase(); } catch { return address; } };
+
+  // the words for an image are read, and the engine knows from the marks that nobody sees them
+  const IMAGE = /!\[[^\][]*\]\(\)/g;
+  const imageOf = (img) => (img.alt ? `![${img.alt.replace(/[\][]|\n/g, ' ')}]()` : '');
+
+  // ``` or ~~~ in the text of a page starts no code block, that was a <pre>
+  const words = (text) => text.replace(/([`~])(?=\1\1)/g, '$1 ');
+  // and a title is no Markdown at all
+  const titleText = (title) => toText(title).replace(/^[\s>]+/, '').replace(/^<(?=(?:pre|script|style|textarea)\b|[?!])|<(?=!--)/gi, '< ');
+
   // back to something like Markdown, because innerText loses the link targets
   function toText(node) {
     let out = '';
     for (const n of node.childNodes) {
-      if (n.nodeType === Node.TEXT_NODE) out += n.data;
+      if (n.nodeType === Node.TEXT_NODE) out += words(n.previousSibling?.nodeName === 'BR' ? n.data.replace(/^\n/, '') : n.data);
       else if (n.nodeType === Node.ELEMENT_NODE) {
-        if (n.matches('.rsguard-banner, script, style, svg')) continue;
+        if (n.matches('.rsguard-banner, .markdown-alert-title, script, style, svg, rp')) continue;
         const tag = n.tagName;
         const code = /^(?:PRE|CODE)$/.test(tag) ? codeOf(n) : '';
         if (tag === 'PRE' || code.includes('\n')) {
@@ -51,16 +63,21 @@
         } else if (tag === 'CODE') {
           const mark = marks(code, 1);
           out += mark + code + mark;
-        } else if (tag === 'IMG') out += n.alt;
-        // GitHub turns a plain address into a link, also in the middle of a command
-        else if (tag === 'A' && /^https?:/.test(n.href) && [n.href, n.href.replace(/\/$/, '')].includes(n.textContent)) out += n.textContent;
-        else if (tag === 'A' && /^https?:/.test(n.href)) out += `[${toText(n).replace(/[\][]|\n/g, '')}](${hrefOf(n)}) `;
+        } else if (tag === 'IMG') out += imageOf(n);
+        // GitHub turns a plain address into a link, also in the middle of a command, and takes the |sh behind it along
+        else if (tag === 'A' && /^https?:/.test(n.href) && [n.href, n.href.replace(/\/$/, '')].some((x) => plain(x) === plain(n.textContent))) out += n.textContent;
+        else if (tag === 'A' && /^https?:/.test(n.href)) out += `[${toText(n).replace(IMAGE, '').replace(/[\][]|\n/g, '')}](${hrefOf(n)}) ${[...n.querySelectorAll('img')].map(imageOf).join('')}`;
         else if (tag === 'BR' || tag === 'HR') out += '\n';
         // the engine leaves quotes alone, so it has to know what is one
         else if (n.matches('blockquote, .email-quoted-reply')) out += `\n${toText(n).trim().replace(/^/gm, '> ')}\n`;
         // or the words of two cells run together
         else if (tag === 'TD' || tag === 'TH') out += ` ${toText(n)} |`;
-        else if (/^(?:P|DIV|LI|H\d|TR|UL|OL|DL|DT|DD|TABLE|CAPTION|FIGURE|FIGCAPTION|SECTION|ARTICLE|DETAILS|SUMMARY)$/.test(tag)) out += `\n${toText(n)}\n`;
+        // the steps of a list stand right below each other
+        else if (tag === 'LI') out = `${out.replace(/\n+$/, '')}\n${toText(n).replace(/^\n+|\n+$/g, '')}\n`;
+        // what is folded away has warned nobody
+        else if (tag === 'DETAILS' && !n.open) out += `\n<details>\n${toText(n)}\n</details>\n`;
+        else if (tag === 'SUMMARY' && n.closest('details:not([open])')) out += `\n<summary>${toText(n).trim()}</summary>\n`;
+        else if (/^(?:P|DIV|H\d|TR|UL|OL|DL|DT|DD|TABLE|CAPTION|FIGURE|FIGCAPTION|SECTION|ARTICLE|DETAILS|SUMMARY)$/.test(tag)) out += `\n${toText(n)}\n`;
         else out += toText(n);
       }
     }
@@ -72,7 +89,7 @@
     // a page can show more than one issue, so take the nearest title
     for (let el = body; el; el = el.parentElement) {
       const title = el.querySelector(TITLE);
-      if (title) return `${toText(title)}\n\n`;
+      if (title) return `${titleText(title)}\n\n`;
     }
     return '';
   }
@@ -81,7 +98,8 @@
     const text = titleOf(body) + (body.matches(FILE) ? [...body.querySelectorAll('.js-file-line')].map((l) => l.textContent.replace(/\n$/, '')).join('\n')
       : body.matches(MESSAGE) ? codeOf(body) : toText(body));
     // The page has no HTML comments left. Where one can be read it is text, and the engine must not drop it.
-    return text.replaceAll('<!--', '< !--');
+    // The same goes for the mark of a coloured box, since the page has the box itself.
+    return text.replaceAll('<!--', '< !--').replace(/^((?:> ?)+)\[!/gm, '$1[ !');
   }
   const isOpen = (body) => allowed.has(body) && allowed.get(body) === checked.get(body);
 
@@ -192,7 +210,7 @@
     }
     head = alone;
     if (!head) return;
-    const text = toText(head);
+    const text = titleText(head);
     if (checked.get(head) === text && (boxes.get(head)?.isConnected || !shown.has(head))) return;
     checked.set(head, text);
     boxes.get(head)?.remove();
@@ -215,7 +233,7 @@
     if (checked.get(a) === text && (boxes.get(a)?.isConnected || !shown.has(a))) return;
     checked.set(a, text);
     boxes.get(a)?.remove();
-    const kind = rsGuard.verdict(rsGuard.analyze(toText(a), { repo, isOpening: true }));
+    const kind = rsGuard.verdict(rsGuard.analyze(titleText(a), { repo, isOpening: true }));
     level.set(a, kind === 'malicious');
     if (kind === 'clean') { shown.delete(a); return; }
     shown.add(a);
