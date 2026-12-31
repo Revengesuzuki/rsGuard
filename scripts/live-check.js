@@ -22,7 +22,7 @@ const { CHROMIUM } = process.env;
 const extension = process.env.EXTENSION ?? fileURLToPath(new URL('../extension', import.meta.url));
 if (!CHROMIUM && !geckodriver) { console.error('This check needs geckodriver and Firefox.'); process.exit(2); }
 const f = await (CHROMIUM ? openChromium({ extension, binary: CHROMIUM }) : openFirefox());
-if (!CHROMIUM) await f.install(extension);
+if (!CHROMIUM) await f.install(extension).catch(async (e) => { await f.close(); throw e; });
 
 const lines = [];
 let bad = 0;

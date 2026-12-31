@@ -26,7 +26,7 @@ async function drive(command, args, alwaysMatch, env = {}) {
     return value;
   };
   for (let n = 0; ; n++) {
-    try { await call('GET', '/status'); break; } catch (e) { if (n > 50) throw e; await new Promise((r) => { setTimeout(r, 200); }); }
+    try { await call('GET', '/status'); break; } catch (e) { if (n > 50) { child.kill(); throw e; } await new Promise((r) => { setTimeout(r, 200); }); }
   }
   const { sessionId, capabilities } = await call('POST', '/session', { capabilities: { alwaysMatch } }).catch((e) => { child.kill(); throw e; });
   const at = `/session/${sessionId}`;

@@ -33,3 +33,20 @@ jobs:
         with:
           persist-credentials: false
       - run: node --test test/extension.test.js test/firefox.test.js test/speed.test.js
+
+  # The command line on each system: a folder on the disk, and this commit read from GitHub
+  commands:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: node --test test/cli.test.js test/project.test.js test/project-read.test.js
+      - run: node scripts/repo-check.js
+        env:
+          GITHUB_TOKEN: ${{ github.token }}

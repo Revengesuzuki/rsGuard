@@ -8,7 +8,7 @@
 //   the state file of the sweep     what it has read of each pull request
 // Text and files are kept apart, so a marked text says nothing about files that are pushed later.
 import { createHash } from 'node:crypto';
-import { readFileSync, writeFileSync } from 'node:fs';
+import { readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 
 const hash = (nodeId, x) => createHash('sha256').update(`${nodeId}\n${x}`).digest('hex').slice(0, 16);
 const pick = (files, names) => files.filter((f) => names.includes(f.filename));
@@ -59,8 +59,11 @@ export function readMarker(body) {
 
 export const writeMarker = (kind, entries) => `<!-- rsguard2 ${kind}${entries.slice(-MOST).map((e) => ` ${e.post}:${e.print}:${[...e.steps].sort().join('')}`).join('')} -->`;
 
+/** GitHub takes a name in any mix of capitals, also in `bot-login`. */
+export const sameLogin = (a, b) => !!a && a.toLowerCase() === b?.toLowerCase();
+
 /** Is this us? A person can have the same name as a bot. */
-export const isUs = (actor, { botLogin, isBot }) => actor?.login?.replace(/\[bot\]$/, '') === botLogin && (!isBot || actor.__typename === 'Bot');
+export const isUs = (actor, { botLogin, isBot }) => sameLogin(actor?.login?.replace(/\[bot\]$/, ''), botLogin) && (!isBot || actor.__typename === 'Bot');
 
 /** GitHub keeps the case of a label but does not tell two of them apart by it. */
 export const sameLabel = (a, b) => (a ?? '').toLowerCase() === (b ?? '').toLowerCase();
@@ -110,9 +113,14 @@ export class State {
     this.pulls = new Map();
     this.last = null; // start of the last sweep that read everything it looked for
     this.changed = false;
+    this.foreign = ''; // why the file that has this name is not ours to change
     if (!path) return;
+    let text = '';
+    try { text = readFileSync(path, 'utf8'); } catch (e) { if (e.code !== 'ENOENT') this.foreign = `${e.code}: the file in "state-file" cannot be read`; return; }
+    const other = 'the file in "state-file" is not from rsGuard';
     try {
-      const s = JSON.parse(readFileSync(path, 'utf8'));
+      const s = JSON.parse(text);
+      if (!Array.isArray(s?.pulls)) this.foreign = other;
       if (Number.isFinite(s.last) && s.last <= Date.now()) this.last = s.last;
       for (const [n, p] of s.pulls) {
         if (!Number.isInteger(n) || typeof p !== 'object' || !p) continue;
@@ -120,7 +128,7 @@ export class State {
         const now = s.version === version;
         this.pulls.set(n, { head: now ? p.head : null, base: p.base, print: typeof p.print === 'string' ? p.print : null, next: now && Number.isInteger(p.next) ? p.next : null });
       }
-    } catch { /* first run */ }
+    } catch { if (text.trim() && !text.startsWith('{"version":')) this.foreign = other; /* ours, but cut off: a first run */ }
   }
 
   get(number) { return this.pulls.get(number); }
@@ -150,6 +158,15 @@ export class State {
 
   save() {
     if (!this.changed) return;
-    writeFileSync(this.path, JSON.stringify({ version: this.version, last: this.last, pulls: [...this.pulls].slice(-2000) }));
+    if (this.foreign) throw new Error(`${this.foreign}, so it was left as it is`);
+    // Written next to it and then put in its place, so that a run which is stopped leaves the old one whole. A link is replaced and not followed.
+    const part = `${this.path}.${process.pid}.tmp`;
+    try {
+      writeFileSync(part, JSON.stringify({ version: this.version, last: this.last, pulls: [...this.pulls].slice(-2000) }), { flag: 'wx' });
+      renameSync(part, this.path);
+    } catch (e) {
+      if (e.code !== 'EEXIST') rmSync(part, { force: true });
+      throw e;
+    }
   }
 }

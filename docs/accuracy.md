@@ -562,7 +562,7 @@ snapshots with a package name in backticks in the file name. One word alone in b
 On 25 December 2026 `scripts/live-check.js` opened public pages of GitHub in five browsers, all without a window and with a new, empty profile: Firefox 162, Chromium 159 and
 Google Chrome 159 on Linux, Google Chrome 159 and Edge 159 on Windows. The pages are a list of issues, an issue, a pull request with its commits and files, a discussion, a commit, a
 README, a wiki and a gist. The script puts an invented lure into them that nobody else sees. All 83 checks passed in each browser. They include going from the list to
-an issue without a reload, comments that arrive later, and the light and the dark theme, where the text of the warning has a contrast of at least 6.1.
+an issue without a reload, comments that arrive later, and the light and the dark theme, where the text of the warning has a contrast of at least 6.0.
 
 In an earlier run one click on "Load more" brought no comments. That step was repeated 1,200 times:
 
@@ -775,6 +775,89 @@ a word that the change is about were judged.
 All 71 are ads for lotteries in one repository, and the 48 are ads of one campaign in a single hour. So the rule was hardly tried on ads by others. The words for the rule came from that same repository, which
 makes the 71 no surprise. No post lost a label here. The two mistakes about passwords were found in other hours of 2022 and 2023, one comment and one release that 2.6.2 would have hidden.
 No earlier check names hours of 2019 or 2020. Some hours of the other rows may have been in one.
+
+## Check of version 3.0.0
+
+The rules for commands changed in many places, so every post was judged here and not only the ones with certain words. Each account was taken as three days old, which is the strictest case. The hours were picked at
+random from March 2025 to December 2026.
+
+| | Hours | Posts by people | New or stronger labels | Labels gone |
+|---|---:|---:|---:|---:|
+| Rules as of 27 December 2026 in the morning | 80 | 413,831 | 1 | 1 |
+| What changed after that, on the same day | 60 | 332,363 | 0 | 0 |
+| Words in bold or in tags, what stands in front of a command, posts that are one quote | 80 | 580,122 | 0 | 0 |
+| Lines with a `>` in front in a code block, on 31 December 2026 | 48 | 369,826 | 0 | 0 |
+| All of it as of 31 December 2026, next to 2.6.3 | 32 | 194,088 | 0 | 0 |
+| After that: wide gaps between words, `www.` links, other ways to write a file name in an address | 42 | 258,437 | 0 | 0 |
+| The last changes: many harmless things in front, a readable command next to a hidden one | 24 | 167,012 | 0 | 0 |
+| Links in every form, downloads that go through more than one variable | 14 | 89,497 | 0 | 0 |
+
+The second row is about corrections for signs of code blocks, titles and what stands behind `iex` or `sh`. The version before them ran next to the finished one there, and only the 42,866 posts with one of these signs were judged.
+
+For the third row both versions judged all 580,122 posts. Two of them, both with the same list of downloads for a build, got `binary-link` in the report, which is worth no label by itself. No label came or went, so the changes cost no honest post anything there, and they found no attack that 2.6.3 missed. The last row had one difference of the same kind.
+
+In the first row, the new label is on a real attack: an answer that names a branch with `curl ... | bash` in it, written so that a workflow runs it. The label that is gone was wrong: it stood on the install steps of a project that begin with `apt install npm` and the known installer of Bun.
+
+Before that, 215 other hours with 1,482,024 posts were read in five rounds while the rules were still changing. What they showed was corrected or looked at by hand, and none of the differences that were left hides a post. A few honest posts
+still ask for a review only with the new rules: a bot whose install line for `bun` is broken, a recipe that downloads a program from a storage bucket and starts it, and a Dockerfile that loads a known installer
+through a variable.
+
+The rules for files that run by themselves were tried on files made at random, which ran in a closed environment with a made-up token, and on honest ones from the package registries:
+
+| Files | Send a token or start something packed | Found by 2.6.3 | Found now | Honest files | With a label |
+|---|---:|---:|---:|---:|---:|
+| `build.gradle`, `build.gradle.kts`, `build.rs`, `binding.gyp` | 2,849 | 833 | 2,849 | 5,000 | 0 |
+| `Rakefile`, `Gemfile`, `extconf.rb` | 2,726 | 180 | 2,726 | 13,000 | 8 |
+| Visual Studio projects, `.props`, `.targets` | 440 | 0 | 440 | 3,500 | 8 |
+| Git hooks and other shell scripts, 21 commands in 15,439 spellings | 5,804 | 2,882 | 5,802 | 25,800 | 61 |
+| Project files, `package.json` and dev containers, 13 commands in 5,705 spellings for `cmd.exe` | 4,102 | 1,464 | 4,102 | 8,600 | 109 |
+
+The last two rows have a few commands, each with something in front of its name, behind it or on the next line. Only the lines count that did their work when bash or the `cmd` of Wine ran them. The honest files for bash are scripts and settings files from PyPI and npm, tried under the name of a hook, of `setup.py` or of a settings file. 2.6.3 labelled 44 of them. Those for `cmd.exe` are 3,528 project files and the install scripts of 5,061 npm packages. Of these scripts 101 load a program or hold code, and 2.6.3 labelled 97 of them.
+
+2.6.3 gave four of the eight Ruby files the label too. The other four are the `Rakefile` of a gem that announces a release or tests a service, and send a password or a post there. The eight files for Visual Studio load a program such as `nuget.exe` or Node.js during the build.
+
+A change can also give a new value to a property while the command that uses it stays as it was. GitHub shows only three lines around a change, so rsGuard fetches the project when the command can stand further away. MSBuild ran 755 random changes like that. In 509 of them the command stood in the file that changed, and all of these get the label but for a few that load what the project loaded before, from the same address. In the other 246 the command stood in a file that the pull request does not touch, and 146 are missed: rsGuard finds a property there when it holds the whole command, and not when it holds a part of one. Tried as such changes, still eight of the 3,531 honest files get the label. For a change that only fills in a number or a version rsGuard fetches nothing, so a command that lacks just that is missed too. The same goes for settings that no command needs, such as `HintPath` or `DefineConstants`. In 20 public projects on GitLab 573 merges touched a Visual Studio project. For 87 of them (15%) rsGuard would fetch at least one file, and over all 3,447 merges that is one request for every 24.
+
+The last changes to the rules for files were compared with the version before them on 15,492 scripts, settings and project files from 3,500 packages on PyPI. 66 had a label before, the same 66 have one now.
+
+What a harmful text loses behind a pile of harmless things was tried with the samples of the tests. A quarter of the posts got 28 kinds of piles in front and behind, from 70 blocks of code to 210 links, and the 571 of them with a command in a code block got 17 kinds of lines in the same
+block, 7, 70 and 500 of them. The files got up to 600 more lines or files. That showed the limits that the changelog names. Now every command keeps its label. Three rules can still lose one. `side-job` needs its greeting in the first lines, a link is taken for a test account when
+words about a login stand next to it, and a pile below a post that is nothing but a quote makes it a quote with an answer.
+
+For the packed text in a variable 47,763 honest scripts from npm, PyPI and RubyGems were tried under the name of a file that runs by itself. 80 had a label before, the same 80 have one now.
+
+The functions of MSBuild were tried on 20,000 random expressions. MSBuild 8.0 refused 1,163 of them, and for the other 18,837 rsGuard gave the same text.
+
+The same person wrote the generator and the rules. So these numbers say that the known ways are covered, and not how many others there are.
+
+A quote that is written as `<blockquote>` gets the stronger label from the Action and the weaker one from the browser extension. Of the 413,831 posts 1,411 had one, 1,190 of them in one hour, and none of them had a command in it that got a label.
+
+## Whole projects
+
+`rsguard repo` and `rsguard folder` were run on 31 December 2026 on 2,480 public projects: 1,078 npm packages, 183 source packages from PyPI and 1,219 repositories on GitHub. The repositories were not picked at random. 144 have a VS Code task
+that starts with the folder, and most of the others have settings for an AI assistant, a dev container or a web server.
+
+| | Looks like an attack | Look at it yourself |
+|---|---:|---:|
+| 1,261 packages | 0 | 15 |
+| 1,219 repositories | 14 | about 140 |
+
+Eight of the 14 carry a real attack, as far as reading them shows. In six a font file is a scrambled program, and a task starts it with the folder in at least five of them. In two a scrambled program starts with the folder and with an AI assistant.
+Of the other six, one task downloads a Java program and starts it, one plugin for an assistant is scrambled by its maker, three programs run what their server sends, and one hook looks for the words of an attack and so contains them.
+
+Later the program learned to find more of the scripts that a project starts, and the same lists were read again the same day, without the projects whose archive is larger than 25 MB: 946 repositories and 1,249 packages. 12 repositories and no
+package looked like an attack. All eight real ones were among them. Two more honest repositories turned up on the way, a guard against such commands and a text with an address in it, and both mistakes are fixed. The 14 above were not all read again.
+
+The rules were adjusted while looking at these projects, so other projects will show more mistakes than these did. How many attacks were missed is unknown. Compiled programs, packages that an install fetches and workflows are not read.
+
+The reader of settings files was compared with the one of VS Code on 60,000 random texts, half of them damaged, and the reader of Git settings with Git itself on 3,000. Neither lost anything that the other program sees.
+The reader of TOML gave the same result as the one of Python on 80,000 random texts.
+
+Git takes its settings from more places than `.git/config`. In 4,500 random folders with bare repositories, files `.git`, links, `commondir`, second worktrees and `include.path`, a setting started a harmless program in 3,280 when Git 2.43 ran in them,
+and the program named that setting each time. Before it knew these forms it missed 109 of 292 in the first 400 of them. After this change the same lists of projects were read once more, 2,162 of the 2,510 with an archive of up to 25 MB, and no finding came or went.
+
+Then the program learned more ways in which a download reaches a shell, such as `| FOO=1 bash` and `wget x/a.sh && sh a.sh`. 2,164 of the 2,514 projects on the lists were read with it. No other project looked like an attack. Two more scripts stood in
+the list to look at: one does download an installer and run it, the other only read an answer with Python, and that mistake is fixed.
 
 ## What to keep in mind
 

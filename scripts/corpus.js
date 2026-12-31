@@ -4,7 +4,12 @@
 
 // The samples carry a "¦" inside every command and address, so nothing in this
 // repository works when someone copies it.
-import { readFileSync } from 'node:fs';
+import { readFileSync, realpathSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+
+/** Whether node was started with this file, also on Windows and in a folder with a space in its name. */
+export const startedAs = (url) => { try { return realpathSync(process.argv[1]) === realpathSync(fileURLToPath(url)); } catch { return false; } };
+
 export function loadCorpus(name) {
   return readFileSync(new URL(`../corpus/${name}.jsonl`, import.meta.url), 'utf8').split('\n').filter(Boolean).map((l) => {
     const o = JSON.parse(l);

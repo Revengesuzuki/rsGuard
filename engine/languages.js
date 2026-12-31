@@ -42,7 +42,7 @@
 //             language in a text without them. A test checks that.
 export const LANGUAGES = {
   tr: {
-    fix: ['düzeldi', 'çözüldü', 'çözdü', 'çözdüm', 'çözülür', 'çözülecek', 'düzelir', 'düzelecek', 'işe yaradı', '(sorun|hata|problem)~ … (gitti|giderildi|kayboldu|kalmadı)', '(bende|benim)~ … (çalıştı|oldu)', '(sorunu|hatayı|problemi)~ … (çözer|çözüyor|çözecek|çözen|düzeltir|düzeltiyor|düzeltecek|gideriyor|giderir)', '(çözmek|düzeltmek|gidermek) için'],
+    fix: ['düzeldi', 'çözüldü', 'çözdü', 'çözdüm', 'çözülür', 'çözülecek', 'düzelir', 'düzelecek', 'işe yaradı', '(sorun|hata|problem)~ … (gitti|giderildi|kayboldu|kalmadı)', '(bende|benim)~ … çalıştı', '(bende|benim)~ … (?<!hata~ |sorun~ |problem~ |aynı~ |şey~ )oldu', '(sorunu|hatayı|problemi)~ … (çözer|çözüyor|çözecek|çözen|düzeltir|düzeltiyor|düzeltecek|gideriyor|giderir)', '(çözmek|düzeltmek|gidermek) için'],
     same: ['aynı (sorun|hata|problem)~'], doubt: ['(güvenli|güvenilir|zararlı|virüs|gerçek|sahte) m(i|ı|u|ü)~'],
     run: ['çalıştır', 'çalıştırın', 'çalıştırınız', 'çalıştırıp', 'çalıştırman~', 'çalıştırmak', 'çalıştırmalısın~', 'girin', 'yazın', 'yazıp', 'kullanın', 'uygulayın', 'yürütün'],
     thing: ['komut~', 'kodu', 'kodları', 'betiği', 'scripti'],
@@ -476,7 +476,7 @@ function compile(language) {
     paste: near(paste, place),
     // a password that starts with $ or < is a placeholder
     password: password && `${password}\\s{0,3}(?::|-\\s${is ? `|(?:${is})${dense ? '' : '\\s'}\\s{0,3}:?` : ''})[\\s*_\`]{0,4}(?![!$<{(*[])\\S`,
-    robot: any('robot'), alert: any('alert'), off: near(any('off'), any('shield')),
+    robot: any('robot'), alert: any('alert'), shield: any('shield'), off: near(any('off'), any('shield')),
     patched: any('patched'), warn: any('warn'), harmless: any('harmless'), support: any('support'),
     // Someone's coins are gone and come back. The two words can stand anywhere, but in the same language.
     lostCoins: `^(?=[^]*?${any('back')})(?=[^]*?${any('loss')})`,
@@ -506,6 +506,7 @@ const OTHER_LETTER = new RegExp(`(?![${LETTERS}${DIGITS}])[\\p{L}\\p{M}]`, 'gu')
 const OTHER_DIGIT = new RegExp(`(?![${LETTERS}${DIGITS}])\\p{N}`, 'gu');
 const usual = (t) => (LATIN.test(t) ? t : t.replace(OTHER_LETTER, 'ª').replace(OTHER_DIGIT, '²'));
 const ACCENT = /[^\u0000-\u007f]/;
+let plainChoice; // what choose() finds for a text without accents, which is nearly every line
 const made = new Map();
 
 function choose(group, t) {
@@ -527,7 +528,7 @@ function pattern({ list, key }, what, flags) {
 }
 
 /** "Did this help anyone?" asks, and "it helped, right?" does not. Takes what follows the phrase. */
-export const isAsked = (rest) => /^[^,.;:!?؟。\n]{0,60}[?؟]/.test(rest);
+export const isAsked = (rest) => /^[^,.;:!?؟。．，、；：！？،؛।\n]{0,60}[?？؟]/.test(rest);
 
 /** Does the text say this in one of the languages above? `what` is fix, run, paste and so on. */
 export function says(what, text) {
@@ -544,13 +545,16 @@ export function says(what, text) {
   };
   // "do not run this command" is not a request to run it
   const request = what === 'run' || what === 'paste';
-  const found = (group, t) => {
-    const chosen = choose(group, t);
+  const found = (group, t, chosen = choose(group, t)) => {
     if (!chosen) return false;
     if (what === 'fix') return claimed(chosen, t);
+    // asked for each line, and hardly a line names an antivirus
+    if (what === 'off' && !pattern(chosen, 'shield', 'u')?.test(t)) return false;
     const all = request ? t.replace(pattern(chosen, 'warn', 'gu'), ' ') : t;
     return !!pattern(chosen, what, 'u')?.test(all);
   };
-  const lower = usual(text.toLowerCase());
+  if (!ACCENT.test(text)) return found('bare', text.toLowerCase(), (plainChoice ??= choose('bare', '')));
+  // some programs write é as an e with a sign behind it, and the phrases have it in one
+  const lower = usual(text.replace(/ʼ/g, "'").normalize('NFC').toLowerCase());
   return found('accents', lower) || found('bare', usual(bare(lower)));
 }

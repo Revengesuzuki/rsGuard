@@ -12,11 +12,11 @@ import { State, fingerprint, history, oldFingerprints, postKey, recall, sameLabe
 import { inspectAll, itemFromEvent, newestPulls, pullItems, recentItems, unreadFiles, wholeThread } from './scan.js';
 
 const input = (name) => (process.env[`INPUT_${name.toUpperCase()}`] ?? '').trim();
-const yes = (name) => {
+const yes = (name, unset = false) => {
   const v = input(name).toLowerCase();
   // `reply: yes` would count as false without a word, and that takes a protection away
   if (!['true', 'false', ''].includes(v)) throw new Error(`Input "${name}" must be "true" or "false"`);
-  return v === 'true';
+  return v ? v === 'true' : unset;
 };
 const number = (name, min, max) => {
   const n = Number(input(name));
@@ -161,12 +161,13 @@ async function main() {
     if (found.some((x) => x.state === 'problem')) throw new Error('The setup of rsGuard has a problem, see the summary of this run');
     return;
   }
+  const login = input('bot-login') || 'github-actions'; // both are what action.yml says, for ${{ vars.X }} that nobody has set
   const o = {
-    gh, repo, label: input('label'), reviewLabel: input('review-label'), ignoreLabel: input('ignore-label'), reply: yes('reply'),
+    gh, repo, label: input('label'), reviewLabel: input('review-label'), ignoreLabel: input('ignore-label'), reply: yes('reply', true),
     us: {
-      botLogin: input('bot-login').replace(/\[bot\]$/, ''),
+      botLogin: login.replace(/\[bot\]$/, ''),
       // tokens of an app start with ghs_
-      isBot: /^github-actions$|\[bot\]$/.test(input('bot-login')) || input('token').startsWith('ghs_'),
+      isBot: /^github-actions$|\[bot\]$/.test(login) || input('token').startsWith('ghs_'),
     },
     allow: input('allow').split(/[\s,]+/).filter(Boolean),
     warnAt: number('warn-at', 1, 100), hideAt: number('hide-at', 1, 100),
@@ -243,7 +244,6 @@ async function main() {
   const errors = o.errors = [];
   o.written = [];
   let changed = 0;
-  const would = { hide: 0, label: 0 };
   const handle = async (list) => {
     const results = await inspectAll(list, o);
     missed.push(...unreadFiles(results));
@@ -260,7 +260,6 @@ async function main() {
       }
       const plan = forecast(r, o);
       let done = [plan.text];
-      if (plan.is) would[plan.is]++;
       if (mode === 'protect') {
         // posts that need no change do not count, but looking at them is not free either
         if (changed >= maxActions || i >= maxActions * 10) { done = ['none (max-actions reached)']; left++; }
@@ -270,7 +269,7 @@ async function main() {
           if (!done.includes('failed') && (!done[0].startsWith('none') || done[0].startsWith('none (already'))) settle(r, fingerprint(r));
         }
       }
-      rows.push({ r, done: done.join(', ') });
+      rows.push({ r, done: done.join(', '), would: plan.is });
     }
     if (mode !== 'protect') return;
     // Hidden posts need nothing more, unless the run that hid them could not finish. One look at each will do.
@@ -331,7 +330,8 @@ async function main() {
   for (const a of alarms) lines.push('', `**${a}**`);
   if (skipped) lines.push('', `Skipped the files of ${skipped} pull request(s) without a new commit.`);
   if (o.sweep && hours > number('sweep-hours', 1, 720)) lines.push('', `The last complete sweep was a while ago, so this one looked back ${hours} hours.`);
-  if (mode === 'report') lines.push('', `Protect mode would hide ${would.hide} and label ${would.label} of them.`);
+  const would = (what) => flagged.filter((row) => row.would === what).length;
+  if (mode === 'report') lines.push('', `Protect mode would hide ${would('hide')} and label ${would('label')} of them.`);
   if (missed.length) {
     lines.push('', '**Not everything was checked:**');
     add(missed, (m) => `- ${m.replace(/[\r\n]+/g, ' ')}`);

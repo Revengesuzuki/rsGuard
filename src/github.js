@@ -54,13 +54,13 @@ export class GitHub {
     const res = await fetch(url.startsWith('http') ? url : API + url, {
       method,
       headers: {
-        accept: max ? 'application/vnd.github.raw+json' : 'application/vnd.github+json',
+        accept: max && max !== Infinity ? 'application/vnd.github.raw+json' : 'application/vnd.github+json',
         'user-agent': 'rsguard',
         'x-github-api-version': '2022-11-28',
         ...(this.token ? { authorization: `Bearer ${this.token}` } : {}),
       },
       body: body ? JSON.stringify(body) : undefined,
-      signal: AbortSignal.timeout(20_000),
+      signal: AbortSignal.timeout(max === Infinity ? 600_000 : 20_000),
     });
     if (url !== GRAPHQL && res.headers.has('x-ratelimit-remaining')) this.left = Number(res.headers.get('x-ratelimit-remaining'));
     if (!res.ok) {
@@ -76,12 +76,16 @@ export class GitHub {
       if (method === 'GET' && !(e.retryAfter <= 30) && e.slowDown) this.limited = true;
       throw e;
     }
+    if (max === Infinity) return res.body;
     if (max) return readUpTo(res, max);
     return res.status === 204 ? null : res.json();
   }
 
   /** The bytes of a file, or null when there are more than `max`. */
   async raw(url, max) { return this.request('GET', url, undefined, false, max); }
+
+  /** An archive as a stream. The caller decides how much of it to take. */
+  async archive(url) { return this.request('GET', url, undefined, false, Infinity); }
 
   async graphql(query, variables, once = false) {
     const r = await this.request('POST', GRAPHQL, { query, variables }, once);
@@ -139,9 +143,11 @@ export class GitHub {
 
   async list(path, maxPages = 10, from = 1) {
     const items = [];
+    const seen = new Set();
     for (let page = from; page <= maxPages; page++) {
       const batch = await this.request('GET', `${path}${path.includes('?') ? '&' : '?'}per_page=100&page=${page}`);
-      items.push(...batch);
+      // the lists are sorted by the last change, so a new post pushes the last one of this page to the next page
+      items.push(...batch.filter((x) => !x.node_id || (!seen.has(x.node_id) && seen.add(x.node_id))));
       if (batch.length < 100) return { items, complete: true };
     }
     return { items, complete: false };

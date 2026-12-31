@@ -5,6 +5,7 @@
 // Usage: npm run use-version 2.6.1
 // Lets the examples and the workflows of this repository name another release.
 import { readFileSync, readdirSync, writeFileSync } from 'node:fs';
+import { startedAs } from './corpus.js';
 const url = (f) => new URL(`../${f}`, import.meta.url);
 const list = (dir) => readdirSync(url(dir)).map((f) => `${dir}/${f}`);
 
@@ -23,7 +24,7 @@ const NAMED = [
 export const named = (text) => [...new Set(NAMED.flatMap((re) => [...text.matchAll(re)].map((m) => m[2])))];
 export const rename = (text, version) => NAMED.reduce((t, re) => t.replace(re, (_, before) => before + version), text);
 
-if (import.meta.url === `file://${process.argv[1]}`) {
+if (startedAs(import.meta.url)) {
   const version = /^v?(\d+\.\d+\.\d+(?:-[\w.]+)?)$/.exec(process.argv[2] ?? '')?.[1];
   if (!version) { console.error('Name a version: npm run use-version 2.6.1'); process.exit(2); }
   for (const f of FILES) writeFileSync(url(f), rename(readFileSync(url(f), 'utf8'), `v${version}`));

@@ -59,7 +59,7 @@ export const RULES = [
   r('auto-run-task', 75, 'content', 'files', 'github', 'Adds an editor task that runs by itself when the folder is opened'),
   r('hidden-code', 60, 'content', 'files', 'github', 'Adds code far outside the visible part of a line, or inside a font or image file'),
   r('scrambled-code', 40, 'content', 'files', 'github', 'Adds code that was scrambled so nobody can read it'),
-  r('install-code', 40, 'content', 'files', 'github', 'Adds an install script to package.json that downloads something or holds code'),
+  r('install-code', 40, 'content', 'files', 'github', 'Adds a command that downloads something or holds code to the install scripts in package.json, the start of a dev container or the build of a Visual Studio project'),
   r('secret-reader', 40, 'content', 'files', 'github', 'Adds code that runs by itself and reads passwords and tokens, or runs something hidden'),
   r('weaker-workflow', 40, 'content', 'files', 'github', 'Outsider takes a protection out of a workflow'),
   r('check-by-hand', 40, 'content', 'files', 'precaution', 'Changes a workflow or an editor task file in a way that rsGuard cannot judge'),
