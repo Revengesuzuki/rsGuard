@@ -5,7 +5,7 @@
 // Looks at a whole project before somebody opens it: what starts by itself, and what in it looks like an attack.
 // The rules for pull requests ask what a stranger changes. Here every file is new, and honest ones are among them,
 // so only the rules for code that is hidden or steals are used, and the settings are read one by one.
-import { addresses, analyze, onlyTrusted, trustCheck } from './detector.js';
+import { STARTUP_LOAD, addresses, analyze, onlyTrusted, trustCheck } from './detector.js';
 import { ACTION, AGENT_FILE, BINARY, CODE, COMPILED, DEV_CONTAINER, GAP, HOST_DOWNLOAD, INLINE_CODE, INSTALL_HOOK, NO_SHELL, PACKAGE, TASKS, VENDORED, WORKFLOW, cmdWays, inspectFiles, isSelfRun, readings, runsDecoded, width, withoutRemarks } from './files.js';
 import { parse } from './json.js';
 import { steppedDownloads } from './steps.js';
@@ -62,12 +62,12 @@ const LOCAL = /\bhttps?:\/\/(?:localhost|127(?:\.\d{1,3}){3}|0\.0\.0\.0|\[::1\]|
 const LOADER = String.raw`\b(?:curl|wget|aria2c|irm|iwr|invoke-(?:webrequest|restmethod)|DownloadString)(?:\.exe)?\b`;
 const SHELL = String.raw`(?:[\w./\\~-]{0,60}[/\\])?(?:(?:ba|z|da|k|fi|a|c|tc|mk)?sh|cmd|pwsh|powershell|iex|invoke-expression|node|bun|deno|python[\d.]{0,4}|perl|ruby|php|lua|tclsh|osascript)(?:\.exe)?`;
 // what else fetches a text, when it goes straight into a shell
-const TALKER = String.raw`(?:${LOADER}|(?<![\w./-])(?:xh|https?(?=\s{1,3}(?:get\s|-|https?:))|nc|ncat|socat|telnet|openssl\s{1,3}s_client|dig|nslookup|ssh|(?:lynx|w3m|links|fetch)(?=\s[^\n|]{0,300}(?:https?:|[\w-]\.[\w-]|\$)))(?=\s))`;
+const TALKER = String.raw`(?:${LOADER}|(?<![\w./-])(?:xh|https?(?=\s{1,3}(?:get\s|-|https?:))|nc|ncat|socat|telnet|openssl\s{1,3}s_client|dig|host|nslookup|ssh|gh(?=\s{1,3}(?:gist\s{1,3}view|api)\s)|(?:lynx|w3m|e?links|fetch|get|lwp-request)(?=\s[^\n|]{0,300}(?:https?:|[\w-]\.[\w-]|\$)))(?=\s))`;
 // { bash; }, FOO=1 bash, nohup bash, sudo -u me bash
 const BEFORE_SHELL = String.raw`(?:[({]\s{0,3}|\w{1,40}=(?:"[^"\n]{0,60}"|'[^'\n]{0,60}'|[^\s"'|;&]{0,60})\s{1,3}|(?:[\w/]{0,20}/)?(?:sudo|doas|env|nohup|setsid|nice|ionice|time|timeout|stdbuf|unbuffer|exec|command|busybox)(?=\s)(?:\s{1,3}(?:-{1,2}[\w-]{1,30}(?:=[^\s|;&]{1,60})?(?:\s{1,3}(?!(?:tee|dd|cp|install|gpg|tar|cat|apt-key)\b)[\w.:-]{1,30}(?=\s))?|\d[\d.]{0,8}[smhd]?(?=\s)))?(?:\s{1,3}-{1,2}[\w-]{1,30}(?:=[^\s|;&]{1,60})?){0,3}\s{1,3}){0,5}`;
 const ITS_SHELL = String.raw`["']?\$\{?(?:SHELL|BASH|0)\b[^\s|;&]{0,20}`; // $SHELL, ${SHELL:-sh}
 // python -m json.tool and node -p only read what comes through the pipe
-const ONLY_READS = String.raw`(?!\s{1,3}-(?:[cemprnl]{1,4}\b(?!\s{0,3}-)|-(?:eval|print)))`;
+const ONLY_READS = String.raw`(?!\s{1,3}(?:-(?:[cemprnl]{1,4}\b(?!\s{0,3}-)|-(?:eval|print))|[\w.~/][\w.~/-]{0,100}\.(?:ba|z)?sh(?![\w.-])))`;
 const LOADS_AND_RUNS = new RegExp([
   String.raw`${TALKER}[^\n]{0,600}?(?<!\|)\|(?!\|)&?\s{0,3}${BEFORE_SHELL}(?:${ITS_SHELL}|(?:source|\.)\s{1,3}/dev/(?:stdin|fd/0)|${SHELL})(?![\w.-])${ONLY_READS}`,
   String.raw`(?:\b(?:ba|z|da)?sh\b|\beval\b|\bsource\b|(?:^|[\s;&])\.(?=\s)|\biex\b|\binvoke-expression\b)[^\n]{0,60}?(?:[$<]?\(|${'`'})\s{0,3}(?:New-Object[^\n]{0,60})?${LOADER}`,
@@ -136,7 +136,7 @@ const onlyKnown = (x) => {
 const linesAround = (x, m) => { const end = x.indexOf('\n', m.index + (m[0]?.length ?? m.length)); return x.slice(x.lastIndexOf('\n', m.index) + 1, end < 0 ? undefined : end); };
 /** The same in steps: wget x/a.sh && sh a.sh. A program of many pages is not read this way. */
 const inSteps = (x) => x.length <= 20_000 && steppedDownloads([x]).some(({ command }) => !onlyKnown(command));
-const loadsAndRuns = (x) => cmdWays(x).concat(x.replace(/["'\\^]/g, '')).some((w) => [...w.matchAll(LOADS_AND_RUNS), ...savedAndRun(w)].some((m) => !onlyKnown(linesAround(w, m)))) || inSteps(x) || runsDecoded(x);
+const loadsAndRuns = (x) => cmdWays(x).concat(x.replace(/["'\\^]/g, '')).some((w) => [...w.matchAll(LOADS_AND_RUNS), ...savedAndRun(w)].some((m) => !onlyKnown(linesAround(w, m))) || (STARTUP_LOAD.test(w) && !onlyKnown(w))) || inSteps(x) || runsDecoded(x);
 const DANGEROUS = new Set(['ps-download-run', 'shell-download-run', 'system-tool-remote', 'covert-tool', 'encoded-command', 'password-prompt']);
 const MAY_BE = /https?:|\\\\|\/dev\/(?:tcp|udp)|\b(?:mshta|finger|rundll32|regsvr32|powershell|pwsh|certutil|bitsadmin|osascript|base64|cscript|wscript|curl|wget|irm|iwr)\b/i;
 /** What the rules for posts say about a command. */
@@ -144,7 +144,9 @@ const asPost = (x) => x.length <= 20_000 && MAY_BE.test(x) && analyze(`\`\`\`\`\
 /** 3 for a command that downloads and runs something or hides what it runs, 2 when it only downloads, 1 for code in the command itself. */
 function weigh(command) {
   const x = flat(command);
-  if (loadsAndRuns(x) || tests(inlineLoads, x.replace(PRINTED, '')) || DISGUISED.test(x) || asPost(x)) return 3;
+  // what comes from this very computer, and from nowhere else, is a part of the project
+  const own = command.search(LOCAL) >= 0 && !addresses(x).length && !/[$`\\%"']|\bbase64\b/.test(x);
+  if ((!own && (loadsAndRuns(x) || asPost(x))) || tests(inlineLoads, x.replace(PRINTED, '')) || DISGUISED.test(x)) return 3;
   if (tests(HOST_DOWNLOAD, x)) return 2;
   return tests(INLINE_CODE, x) ? 1 : 0;
 }
@@ -156,8 +158,51 @@ const decodes = (path, text) => readings(path, text).some(runsDecoded);
 const JS = /\.(?:[cm]?[jt]sx?|vue|svelte|astro)$/i;
 const JS_LOADS = String.raw`(?:(?<![\w$])(?:fetch|got|needle|nodeFetch|node_fetch|request|superagent)\s{0,3}\(|\b(?:axios|got|needle|superagent|request|ky|\$http)(?:\.\w{1,20}){0,2}\s{0,3}\(|\bhttps?\.(?:get|request)\s{0,3}\()`;
 const PY_LOADS = String.raw`\b(?:(?:requests|httpx|session)\.(?:get|post|request)|urlopen)\s{0,3}\(`;
-const JS_RUNS = /(?<![\w.$])(?:eval|(?:new\s{1,3})?\(?\s{0,3}Function(?:\.constructor)?\s{0,3}\)?)\s{0,3}\(|(?<![\w$])vm\.(?:runIn\w{1,20}|Script|compileFunction)\s{0,3}\(|\._compile\s{0,3}\(/g;
-const PY_RUNS = /(?<![\w.])(?:exec|eval)\s{0,3}\(/g;
+const JS_RUNS = /(?<![\w.$])(?:eval|(?:new\s{1,3})?\(?\s{0,3}Function(?:\.constructor)?\s{0,3}\)?)\s{0,3}\(|(?<![\w$])vm\.(?:runIn\w{1,20}|Script|compileFunction)\s{0,3}\(|\._compile\s{0,3}\(|(?<![\w.$])exec(?:Sync)?\s{0,3}\(|\.execSync\s{0,3}\(|child_process["'`]\s{0,3}\)\.exec\s{0,3}\(/g;
+const PY_RUNS = /(?<![\w.])(?:exec|eval)\s{0,3}\(|\b(?:os\.(?:system|popen)|subprocess\.(?:run|call|check_call|check_output|Popen|getoutput))\s{0,3}\(/g;
+const JS_WEB = '["\'`](?:axios|got|needle|node-fetch|superagent|request|(?:node:)?https?)["\'`]';
+const JS_NAMED = new RegExp(`(?<![\\w$.])([A-Za-z_$][\\w$]{0,60})\\s{0,3}(?:=\\s{0,3}\\(?(?:await\\s{1,3}import|require)\\(\\s{0,3}|\\s{1,3}from\\s{1,3})${JS_WEB}`, 'g');
+// const { get: g } = require("https"), import { get as g } from "https"
+const JS_PICKED = new RegExp(`\\{([^{}"'\`]{1,200})\\}\\s{0,3}(?:=\\s{0,3}\\(?(?:await\\s{1,3}import|require)\\(\\s{0,3}|from\\s{1,3})(?:${JS_WEB}|(["'\`](?:node:)?child_process["'\`]))`, 'g');
+const JS_SHELL = /(?<![\w$.])([A-Za-z_$][\w$]{0,60})\s{0,3}(?:=\s{0,3}\(?(?:await\s{1,3}import|require)\(\s{0,3}|\s{1,3}from\s{1,3})["'`](?:node:)?child_process["'`]/g;
+/** What a file calls `a` and `b`: { a, b: c } has a and c, { a as d } has d. */
+const picked = (list, wanted) => list.split(',').map((x) => /^\s{0,20}(\w{1,40})(?:\s{0,3}(?::|\bas\b)\s{0,3}([\w$]{1,60}))?\s{0,20}$/.exec(x)).filter((m) => m && wanted.test(m[1])).map((m) => m[2] ?? m[1]);
+const PY_MODULE = /^[ \t]{0,40}import\s[^\n#]{0,200}?\b(?:requests|httpx)\s{1,3}as\s{1,3}(\w{1,40})/gm;
+const PY_FROM = /^[ \t]{0,40}from\s{1,3}(?:requests|httpx|urllib\.request)\s{1,3}import\s{1,3}(?:\(([^()]{1,400})\)|([^\n#(]{1,300}))/gm;
+// s = requests.Session(), with httpx.Client() as s
+const PY_SESSION = /\b(?:Session|Client)\(/;
+const PY_SET = /(?<![\w.])(\w{1,40})\s{0,3}=\s{0,3}(?:(?:requests|httpx|\w{1,20})\.)?(?:Session|Client)\(|(?<![\w.])(?:Session|Client)\([^()\n]{0,100}\)\s{1,3}as\s{1,3}(\w{1,40})|\.(?:Session|Client)\([^()\n]{0,100}\)\s{1,3}as\s{1,3}(\w{1,40})/g;
+const PY_SHELL = /^[ \t]{0,40}import\s[^\n#]{0,200}?\b(os|subprocess)\s{1,3}as\s{1,3}(\w{1,40})/gm;
+const PY_SHELL_FROM = /^[ \t]{0,40}from\s{1,3}(?:os|subprocess)\s{1,3}import\s{1,3}(?:\(([^()]{1,400})\)|([^\n#(]{1,300}))/gm;
+/** The ways to ask a server, with the names that this file gives to them: import requests as r, const h = require('https') */
+function loadsOf(js, text) {
+  const own = new Set();
+  if (js) {
+    for (const m of text.matchAll(JS_NAMED)) if (own.size < 20) own.add(String.raw`(?<![\w$.])${quoted(m[1])}(?:\.(?:get|post|request|default)){0,2}\s{0,3}\(`);
+    for (const m of text.matchAll(JS_PICKED)) if (!m[2]) for (const x of picked(m[1], /^(?:get|post|request|default|got)$/)) if (own.size < 20) own.add(String.raw`(?<![\w$.])${quoted(x)}\s{0,3}\(`);
+    return [JS_LOADS, String.raw`(?<![\w$.])require\(\s{0,3}${JS_WEB}\s{0,3}\)(?:\.(?:get|post|request|default)){0,2}\s{0,3}\(`, ...own];
+  }
+  for (const m of text.matchAll(PY_MODULE)) if (own.size < 20) own.add(String.raw`(?<![\w.])${m[1]}\.(?:get|post|request)\s{0,3}\(`);
+  for (const m of text.matchAll(PY_FROM)) for (const x of (m[1] ?? m[2]).matchAll(/(?<![\w.])(?:get|post|urlopen)(?:\s{1,3}as\s{1,3}(\w{1,40}))?(?=\s{0,3}(?:[,)]|$))/g)) if (own.size < 20) own.add(String.raw`(?<![\w.])${x[1] ?? x[0].trim()}\s{0,3}\(`);
+  if (PY_SESSION.test(text) && /^[ \t]{0,40}(?:import|from)\s[^\n]{0,200}\b(?:requests|httpx)\b/m.test(text)) for (const m of text.matchAll(PY_SET)) if (own.size < 20) own.add(String.raw`(?<![\w.])${m[1] ?? m[2] ?? m[3]}\.(?:get|post|request)\s{0,3}\(`);
+  return [PY_LOADS, String.raw`(?<![\w.])(?:importlib\.)?(?:__import__|import_module)\(\s{0,3}["'](?:requests|httpx|urllib\.request)["']\s{0,3}\)(?:\.\w{1,20}){1,2}\s{0,3}\(`, ...own];
+}
+/** The places that run a text, with the names of this file as well: import subprocess as sp, const cp = require('child_process') */
+function runsOf(js, text) {
+  const own = new Set();
+  const add = (x) => { if (own.size < 20) own.add(x); };
+  if (js) {
+    for (const m of text.matchAll(JS_SHELL)) add(String.raw`(?<![\w$.])${quoted(m[1])}\.(?:exec|spawn)(?:Sync)?\s{0,3}\(`);
+    for (const m of text.matchAll(JS_PICKED)) if (m[2]) for (const x of picked(m[1], /^(?:exec|spawn)(?:Sync)?$/)) add(String.raw`(?<![\w$.])${quoted(x)}\s{0,3}\(`);
+  } else {
+    for (const m of text.matchAll(PY_SHELL)) add(String.raw`(?<![\w.])${m[2]}\.(?:system|popen|run|call|check_call|check_output|Popen|getoutput)\s{0,3}\(`);
+    for (const m of text.matchAll(PY_SHELL_FROM)) for (const x of picked(m[1] ?? m[2], /^(?:system|popen|run|call|check_call|check_output|Popen|getoutput)$/)) add(String.raw`(?<![\w.])${x}\s{0,3}\(`);
+  }
+  const usual = js ? JS_RUNS : PY_RUNS;
+  return own.size ? new RegExp([usual.source, ...own].join('|'), 'g') : usual;
+}
+// ["sh", "-c", x] and "sh", ["-c", x]
+const BY_SHELL = /^(?:\[\s{0,3})?["'`](?:[\w./-]{0,40}\/)?(?:ba|z|da)?sh["'`]\s{0,3},\s{0,3}(?:\[\s{0,3})?["'`]-\w{0,3}c["'`]\s{0,3},\s{0,3}/;
 const OF = String.raw`(?:[\w$]{1,30}\.){0,3}`; // window.fetch, urllib.request.urlopen
 const NAME = String.raw`[A-Za-z_$][\w$]{0,60}`;
 const FAR = 3000;
@@ -180,7 +225,8 @@ function isSetToLoaded(before, name, loads) {
     String.raw`\{[^{}\n]{0,80}(?:${n}|:\s{0,3}${quoted(name)})[^{}\n]{0,80}\}\s{0,3}=\s{0,3}(?:await\s{1,3})?${OF}${loads}`,
     String.raw`${loads}[^]{0,600}?\.then\(\s{0,3}(?:async\s{1,3})?(?:function\s{0,3}\w{0,30}\s{0,3})?\(?\s{0,3}\{?[^()=]{0,60}${n}[^()=]{0,60}\)?\s{0,3}(?:=>|\{)`,
     String.raw`${loads}[^]{0,400}?(?:,\s{0,3}(?:async\s{1,3})?(?:function\s{0,3}\w{0,30}\s{0,3})?)\([^()]{0,80}${n}[^()]{0,80}\)\s{0,3}(?:=>|\{)`,
-    String.raw`${loads}[^]{0,800}?\.on\(\s{0,3}["']data["'][^]{0,200}?${n}\s{0,3}(?:\+=|\.push\()`);
+    String.raw`${loads}[^]{0,800}?\.on\(\s{0,3}["']data["'][^]{0,200}?${n}\s{0,3}(?:\+=|\.push\()`,
+    String.raw`${loads}[^\n]{0,300}?\)\s{1,3}as\s{1,3}${n}`);
 }
 /** The same for the names that it got its value from. Of many the last ones count, since they are what it holds in the end. */
 function isLoaded(before, name, loads) {
@@ -201,12 +247,14 @@ function isLoaded(before, name, loads) {
 function runsRemote(path, text) {
   const js = JS.test(path);
   if (!js && !/\.py$/i.test(path)) return -1;
-  const loads = js ? JS_LOADS : PY_LOADS;
+  const loads = `(?:${loadsOf(js, text).join('|')})`;
   const start = js ? new RegExp(String.raw`(?<![\w$])Function\.constructor\s{0,3}\)?\s{0,3}\(\s{0,3}["'${'`'}]require["'${'`'}]\s{0,3},\s{0,3}(?!["'${'`'}])`).exec(text) : null;
   if (start) return start.index;
   if (!new RegExp(loads).test(text)) return -1;
+  const handed = js ? new RegExp(String.raw`${loads}[^;]{0,400}?\.then\(\s{0,3}(?:eval|Function)\s{0,3}\)`).exec(text) : null;
+  if (handed) return handed.index;
   let n = 0;
-  for (const m of text.matchAll(js ? JS_RUNS : PY_RUNS)) {
+  for (const m of text.matchAll(runsOf(js, text))) {
     if (++n > 200) break;
     let arg = inBrackets(text, m.index + m[0].length).trim();
     if (/Function/.test(m[0])) {
@@ -214,9 +262,9 @@ function runsRemote(path, text) {
       if (!last) continue;
       [, arg] = last;
     }
-    arg = arg.replace(/^(?:compile|String|\(|await\s)\s{0,3}\(?\s{0,3}/, '');
+    arg = arg.replace(BY_SHELL, '').replace(/^(?:compile|String|\(|await\s)\s{0,3}\(?\s{0,3}/, '');
     const direct = new RegExp(String.raw`^\(?\s{0,3}(?:await\s{1,3})?\(?\s{0,3}(?:await\s{1,3})?(?:\w{1,30}\.){0,3}${loads.replaceAll('\\b', '')}`).test(arg);
-    const name = new RegExp(`^(${NAME})(?=\\s{0,3}(?:[.,)[]|$))`).exec(arg)?.[1];
+    const name = new RegExp(`^(${NAME})(?=\\s{0,3}(?:[.,)[\\]]|$))`).exec(arg)?.[1];
     if (direct || (name && isLoaded(text.slice(Math.max(0, m.index - FAR), m.index), name, loads))) return m.index;
   }
   return -1;
@@ -779,7 +827,12 @@ export function inspectProject(files, { rest = new Set(), quick = false } = {}) 
       const at = runsRemote(path, text);
       // a comment can hold the same words
       if (at >= 0 && runsRemote(path, withoutRemarks(text, path)) >= 0) add('attack', 'remote-code', path, lineAt(text, at));
-      if (isSelfRun(path) && NO_SHELL.test(path) && loadsAndRuns(flat(withoutRemarks(text, path)))) add('look', 'loads-and-runs', path, lastLine(text, (t) => loadsAndRuns(flat(withoutRemarks(t, path)))));
+    }
+    // binding.gyp, build.rs, a Gemfile and a Makefile are started as well, and their names do not say that they are code
+    const byName = !CODE.test(path) && !PACKAGE.test(path) && !DEV_CONTAINER.test(path) && !ON_OPEN.test(path) && !ON_COMMIT.test(path) && !/(?:^|\/)\.(?:devcontainer|github)\//.test(path);
+    if (!quick && isSelfRun(path) && !VENDORED.test(path) && (byName || (CODE.test(path) && NO_SHELL.test(path)))) {
+      const bare = (t) => flat(NO_SHELL.test(path) ? withoutRemarks(t, path) : t.replace(/^[ \t]*@?#[^\n]*/gm, ''));
+      if (loadsAndRuns(bare(text))) add('look', 'loads-and-runs', path, lastLine(text, (t) => loadsAndRuns(bare(t))));
     }
   }
 

@@ -263,7 +263,7 @@ function items(body, get, room, depth) {
       const form = rest.slice(1, end);
       room.left -= list.length * form.length;
       if (room.left < 0) { room.short = true; return undefined; }
-      const own = { identity: (x) => x, filename: (x) => file(x).slice(0, ending(file(x))), extension: (x) => file(x).slice(ending(file(x))) };
+      const own = { identity: (x) => x, filename: (x) => file(x).slice(0, ending(file(x))), extension: (x) => file(x).slice(ending(file(x))), relativedir: (x) => x.slice(0, x.length - file(x).length), fullpath: (x) => x }; // the folder of the project is not known
       list = list.map((x) => expand(form, (key) => (key[0] === '%' && Object.hasOwn(own, key.slice(1)) ? own[key.slice(1)](x) : key[0] === '%' ? get(key) ?? '' : get(key)), room, depth + 1));
       rest = rest.slice(end + 1).trimStart();
     } else {
