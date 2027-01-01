@@ -1936,7 +1936,21 @@ function commandLines(segments) {
 
 const FETCH = /(?:^|[\s;&|({$`"'=/\\@,^])(curl|wget2?|aria2c|axel|irm|iwr|invoke-restmethod|invoke-webrequest|start-bitstransfer)(?:\.exe)?["')`]{0,2}\s/i;
 // before c\url and curl>a are put into shape
-const MAY_FETCH = /c\W{0,2}u\W{0,2}r\W{0,2}l|w\W{0,2}g\W{0,2}e\W{0,2}t|aria2c|axel|irm|iwr|invoke-|bitstransfer|downloadfile|downloadstring|downloaddata|webrequest|httpclient|openread|do\s{1,3}(?:shell\s{1,3})?script|\$\w{1,20}\$\w|\}(?:\$\{|[a-z])|\$\((?:echo|printf)\s/i;
+const MAY_FETCH = /\b(?:rsync|scp|[st]ftp|l?ftp)(?:\.exe)?\s|c\W{0,2}u\W{0,2}r\W{0,2}l|w\W{0,2}g\W{0,2}e\W{0,2}t|aria2c|axel|irm|iwr|invoke-|bitstransfer|downloadfile|downloadstring|downloaddata|webrequest|httpclient|openread|do\s{1,3}(?:shell\s{1,3})?script|\$\w{1,20}\$\w|\}(?:\$\{|[a-z])|\$\((?:echo|printf)\s/i;
+// a file from another computer without curl. `scp a me@x:` sends one, so the place that it comes from has to stand in front of another word.
+const COPIES = /(?:^|[\s;&|({"'`\/])(rsync|scp|[st]ftp|l?ftp)(?:\.exe)?\s/i;
+const AWAY = /^(?:rsync:\/\/|(?:[\w.-]{1,60}@)?[\w-]{1,63}(?:\.[\w-]{1,63}){1,8}::?(?=[\w.~\/]))/;
+/** Names of the files that such a command brings. */
+function copiedFiles(command) {
+  const tool = COPIES.exec(command.slice(0, 2000))?.[1].toLowerCase();
+  if (!tool) return [];
+  const words = command.slice(0, 2000).replace(/["']/g, '').trim().split(/\s+/);
+  if (tool === 'tftp') { const at = words.findIndex((w) => /^get$/i.test(w)); return at < 0 ? [] : words.slice(at + 1, at + 3).map(fileName); }
+  if (/^l?ftp$/.test(tool)) return words.flatMap((w, i) => (/^(?:ftps?|https?):\/\/[^/]+\/./i.test(w) ? [w] : words[i - 1] === '-o' ? [w] : [])).map(fileName);
+  const from = words.filter((w, i) => AWAY.test(w) && (tool === 'sftp' || i < words.length - 1));
+  const to = words.at(-1);
+  return !from.length ? [] : [...from.map((w) => w.replace(AWAY, '/')), ...(AWAY.test(to) || /[/\\.]$/.test(to) ? [] : [to])].map(fileName);
+}
 const METHOD = /\bdownload(?:file|string|data)|webrequest\]::create|httpclient|\.openread/i;
 const FETCH_OR_METHOD = new RegExp(`${FETCH.source}|${METHOD.source}`, 'i');
 const PS = /\b(?:irm|iwr|invoke-\w|start-bitstransfer|new-object|downloadfile|downloadstring|downloaddata|webrequest|httpclient|set-content|out-file|writeall(?:text|lines|bytes))/i;
@@ -2039,6 +2053,8 @@ const RUNS_FILE = new RegExp([
   `\\b(?:echo|printf)\\s[^\\n;|&]{0,20}?(?:source|\\.|(?:ba|z|da)?sh)\\s{1,3}${FILE_PATH}[^\\n;|&>]{0,20}>{1,2}\\s{0,3}["']?[~$\\w/{}]{0,60}/\\.(?:(?:ba|z)sh(?:rc|env)|(?:bash_|z)?profile|zlogin)\\b`,
   // installer -pkg a.pkg -target /
   `${FIRST}${PROGRAM_IN}installer\\s[^\\n;|&]{0,80}?-(?:pkg|package)\\s{1,3}${FILE_PATH}`,
+  // ls a.sh | xargs sh
+  `\\b(?:echo|printf|ls|find)\\s[^\\n;|&]{0,40}?${FILE_PATH}[^\\n;|&]{0,20}\\|\\s{0,3}(?:sudo\\s{1,3})?xargs\\s{1,3}(?:-\\S{1,6}\\s{1,3}){0,3}${SHELL}(?=\\s{0,3}(?:$|[\\n;&|)]))`,
   // cmd < a.bat, type a.bat | cmd
   `${FIRST}${PROGRAM_IN}cmd(?:\\.exe)?["']?(?:\\s{1,3}/\\w{1,3}){0,3}\\s{0,3}<\\s{0,3}${FILE_PATH}`,
   `\\b(?:type|more)\\s{1,3}${FILE_PATH}[^\\n|]{0,20}\\|\\s{0,3}${PROGRAM_IN}cmd(?:\\.exe)?(?![\\w.-])`,
@@ -2056,6 +2072,7 @@ const RUNS_ITSELF = new RegExp(`${FIRST}["']?(?:\\.{1,2}[\\\\/]|~/|/(?:tmp|var|h
 const DATA = /\.(?:zip|rar|7z|t?[bgx]z2?|zst|tar|jsonl?|ya?ml|toml|txt|md|csv|tsv|db|sqlite|log|pdf|png|jpe?g|gif|svg|xml|html?|iso|parquet|whl|deb|rpm)$/i;
 // "Start a new terminal" does not start a file with the name a, so there is less that counts for one letter
 const RUNS_LETTER = new RegExp([
+  `(?:^|[;&|])[ \\t]{0,3}(?:source|\\.)\\s{1,3}["']?(?:\\./)?${STAND_IN}["']?(?=[ \\t]{0,3}(?:$|[;&|]))`,
   `${FIRST}${PROGRAM_IN}(?:(?:ba|z|da|k|a|c|tc|fi)?sh|python[\\d.]{0,5}|perl|ruby|node|php)["']?(?:\\s{1,3}(?:-{1,2}[\\w-]{0,20}\\s{1,3}){0,4}(?:<\\s{0,3})?|<\\s{0,3})["']?(?:\\./)?${STAND_IN}${ENDS}`,
   `(?:\\beval|\\bsource|\\b(?:ba|z|da|k|a)?sh(?:\\s{1,3}-\\w{1,8}){0,3})\\s{1,3}["']?${SAVED_OUTPUT}${STAND_IN}${ENDS}`,
   `(?:cat|type|gc)\\s{1,3}${STAND_IN}\\s{0,3}\\|\\s{0,3}(?:sudo\\s{1,3})?(?:iex|(?:ba|z|da)?sh)\\b`,
@@ -2066,6 +2083,9 @@ const RUNS_PATH = new RegExp(`${FIRST}["']?${STAND_IN}${ENDS}`, 'im'); // /tmp/a
 // what a double click would start on a Mac or a Linux desktop
 const OPENS = new RegExp(`${FIRST}(?:xdg-)?open\\s{1,3}(?:-\\w{1,3}\\s{1,3}(?:(?!-)[\\w.]{1,40}\\s{1,3})?){0,3}${FILE_PATH}`, 'im');
 const RENAMES = new RegExp(`${FIRST}(?:mv|cp|ln|install|ren|rename|move|copy|(?:rename|move|copy)-item|rni|[mc]i|cpi)\\s{1,3}(?:(?:-m\\s{1,3}\\d{3,4}|[-/]{1,2}\\w{1,20})\\s{1,3}){0,4}${FILE_PATH}["']?\\s{1,3}(?:-\\w{1,20}\\s{1,3})?${WORD}|\\bcertutil(?:\\.exe)?["']?\\s{1,3}(?:[-/]f\\s{1,3})?[-/]decode(?:hex)?\\s{1,3}${FILE_PATH}["']?\\s{1,3}${WORD}|\\b(?:type|more|cat|gc)\\s{1,3}${FILE_PATH}["']?\\s{0,3}>{1,2}\\s{0,3}${WORD}`, 'gim');
+// start a.pdf only shows it
+const SHOWN = /\.(?:pdf|md|csv|json|png|jpe?g|gif|webp)$/i;
+const SHOWS = new RegExp(`\\b(?:start|start-process|saps|invoke-item|ii|explorer(?:\\.exe)?)\\s{1,3}(?:""\\s{1,3})?${FILE_PATH}`, 'gi');
 const MAY_RENAME = /\b(?:mv|cp|ln|install|ren|rename|move|copy|rni|[mc]i|cpi|certutil|type|more|cat|gc)\b/;
 const RUNS_VARIABLE = new RegExp([
   // python3 -c "$V", bash <(echo "$V")
@@ -2075,6 +2095,15 @@ const RUNS_VARIABLE = new RegExp([
   `${STAND_IN}(?:\\.content)?["']?\\)?\\s{0,3}\\|[^\\n;|]{0,40}(?:\\|\\s{0,3})?\\b(?:iex|invoke-expression|pwsh|powershell)\\b`,
   `${STAND_IN}(?:\\.content)?["']?\\)?\\s{0,3}\\|\\s{0,3}(?:sudo\\s{1,3})?(?:/[\\w/]{1,20}/)?(?:env\\s{1,3})?(?:iex|invoke-expression|(?:ba|z|da)?sh|python3?(?!\\s{1,3}-[cm]\\b(?![^\\n]{0,300}\\b(?:exec|eval)\\b))|osascript)\\b`,
 ].join('|'), 'i');
+
+// x=$(curl y); $x
+const ALONE = new RegExp(`(?:^|[;&|\\n])\\s{0,8}["']?${STAND_IN}["']?(?=\\s{0,3}(?:$|[;&|\\n]))`);
+/** sh *.sh, and for f in *.sh; do sh "$f"; done */
+function runsAll(files, lines) {
+  const ends = new Set(files.map((x) => /\.(?:sh|bash|py|pl|rb|js|command|run)$/i.exec(x ?? '')?.[0].toLowerCase()).filter(Boolean));
+  const shell = '(?:(?:ba|z|da)?sh|source|\\.|python[\\d.]{0,5}|perl|ruby|node)\\s{1,3}';
+  return lines.includes('*') && [...ends].some((end) => new RegExp(`(?:^|[;&|\\n(]|\\bsudo\\s)\\s{0,8}(?:${shell}["']?(?:\\./)?|\\./)\\*\\${end}(?![\\w.])|\\bfor\\s{1,3}(\\w{1,20})\\s{1,3}in\\s[^;\\n]{0,80}\\*\\${end}[^;\\n]{0,80}[;\\n]\\s{0,8}do\\s{1,8}(?:sudo\\s{1,3})?(?:${shell}|(?=["']?(?:\\./)?\\$))["']?(?:\\./)?\\$\\{?\\1\\b`).test(lines));
+}
 
 let room = 0; // letters that may still be read for the names of files, in one post
 /** Is this file started by one of these commands, maybe under a new name? `lines` is in lower case. */
@@ -2088,9 +2117,10 @@ function runsFile(file, lines) {
 }
 function runsName(name, lines, copied) {
   const letter = /^\w$/.test(name);
-  const parts = lines.split(letter ? new RegExp(`(?<=^|[\\s;&|("'\`<>]|\\.[\\\\/])${name.toLowerCase()}(?=$|[\\s;&|)"'\`])`, 'm') : name.toLowerCase());
+  const parts = lines.split(letter ? new RegExp(`(?<=^|[\\s;&|("'\`<>=:]|\\.[\\\\/])${name.toLowerCase()}(?=$|[\\s;&|)"'\`])`, 'm') : name.toLowerCase());
   if (parts.length < 3) return false; // named by the download alone
-  const marked = parts.join(STAND_IN);
+  const named = parts.join(STAND_IN);
+  const marked = SHOWN.test(name) ? named.replace(SHOWS, ' ') : named;
   if (MAY_RENAME.test(lines)) for (const m of marked.matchAll(RENAMES)) {
     const next = fileName(m[1] ?? m[2] ?? m[3]);
     if (next && next !== STAND_IN) copied(next.replaceAll(STAND_IN, name));
@@ -2118,15 +2148,15 @@ function startsFile(name, lines) {
 }
 
 /** Is the text that was put into one of these variables run later? `lines` is in lower case. */
-function runsVariable(names, lines) {
+function runsVariable(names, lines, shell = false) {
   let there = false;
   const marked = lines.replace(/\$\{?(\w+)\}?/g, (all, word) => { if (!names.has(word)) return all; there = true; return STAND_IN; });
-  return there && RUNS_VARIABLE.test(marked);
+  return there && (RUNS_VARIABLE.test(marked) || (shell && ALONE.test(marked)));
 }
 
 const EVERY_WRITE = [every(SAVES.writes), every(SAVES.text), EVERY_REDIRECT, every(SAVES.pipe)];
 // y=$x, $y = $x.Content, y=$(echo "$x")
-const COPY = /(?<![\w$-])\$?(\w{1,40})\s{0,3}=\s{0,3}(?:\$\(\s{0,3}(?:echo|printf\s{1,3}["']?%s["']?)\s{1,3})?["'({]{0,3}(?:\[string\]\s{0,3})?\$\{?(\w{1,40})\}?["')}]{0,3}(?:\.content|\.tostring\(\))?["')}]{0,3}(?=\s{0,3}(?:[;&|\n]|$))/gi;
+const COPY = /(?<![\w$-])\$?(\w{1,40})\s{0,3}=\s{0,3}(?:\$\(\s{0,3}(?:echo|printf\s{1,3}["']?%s["']?)\s{1,3})?["'({]{0,3}(?:\[string\]\s{0,3})?\$\{?(\w{1,40})\}?(?:["']?\s{0,3}\|[^\n;&)]{1,100}(?=\)))?["')}]{0,3}(?:\.content|\.tostring\(\))?["')}]{0,3}(?=\s{0,3}(?:[;&|\n]|$))/gi;
 const commands = new Map(); // of a line, what each command writes and which variables stand in it. The same lines follow many downloads.
 function writesOf(line) {
   if (!commands.has(line)) {
@@ -2183,7 +2213,7 @@ function steppedDownloads(segments, limit = FOLD_LIMIT) {
     // a very long line in pieces that overlap
     for (let from = 0; from === 0 || from < all.length - 1000; from += 3000) {
       const line = all.length > 4000 ? all.slice(from, from + 4000) : all;
-      if (FETCH.test(line) || METHOD.test(line)) {
+      if (FETCH.test(line) || METHOD.test(line) || COPIES.test(line)) {
         const found = runsLater(line, [lower[i].slice(from), ...lower.slice(i + 1, i + 60)].join('\n'), lines.slice(i + 1, i + 60));
         if (found) out.set(line, { id: PS.test(line) ? 'ps-download-run' : 'shell-download-run', command: line });
       }
@@ -2199,8 +2229,11 @@ function runsLater(line, rest, next) {
   // "| iex" alone in the next step. No `curl | sh`, and no `| bash` either, is talk about it.
   if (line[0] !== '|' && /[\w%}]\.\w|\/\/|[$%@]/.test(line) && /^\|\s{0,3}(?:sudo\s{1,3})?(?:iex|invoke-expression|(?:ba|z|da)?sh|python3?)\b/i.test(next[0] ?? '')) return true;
   const written = writtenTo(variables, [...line.split(/;|&&/).slice(1), ...next]);
-  if (variables.size && runsVariable(variables, rest)) return true;
-  const files = [...savedFiles(line), ...written];
+  // PowerShell writes $x = ... and shows what is in it when $x stands alone
+  if (variables.size && runsVariable(variables, rest, !/\$\w{1,40}\s{0,3}=\s/.test(line) && /=["']?(?:\$\(|`)/.test(line))) return true;
+  const copied = (line.match(COMMANDS) ?? []).flatMap(copiedFiles);
+  const files = [...(FETCH.test(line) || METHOD.test(line) ? savedFiles(line) : []), ...written, ...copied];
+  if (runsAll(files, rest)) return true;
   return [...new Set(files.filter(Boolean))].some((file) => startsFile(file, rest));
 }
 
@@ -2226,11 +2259,12 @@ const PS_RUN = /\biex\b(?![^\S\n]*(?:(?<!\|\s{0,9}(?:[&.]\s{0,3})?iex[^\S\n]{0,9
 const PS_HINT = /\b(?:powershell|pwsh|irm|iwr|iex|invoke-\w{3,20}|new-object|downloadstring|scriptblock|webclient|httpclient|executioncontext)\b/i;
 const FOLDER = '(?:\\/[\\w./-]{0,60}\\/)?';
 // "| python3 -c 'print(...)'" and "| python3 parse.py" only read the answer, unless the code runs what it gets
-const READS = `(?![\\d.]{0,5}[^\\S\\n]{1,5}(?:-m\\s{1,3}json\\.tool\\b|(?:-\\w{1,8}\\s{1,3}){0,3}-\\w{0,6}[cep]\\b(?![\\s\\S]{0,1500}(?:exec|eval|\\b(?:system|popen|spawn|subprocess|child_process|passthru|qx|vm|runpy|importlib|getattr|globals|__\\w{1,20}__|new\\s{1,3}function)\\b))|[\\w./~-]{1,100}\\.(?:py|m?js|rb|pl|php)\\b))`;
+const READS = `(?![\\d.]{0,5}[^\\S\\n]{1,5}(?:-m\\s{1,3}json\\.tool\\b|(?:-\\w{1,8}\\s{1,3}){0,3}-\\w{0,6}[cep]\\b(?![\\s\\S]{0,1500}(?:exec|eval|\\b(?:system|popen|spawn|subprocess|child_process|passthru|qx|vm|runpy|pickle|marshal|importlib|getattr|globals|__\\w{1,20}__|new\\s{1,3}function)\\b))|[\\w./~-]{1,100}\\.(?:py|m?js|rb|pl|php)\\b))`;
 const STARTERS = 'sudo|doas|exec|nohup|command|time|timeout|nice|setsid|stdbuf|busybox';
 // they take a program from a pipe only when nothing else stands behind them, or a -
-const BY_PIPE = `(?:(?:npx|bunx)\\s{1,3}(?:-\\w{1,5}\\s{1,3}){0,2})?tsx(?=\\s{0,3}(?:$|[\\n;&|)"'\`]|-(?![\\w-])))|(?:lua|tclsh|crontab|bun(?:\\s{1,3}run)?|deno\\s{1,3}run(?:\\s{1,3}-{1,2}[\\w=-]{1,30}){0,6})\\s{1,3}-(?![\\w-])|at\\s{1,3}(?:now|midnight|noon|teatime)\\b|wsl(?:\\.exe)?(?=\\s{0,3}(?:$|[\\n;&|)"'\`]))`;
-const INTERPRETER = `(?:[({]\\s{0,3}(?:cd\\s[^\\n|&;]{1,60}(?:&&|;)\\s{0,3})?)?(?:(?:${STARTERS}|wsl(?:\\.exe)?)\\s{1,5}(?:(?:-[ugpn]\\s{1,3}[\\w-]{1,32}|-[\\w=-]{1,30}|\\d{1,6}[smhd]?)\\s{1,5}){0,4}){0,3}(?:${FOLDER}env\\s{1,5})?(?:\\w{1,40}=\\S{0,120}\\s{1,5}){0,4}["'\\\\]?${FOLDER}(?:(?:(?:ba|z|da|k|fi|a|c|tc)?sh|osascript)\\b|\\$\\{?SHELL\\b|(?:\\.|source)\\s{1,3}/dev/(?:stdin|fd/0)\\b|(?:python3?|perl|ruby|node|php)\\b${READS}|${BY_PIPE})`;
+const RUNS_LINES = `(?:g|m|n)?awk\\s[^\\n|]{0,200}?\\bsystem\\(\\s{0,3}\\$|sed\\s{1,3}(?:-\\w{1,3}\\s{1,3}){0,3}["']?(?:s(?:/[^/\\n]{0,80}/[^/\\n]{0,80}/|#[^#\\n]{0,80}#[^#\\n]{0,80}#|,[^,\\n]{0,80},[^,\\n]{0,80},)[gpI\\d]{0,3}|\\d{0,4})e[gpI\\d]{0,3}(?=["'\\s;&|)]|$)`; // awk '{system($0)}' and sed 's/^/ /e'
+const BY_PIPE = `${RUNS_LINES}|(?:nu|elvish|xonsh)(?=\\s{0,3}(?:$|[\\n;&|)"'\`]|-(?![\\w-])))|make\\s{1,3}(?:-[a-eg-z]\\w{0,8}\\s{1,3}){0,2}-f\\s{0,3}-(?![\\w-])|(?:(?:npx|bunx)\\s{1,3}(?:-\\w{1,5}\\s{1,3}){0,2})?tsx(?=\\s{0,3}(?:$|[\\n;&|)"'\`]|-(?![\\w-])))|(?:lua|tclsh|crontab|bun(?:\\s{1,3}run)?|deno\\s{1,3}run(?:\\s{1,3}-{1,2}[\\w=-]{1,30}){0,6})\\s{1,3}-(?![\\w-])|at\\s{1,3}(?:now|midnight|noon|teatime)\\b|wsl(?:\\.exe)?(?=\\s{0,3}(?:$|[\\n;&|)"'\`]))`;
+const INTERPRETER = `(?:[({]\\s{0,3}(?:cd\\s[^\\n|&;]{1,60}(?:&&|;)\\s{0,3})?)?(?:(?:${STARTERS}|wsl(?:\\.exe)?)\\s{1,5}(?:(?:-[ugpna]\\s{1,3}[\\w-]{1,32}|-[\\w=-]{1,30}|\\d{1,6}[smhd]?)\\s{1,5}){0,4}){0,3}(?:(?:chroot|flock)\\s{1,3}(?:-{1,2}[\\w=-]{1,20}\\s{1,3}){0,3}[^\\s|;&-][^\\s|;&]{0,80}\\s{1,3}|script\\s{1,3}(?:-{1,2}[\\w-]{1,10}\\s{1,3}){0,3}-\\w{0,4}c\\s{1,3}["']?)?(?:${FOLDER}env\\s{1,5})?(?:\\w{1,40}=\\S{0,120}\\s{1,5}){0,4}["'\\\\]?${FOLDER}(?:(?:(?:ba|z|da|k|fi|a|c|tc)?sh|osascript)\\b(?![^\\S\\n]{1,5}[\\w.~/][\\w.~/-]{0,100}\\.(?:ba|z)?sh(?![\\w.-]))|\\$\\{?SHELL\\b|(?:\\.|source)\\s{1,3}/dev/(?:stdin|fd/0)\\b|(?:python3?|perl|ruby|node|php)\\b${READS}|${BY_PIPE})`;
 // they pass on what they get
 const FILTER = `\\s{0,5}(?:sudo\\s{1,5})?${FOLDER}(?:tee|tac|rev|cat|head|tail|gunzip|g?zip|zcat|xz|unxz|xzcat|bunzip2|bzip2|bzcat|zstd|unzstd|zstdcat|lz4|brotli|funzip|tar|gpg|pv|tr|sed|awk|grep|cut|jq|sort|uniq|fold|iconv|dos2unix|base64|base32|xxd|openssl|perl|python3?|ruby|node|php)\\b`;
 // a | in quotes does not end the command, as in sed 's|a|b|'. A \| does, because a table on GitHub needs the \ and does not show it.
@@ -2243,13 +2277,16 @@ const OTHER_PIPES = pipeInto('(?:^|[;&|(`$]\\s{0,3}|\\n\\s{0,8})(?:sudo\\s{1,3})
 // bash </dev/tcp/x.example/80. A test whether a port is open looks almost the same, but runs nothing that comes back.
 const SOCKET_SHELL = /(?:^|[^\w.-])(?:ba|z|da|k)?sh(?:\s{1,3}-i)?\s{0,3}(?:\d?[<>]{1,2}&?|&>)\s{0,3}\/dev\/(?:tcp|udp)\/[^\s/]{1,200}\/\d|\/dev\/(?:tcp|udp)\/[^\s/]{1,200}\/\d{1,5}[^\n|;&]{0,200}\|\s{0,3}(?:sudo\s{1,3})?(?:ba|z|da|k)?sh\b|\bexec\s{1,3}(\d{1,3})<>\s{0,3}\/dev\/(?:tcp|udp)\/[\s\S]{0,300}[^\w.-](?:ba|z|da|k)?sh\b[^\n]{0,20}<&\s{0,2}\1|\bexec\s{1,3}(\d{1,3})<>\s{0,3}\/dev\/(?:tcp|udp)\/[\s\S]{0,400}<&\s{0,2}\2(?!\d)[^\n]{0,80}\|\s{0,3}(?:(?:sudo\s{1,3})?(?:ba|z|da|k)?sh\b|while\s{1,3}read\s{1,3}(?:-r\s{1,3})?(\w{1,20})\s{0,3};\s{0,3}do\s{1,3}["']?\$\{?\3\b)/i;
 // Deno runs an address without a download of its own. With these flags the program may do anything.
+// what the next terminal, the login or a clock starts: curl x >> ~/.bashrc, curl x | sudo tee /etc/profile.d/a.sh
+const STARTUP = '(?:(?:~|\\$\\{?HOME\\}?|/root|/(?:home|Users)/[\\w.$-]{1,40})/\\.(?:bashrc|zshrc|zshenv|zprofile|zlogin|bash_profile|bash_login|profile|config/(?:autostart/[\\w.-]{1,60}\\.desktop|fish/config\\.fish))|/etc/(?:cron(?:tab|\\.[\\w/.-]{1,60})|profile(?:\\.d/[\\w.-]{1,60})?|bash\\.bashrc|rc\\.local))(?![\\w./-])';
+const STARTUP_LOAD = new RegExp(`\\b(?:curl|wget)(?:\\.exe)?(?=\\s)[^\\n|;&]{0,400}(?:\\|\\s{0,3}(?:sudo\\s{1,3})?tee\\s{1,3}(?:-{1,2}\\w{1,8}\\s{1,3})?|>{1,2}|\\s-[a-zA-Z]{0,8}[oO]|\\s--output(?:-document)?(?:=|(?=\\s)))\\s{0,3}["']?${STARTUP}`);
 const DENO_RUN = /\bdeno(?:\.exe)?\s{1,3}(?:run\s{1,3})?(?=[^\n;|&]{0,200}(?<=\s)(?:-[a-z]{0,4}A[a-z]{0,4}|--allow-(?:all|run|ffi))(?![\w-]))(?=[^\n;|&]{0,300}\s["']?https?:\/\/(?!deno\.land\/|jsr\.io\/|esm\.sh\/))/;
 // php -r "eval(file_get_contents('https://...'));"
 const INLINE_CODE = /\b(?:node|bun|perl|ruby|php|py(?:thon)?[\d.]{0,5})(?:\.exe)?\s{1,3}(?:-[\w:=-]{1,30}\s{1,3}){0,3}-\w{0,3}[cer]\s{0,3}["'](?=[^\n]{0,600}https?:\/\/\w)(?=[^\n]{0,600}\b(?:fetch|get|open|urlopen|file_get_contents|request)\s{0,2}[("'])[^\n]{0,600}\b(?:eval|exec|system|runinthiscontext|new\s{1,3}function)\b/i;
 const PS_ARGUMENT = /\b(?:powershell|pwsh)(?:\.exe)?\s{1,3}(?:-\w{1,20}(?:\s{1,3}(?!-)\w{1,20})?\s{1,3}){0,6}(?:(?:[$&]?\(|&?\{)\s{0,3}){1,5}(?:irm|iwr|invoke-restmethod|invoke-webrequest|curl|wget)(?:\.exe)?\s(?:[^)\n]|(?<=\|[ \t]{0,3})\n){1,400}\)(?:\.(?:content|tostring\(\)))?\s{0,3}(?:$|-join\b|["'`;&|)}\n])|\b(?:powershell|pwsh)(?:\.exe)?\s[^\n;|(]{0,80}?-c(?:o\w{0,6})?\s{1,3}[$&]?\((?:[^\n;]|(?<=\|[ \t]{0,3})\n){0,300}\b(?:download(?:string|data)(?:taskasync)?|webrequest\]::create|getstringasync|openread)\b/i;
 const CURL_TALK = /\b(?:curl|wget)(?:\s{1,3}-{1,2}[\w-]{1,20}){0,4}\s{0,3}(?:\.{2,3}|<[\w -]{1,20}>|url)?\s{0,3}\|/i;
 const GET = `(?:!\\s{1,3})?(?:(?:${STARTERS}|env|xargs|builtin)\\s{1,3}(?:-[\\w=-]{1,20}\\s{1,3}){0,3}|\\w{1,30}=[^\\s;|&]{0,120}\\s{1,3}){0,4}(?:\\$\\(\\s{0,3}(?:echo|which|command\\s{1,3}-v)\\s{1,3})?[\"'\\\\]?${FOLDER}(?:curl|wget2?|curlie|aria2c)\\b`;
-const SH_SUBST = new RegExp(`\\b(?:(?:ba|z|da)?sh\\s{1,5}-c|eval|source|(?:python3?|perl|ruby|node|php|osascript)\\s{1,5}-[cer])\\s{1,5}["']?(?:\\$\\(|<\\(|\`)\\s{0,5}${GET}|(?:\\b(?:ba|z|da)?sh|\\bsource|\\b(?:python[\\d.]{0,5}|perl|ruby|node|php|osascript)|(?:^\\s{0,8}(?:(?:[-*+>$%]|#{1,6}|\\d{1,2}[.)])\\s{1,4}){0,2}|[;&|({"'\`:]\\s{0,3}|\\b(?:then|do|else)\\s{1,3})\\.)\\s{1,5}[<=]\\(\\s{0,5}${GET}|\\b(?:ba|z|da)?sh\\s{0,3}<<<\\s{0,3}["']?(?:\\$\\(|\`)\\s{0,5}${GET}`, 'im');
+const SH_SUBST = new RegExp(`\\b(?:(?:ba|z|da)?sh\\s{1,5}-c|eval|source|(?:python3?|perl|ruby|node|php|osascript)\\s{1,5}-[cer])\\s{1,5}["']?(?:\\$\\(|<\\(|\`)\\s{0,5}${GET}|(?:\\b(?:ba|z|da)?sh|\\bsource|\\b(?:python[\\d.]{0,5}|perl|ruby|node|php|osascript)|(?:^\\s{0,8}(?:(?:[-*+>$%]|#{1,6}|\\d{1,2}[.)])\\s{1,4}){0,2}|[;&|({"'\`:]\\s{0,3}|\\b(?:then|do|else)\\s{1,3})\\.)\\s{1,5}[<=]\\(\\s{0,5}${GET}|\\b(?:ba|z|da)?sh\\s{0,3}<<<\\s{0,3}["']?(?:\\$\\(|\`)\\s{0,5}${GET}|\\b(?:ba|z|da)?sh\\s{0,3}<<-?\\s{0,3}["']?\\w{1,20}["']?\\s{0,3}\\n\\s{0,8}(?:\\$\\(|\`)\\s{0,5}${GET}`, 'im');
 const SH_FETCH = /\b(?:curl|wget)\b[^\n]{0,600}/i;
 const SH_THEN_RUN = /\bchmod\s{1,5}(?:\+x|[0-7]{3,4}|[ua]\+x)\b[^\n]{0,200}(?:&&|;|\n)\s{0,5}(?:sudo\s{1,5})?(?:\.\/|\/tmp\/|~\/|\$)/i;
 // curl -o a.dmg ... && hdiutil attach ... && open /Volumes/...
@@ -2849,7 +2886,7 @@ function commandSignals(raw, isSafe, depth = 0, limit = FOLD_LIMIT) {
   if (fetches && runs && (urls.length || revealed || charCodes || built || /\bresolve-dnsname\b/i.test(plain))) hits.add('ps-download-run');
   if (PS_ARGUMENT.test(plain)) hits.add('ps-download-run');
   if (SH_PIPES.some((re) => re.test(plain) || (inner !== plain && re.test(inner))) || SH_SUBST.test(inner) || reachesOut(plain, OTHER_PIPES) || INLINE_CODE.test(plain) || DENO_RUN.test(plain)) hits.add('shell-download-run');
-  if ((SH_FETCH.test(plain) && SH_THEN_RUN.test(plain)) || DISK_THEN_RUN.test(plain) || PYTHON_FETCH.test(plain)) hits.add('shell-download-run');
+  if ((SH_FETCH.test(plain) && SH_THEN_RUN.test(plain)) || DISK_THEN_RUN.test(plain) || STARTUP_LOAD.test(plain) || PYTHON_FETCH.test(plain)) hits.add('shell-download-run');
   if (COVERT_TOOL.some((re) => re.test(plain) || (inner !== plain && re.test(inner))) || reachesOut(plain, SOCKET_SHELL)) hits.add('covert-tool');
   if (CMD_THEN_RUN.test(plain)) hits.add('system-tool-remote');
   if (SYSTEM_TOOL.some((re) => re.test(plain))) hits.add('system-tool-remote');
