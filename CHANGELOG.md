@@ -6,15 +6,16 @@ Corrections only, nothing new to set up. If you use the browser extension, pleas
 
 Commands that got no label:
 
-- A download that a pipe hands to `nu`, `elvish`, `xonsh`, `make -f -`, `script -c bash`, `chroot / sh` or `flock x sh`, to `awk` with `system`, or to `sed` with its `e`.
+- A download that a pipe hands to `nu`, `elvish`, `xonsh`, `make -f -`, `script -c bash`, `chroot / sh` or `flock x sh`, to `awk` with `system`, or to `sed` with its `e`. The same for `env -S bash`, `run0 bash`, `pkexec sh` and `parallel`.
+- A shell that gets its text from `links`, `host`, `lwp-request` or `gh gist view`.
 - A download that is written to a file which the next terminal, the login or a clock starts, such as `~/.bashrc` or `/etc/profile.d/a.sh`.
 - `X=$(curl ...); $X`, and a variable that went through one more program before it was run.
 - `bash <<EOF` with a download in it, `sh *.sh` after a download, and a file name that `xargs sh` gets.
-- A file that `scp`, `rsync`, `sftp`, `tftp`, `ftp` or `lftp` brings and the next step runs.
+- A file that `scp`, `rsync`, `sftp`, `tftp`, `ftp` or `lftp` brings and the next step runs, a saved file whose name is one letter, and one that `screen` or `tmux` starts.
 
 In `rsguard repo` and `rsguard folder`:
 
-- Code that runs what a server sends was missed when the file gave the library another name, such as `import requests as r` or `const h = require('https')`, or handed the answer to a shell.
+- Code that runs what a server sends was missed when the file gave the library another name, such as `import requests as r` or `const h = require('https')`, took one function out of it, used a session, or handed the answer to a shell.
 - A download that runs in `binding.gyp`, `build.rs`, a `Gemfile` or a `Makefile` is named with its line. Until now only the file was listed.
 - `links check | node report.js`, `curl ... > page.html && open page.html` and a command that asks a server on your own computer no longer look like an attack.
 - The parts of an item that are a path, such as `%(FullPath)`, were empty in Visual Studio projects.
