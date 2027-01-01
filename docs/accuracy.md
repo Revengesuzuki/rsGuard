@@ -832,6 +832,11 @@ The same person wrote the generator and the rules. So these numbers say that the
 
 A quote that is written as `<blockquote>` gets the stronger label from the Action and the weaker one from the browser extension. Of the 413,831 posts 1,411 had one, 1,190 of them in one hour, and none of them had a command in it that got a label.
 
+## Check of version 3.1.0
+
+69,795 public posts from 16 random hours between June 2025 and November 2026 were read with 3.0.0 and with 3.1.0. No label came and none went. The same goes for 1,245 packages from npm and PyPI with `rsguard folder`.
+None of these posts and packages holds one of the newly found commands, so these numbers say that the new rules are quiet, and not how many attacks they find.
+
 ## Whole projects
 
 `rsguard repo` and `rsguard folder` were run on 31 December 2026 on 2,480 public projects: 1,078 npm packages, 183 source packages from PyPI and 1,219 repositories on GitHub. The repositories were not picked at random. 144 have a VS Code task
