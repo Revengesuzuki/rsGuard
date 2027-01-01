@@ -152,7 +152,7 @@ async function main() {
   try {
     args = parseArgs({
       allowPositionals: true,
-      options: { hours: { type: 'string', default: '168' }, ref: { type: 'string' }, json: { type: 'boolean' }, allow: { type: 'string', multiple: true, default: [] }, help: { type: 'boolean', short: 'h' }, version: { type: 'boolean', short: 'v' } },
+      options: { hours: { type: 'string' }, ref: { type: 'string' }, json: { type: 'boolean' }, allow: { type: 'string', multiple: true, default: [] }, help: { type: 'boolean', short: 'h' }, version: { type: 'boolean', short: 'v' } },
     });
   } catch (e) { wrong(`${e.message.split(/\.\s/)[0]}. See rsguard --help.`); }
   const { values: v, positionals: [command, target, ...more] } = args;
@@ -166,6 +166,10 @@ async function main() {
   }
   if (!['check', 'scan', 'repo', 'folder'].includes(command)) wrong(`Unknown command "${command}". Use repo, folder, check, scan or rules.`);
   if (!target) wrong({ check: 'Name a text file: rsguard check comment.txt', folder: 'Name a folder: rsguard folder my-project' }[command] ?? `Name a repository: rsguard ${command} owner/name`);
+  // silence about the option would look as if it had been used
+  for (const [name, used, where] of [['--hours', v.hours !== undefined, ['scan']], ['--ref', v.ref !== undefined, ['repo']], ['--allow', allow.length, ['check', 'scan']]]) {
+    if (used && !where.includes(command)) wrong(`${name} does not work with ${command}, only with ${where.join(' and ')}.`);
+  }
   // silence about the second file would look like "clean"
   if (more.length) wrong(`${command} takes one ${{ check: 'file', folder: 'folder' }[command] ?? 'repository'} at a time, so "${more[0]}" was not checked.`);
 
@@ -201,7 +205,7 @@ async function main() {
     await report(project, v.json);
     return undefined;
   }
-  const hours = Number(v.hours);
+  const hours = Number(v.hours ?? 168);
   if (!(hours > 0 && hours <= MOST_HOURS)) wrong(`--hours must be a number above 0 and up to ${MOST_HOURS}, not "${v.hours}".`);
   const gh = new GitHub(process.env.GITHUB_TOKEN || process.env.GH_TOKEN);
   const repo = await currentName(gh, asked);
