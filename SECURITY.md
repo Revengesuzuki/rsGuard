@@ -6,7 +6,7 @@ Ways around the rules are welcome as normal issues. Follow [CONTRIBUTING.md](CON
 
 rsGuard has one maintainer, so an answer can take a few days.
 
-Releases cannot be changed after they are published. To check one yourself, use the GitHub command line tool:
+The files and the tag of a release cannot be changed after it is published, only its title and notes. To check one yourself, use the GitHub command line tool:
 
 ```bash
 gh release verify --repo Revengesuzuki/rsguard

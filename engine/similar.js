@@ -2,9 +2,12 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Additional terms: see NOTICE
 
+// Chinese, Japanese and Thai have no spaces between words, so there each letter counts as one
+const NO_SPACES = /[\u0e00-\u0e7f\u3041-\u30ff\u3400-\u9fff]/g;
+
 // three words at a time, without links, numbers and code, since those change per post
 function shingles(text) {
-  const words = text.toLowerCase().replace(/`[^`]{0,2000}`/g, ' ').replace(/https?:\/\/\S+/g, ' ').replace(/[^\p{L}\s]+/gu, ' ').split(/\s+/).filter(Boolean).slice(0, 400);
+  const words = text.toLowerCase().replace(/`[^`]{0,2000}`/g, ' ').replace(/https?:\/\/\S+/g, ' ').replace(/[^\p{L}\s]+/gu, ' ').replace(NO_SPACES, ' $& ').split(/\s+/).filter(Boolean).slice(0, 400);
   const out = new Set();
   for (let i = 0; i + 2 < words.length; i++) out.add(`${words[i]} ${words[i + 1]} ${words[i + 2]}`);
   return out;

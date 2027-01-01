@@ -4,7 +4,7 @@
 
 // Usage: node scripts/benchmark.js [--verbose]
 import { analyze, verdict } from '../engine/detector.js';
-import { loadCorpus } from './corpus.js';
+import { loadCorpus, startedAs } from './corpus.js';
 
 export function runBenchmark() {
   const rows = [];
@@ -19,7 +19,7 @@ export function runBenchmark() {
   return rows;
 }
 
-if (import.meta.url === `file://${process.argv[1]}`) {
+if (startedAs(import.meta.url)) {
   const rows = runBenchmark();
   const bad = rows.filter((r) => r.set === 'malicious');
   const good = rows.filter((r) => r.set === 'benign');

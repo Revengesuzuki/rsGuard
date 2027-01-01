@@ -1,10 +1,10 @@
 # Sources
 
-Public reports behind the rules, checked on 24 December 2026.
+Public reports behind the rules, checked on 26 December 2026.
 
 | Trick | Report |
 |---|---|
-| PowerShell "fix" in comments, address built from pieces | [BleepingComputer, Dec 2026](https://www.bleepingcomputer.com/news/security/fake-fixes-in-openai-codex-claude-code-github-issues-push-malware/) |
+| PowerShell "fix" in comments, address built from pieces | [Unit 42, Dec 2026](https://github.com/PaloAltoNetworks/Unit42-timely-threat-intel/blob/main/2026-12-22-%28Tuesday%29-Remus-Stealer-Activity.txt), [BleepingComputer, Dec 2026](https://www.bleepingcomputer.com/news/security/github-fixes-in-openai-codex-claude-code-bug-reports-push-malware/) |
 | Shell code in branch names and titles that attacks workflows | [Datadog](https://datadoghq.com/blog/engineering/stopping-hackerbot-claw-with-bewaire) |
 | Shell code in issue titles that prints the secrets of a workflow | [OpenSourceMalware, Dec 2026](https://opensourcemalware.com/blog/80-second-kraken) |
 | "Your key was leaked, move your funds" | [OpenSourceMalware, Nov 2026](https://opensourcemalware.com/blog/walletguard-phishing-campaign) |
@@ -28,6 +28,15 @@ Public reports behind the rules, checked on 24 December 2026.
 | Orders to AI assistants in issues | [Datadog](https://datadoghq.com/blog/engineering/stopping-hackerbot-claw-with-bewaire), [Microsoft, Jun 2026](https://microsoft.com/en-us/security/blog/2026/06/05/securing-ci-cd-in-agentic-world-claude-code-github-action-case), [Aikido, Dec 2025](https://www.aikido.dev/blog/promptpwnd-github-actions-ai-agents), [Adnan Khan, Feb 2026](https://adnanthekhan.com/posts/clinejection/), [Repello, May 2026](https://repello.ai/blog/comment-and-control-claude-code-gemini-copilot-prompt-injection) |
 | Windows system tools: mshta, finger, nslookup | [Kaspersky](https://www.kaspersky.com/blog/clickfix-attack-variations/55340/) |
 | Remote share mapped and run | [The Hacker News, Mar 2026](https://thehackernews.com/2026/03/investigating-new-click-fix-variant.html?m=0) |
+| Finger, with carets or found by a file mask, and `pcalua` | [Huntress, Jun 2026](https://www.huntress.com/blog/potemkin-loader-rmmproject-clickfix-attack), [Huntress](https://www.huntress.com/blog/clickfix-castleloader-backgroundfix) |
+| `rundll32` with a library from a WebDAV share | [CyberProof](https://www.cyberproof.com/blog/clickfix-keeps-evolving-rundll32-ordinal-execution-over-webdav/) |
+| Commands put together from variables, script taken from the browser cache or the clipboard | [Threat-Hunting-KQL-Queries](https://github.com/Sergio-Albea-Git/Threat-Hunting-KQL-Queries), [Push Security](https://pushsecurity.com/blog/the-state-of-clickfix-by-detection-data), [ohey.ca](https://ohey.ca/research/clickfix-blockchain-contract-to-pasted-command/) |
+| macOS: a link that opens Script Editor with the command in it | [Jamf](https://www.jamf.com/blog/clickfix-macos-script-editor-atomic-stealer/) |
+| Visual Studio projects that load malware when they are built, in repositories and not in pull requests | [Sophos](https://www.sophos.com/en-gb/blog/the-strange-tale-of-ischhfd83-when-cybercriminals-eat-their-own), [BleepingComputer](https://www.bleepingcomputer.com/news/security/malicious-visual-studio-projects-on-github-push-keyzetsu-malware/amp/) |
+| Repositories for "job interviews" with a task that starts with the folder, a program in a font file, or a server that sends the code | [Microsoft, Feb 2026](https://microsoft.com/en-us/security/blog/2026/02/24/c2-developer-targeting-campaign), [The Register](https://www.theregister.com/2026/02/25/jobseeking_nextjs_devs_attack/), [GitLab, May 2026](https://about.gitlab.com/de-de/blog/how-to-detect-and-prevent-contagious-interview-ide-attacks/) |
+| Settings of Git and of AI assistants that start a program when a folder is opened | [Sonar](https://www.sonarsource.com/blog/securing-developer-tools-git-integrations), [Check Point](https://blog.checkpoint.com/research/check-point-researchers-expose-critical-claude-code-flaws/), [Datadog, Aug 2026](https://securitylabs.datadoghq.com/articles/coding-agent-project-trust-code-execution-before-first-prompt/) |
+| Workflows that send secrets to a server | [StepSecurity](https://www.stepsecurity.io/blog/ghostaction-returns), [GitGuardian](https://blog.gitguardian.com/ghostaction-github-actions-supply-chain-attack-returns/) |
+| Link to the secrets file of a codespace, in a pull request | [Orca Security](https://orca.security/resources/blog/roguepilot-github-copilot-vulnerability/) |
 | macOS: decode to shell, curl to shell, quarantine removal | [Microsoft, May 2026](https://microsoft.com/en-us/security/blog/2026/05/06/clickfix-campaign-uses-fake-macos-utilities-lures-deliver-infostealers) |
 
 [Back to rsGuard](../README.md)

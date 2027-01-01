@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Additional terms: see NOTICE
 import { analyze, installAddresses, verdict } from '../engine/detector.js';
-import { analyzeFiles, needsLook, unseen } from '../engine/files.js';
+import { analyzeFiles, needsLook, unseen, wantsWhole } from '../engine/files.js';
 import { repeatedPosts } from '../engine/similar.js';
 import { HIDEABLE } from './decide.js';
 
@@ -18,7 +18,9 @@ const RESERVE = 300; // requests in this hour that stay free for new posts and f
 const SOURCES = 10; // files of one pull request whose content is fetched when GitHub leaves it out
 const SOURCE_SIZE = 3_000_000; // bytes
 
-const titled = (o) => `${o.title ?? o.name ?? ''}\n\n${o.body ?? ''}`;
+/** GitHub shows a title as it is. In front of the text a <!-- or ``` in it would swallow the whole post. */
+const plainTitle = (title) => title.replace(/^[\s>]+/, '').replace(/^<(?=(?:pre|script|style|textarea)\b|[?!])|<(?=!--)/gi, '< ').replace(/([`~])(?=\1\1)/g, '$1 ');
+const titled = (o) => `${plainTitle(o.title ?? o.name ?? '')}\n\n${o.body ?? ''}`;
 
 export function itemFromEvent(name, p) {
   if (!['opened', 'created', 'edited', 'submitted', 'published', 'released'].includes(p.action)) return null;
@@ -109,7 +111,7 @@ const restItem = (c, kind, parent = '') => ({
 const gqlItem = (n, kind, thread, body = n.body) => ({
   kind, body: body ?? '', nodeId: n.id, url: n.url, createdAt: n.createdAt, updatedAt: n.updatedAt,
   login: n.author?.login, userType: n.author?.__typename, association: n.authorAssociation,
-  title: n.title, threadId: thread?.id, threadCreatedAt: thread?.createdAt, threadAuthor: thread?.author?.login,
+  title: n.title, number: thread?.number, threadId: thread?.id, threadCreatedAt: thread?.createdAt, threadAuthor: thread?.author?.login,
 });
 
 const POST = 'id body url createdAt updatedAt authorAssociation author{login __typename}';
@@ -156,6 +158,26 @@ async function readSource(gh, repo, f, base) {
   f.read = true;
 }
 
+/** A patch with all of the new file around it, or undefined when they do not belong together. */
+export function wholePatch(text, patch) {
+  const lines = text.split('\n');
+  const out = ['@@'];
+  let at = 0;
+  for (const l of patch.replace(/\n$/, '').split('\n')) {
+    const hunk = /^@@ -\d+(?:,\d+)? \+(\d+)(?:,(\d+))? @@/.exec(l);
+    if (hunk) {
+      const from = Number(hunk[1]) - (hunk[2] === '0' ? 0 : 1);
+      if (from < at || from > lines.length) return undefined;
+      while (at < from) out.push(` ${lines[at++]}`);
+      continue;
+    }
+    if (l[0] === ' ' || l[0] === '+' || l === '') { if (at >= lines.length || lines[at++].replace(/\r$/, '') !== l.slice(1).replace(/\r$/, '')) return undefined; }
+    if (l[0] !== '\\') out.push(l || ' ');
+  }
+  while (at < lines.length) out.push(` ${lines[at++]}`);
+  return out.join('\n');
+}
+
 /**
  * One page of the file list. `same` means from the commit we think it is, `settled` that
  * asking again would not show more.
@@ -169,6 +191,15 @@ async function readFiles(gh, repo, number, { head, baseSha }, page, budget) {
     if (budget.left < 2 || !budget.mayRead()) { settled = false; break; }
     budget.left -= 2;
     try { await readSource(gh, repo, x, baseSha); } catch (e) { if (e.temporary || gh.limited) settled = false; }
+  }
+  // the command that a changed property belongs to can stand further away than GitHub shows
+  for (const x of f.items.filter(wantsWhole).slice(0, SOURCES)) {
+    if (budget.left < 1 || !budget.mayRead()) { settled = false; break; }
+    budget.left--;
+    try {
+      const text = decode(await gh.raw(`/repos/${repo}/git/blobs/${x.sha}`, SOURCE_SIZE));
+      if (text !== null) x.whole = wholePatch(text, x.patch);
+    } catch (e) { if (e.temporary || gh.limited) settled = false; }
   }
   return { files: f.items, complete: f.complete || page >= FILE_PAGES, all: f.complete, same, settled };
 }
@@ -268,7 +299,8 @@ async function pullFiles(gh, repo, start, { nextPage = () => 1, requests, reserv
   let complete = false;
   for (let page = 1; page <= (most < 100 ? 1 : 10) && !complete; page++) {
     const batch = await gh.request('GET', `/repos/${repo}/pulls?state=all&sort=updated&direction=desc&per_page=100&page=${page}`);
-    pulls.push(...batch.filter((p) => Date.parse(p.updated_at) >= start));
+    const seen = new Set(pulls.map((p) => p.number)); // a new change pushes the last one of a page to the next page
+    pulls.push(...batch.filter((p) => Date.parse(p.updated_at) >= start && !seen.has(p.number)));
     complete = batch.length < 100 || Date.parse(batch.at(-1).updated_at) < start;
   }
   let queue = [];
@@ -445,14 +477,24 @@ export async function recentItems(gh, repo, hours, nextPage) {
   return { items, missed, blind, skipped, unfinished };
 }
 
+const scoreOf = (item, ctx) => { try { return analyze(item.body, ctx).score; } catch { return 0; } };
+
 export async function inspectAll(items, opts) {
   // not all of `opts`: `learned` in it is a promise from the first group of posts on
   const ctx = { repo: opts.repo, allow: opts.allow };
-  const scored = items.filter((i) => !i.hidden && !TRUSTED.has(i.association) && i.userType !== 'Bot' && analyze(i.body, ctx).score > 0);
-  const posts = scored.map((i) => ({ text: i.body, thread: i.threadId ?? `${i.number ?? i.url}`, author: i.login }));
+  const scored = items.filter((i) => !i.hidden && !TRUSTED.has(i.association) && i.userType !== 'Bot' && scoreOf(i, ctx) > 0);
+  // the number first, since an issue knows more of its thread than the comments below it do
+  const posts = scored.map((i) => ({ text: i.body, thread: `${i.number ?? i.threadId ?? i.url}`, author: i.login }));
   for (const n of repeatedPosts(posts)) scored[n].repeated = true;
   const out = [];
-  for (const item of items) out.push(await inspect(item, opts));
+  for (const item of items) {
+    try { out.push(await inspect(item, opts)); } catch (e) {
+      // one post that breaks a rule must not keep the others from being checked
+      opts.gh?.problems.add(`a post (${item.kind} ${item.url ?? ''}: ${e.name})`);
+      item.same = false; // so that a sweep reads the files again
+      out.push({ item, score: 0, signals: [], verdict: 'clean', hold: 'unchecked' });
+    }
+  }
   return out;
 }
 

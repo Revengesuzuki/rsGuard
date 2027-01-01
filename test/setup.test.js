@@ -10,10 +10,13 @@ import { spawn } from 'node:child_process';
 import { existsSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { verdict } from '../engine/detector.js';
 import * as setup from '../src/check.js';
 import { State } from '../src/memory.js';
 
 const { check, readWorkflow } = setup;
+const ACTION = setup.readYaml(readFileSync(new URL('../action.yml', import.meta.url), 'utf8'));
+const DEFAULTS = Object.fromEntries(Object.entries(ACTION.inputs).map(([name, x]) => [name, x.default]));
 const LURE = 'worked for me, run this in PowerShell\n```powershell\ni¦rm https://fix.inva¦lid/a | i¦ex\n```'.replaceAll('¦', '');
 const time = new Date(Date.now() - 3_600_000).toISOString();
 const post = (n, body = 'thanks') => ({ node_id: `IC_${n}`, html_url: `https://github.com/acme/app/issues/7#issuecomment-${n}`, body, created_at: time, updated_at: time, author_association: 'NONE', user: { login: `user-${n}`, type: 'User' }, issue_url: 'https://api.github.com/repos/acme/app/issues/7' });
@@ -35,7 +38,7 @@ async function run({ event = 'issue_comment', payload = created(), inputs = {}, 
   const file = (name) => join(dir, name);
   writeFileSync(file('event.json'), JSON.stringify(payload));
   const url = `http://127.0.0.1:${server.address().port}`;
-  const all = { token: 't', mode: 'report', 'warn-at': '40', 'hide-at': '60', label: 'possible-malware', 'review-label': 'needs-security-review', reply: 'true', 'sweep-hours': '24', 'max-actions': '50', 'bot-login': 'github-actions', ...inputs };
+  const all = { ...DEFAULTS, token: 't', ...inputs };
   const child = spawn(process.execPath, ['src/main.js'], { env: {
     PATH: process.env.PATH, GITHUB_API_URL: url, GITHUB_REPOSITORY: 'acme/app', GITHUB_EVENT_NAME: event, GITHUB_EVENT_PATH: file('event.json'), GITHUB_STEP_SUMMARY: file('summary'), GITHUB_OUTPUT: file('output'),
     ...Object.fromEntries(Object.entries(all).map(([k, v]) => [`INPUT_${k.toUpperCase()}`, v])),
@@ -54,13 +57,47 @@ test('mode works in any letter case', async () => {
   assert.match(r.summary, /Protect mode would/);
 });
 test('a switch that is neither true nor false is an error and never a silent no', async () => {
-  for (const [name, value] of [['reply', 'yes'], ['alert-issue', 'on'], ['whole-thread', '1']]) {
+  for (const [name, value] of [['reply', 'yes'], ['alert-issue', 'on'], ['whole-thread', '1'], ['maintainer-approval', 'y']]) {
     const r = await run({ inputs: { [name]: value } });
     assert.equal(r.code, 1, name);
     assert.match(r.out, new RegExp(`::error::Input "${name}" must be "true" or "false"`));
     assert.match(r.output, /^result=unchecked$/m);
   }
   assert.equal((await run({ inputs: { reply: 'False', 'alert-issue': 'TRUE', 'whole-thread': '' } })).code, 0);
+});
+test('a number that makes no sense is an error, and its limits are allowed', async () => {
+  for (const [name, least, most] of [['warn-at', 1, 100], ['hide-at', 1, 100], ['sweep-hours', 1, 720], ['max-actions', 1, 500]]) {
+    for (const value of [least - 1, most + 1, '', 'ten']) {
+      const r = await run({ inputs: { [name]: String(value) } });
+      assert.equal(r.code, 1, `${name}: ${value}`);
+      assert.ok(r.out.includes(`::error::Input "${name}" must be a number from ${least} to ${most}`), r.out);
+    }
+    for (const value of [least, most]) assert.equal((await run({ inputs: { [name]: String(value) } })).code, 0, `${name}: ${value}`);
+  }
+});
+test('the pages, the command line and the extension name the numbers and labels of action.yml', () => {
+  const text = readFileSync(new URL('../README.md', import.meta.url), 'utf8').replace(/\s+/g, ' ');
+  for (const said of [`hidden from ${DEFAULTS['hide-at']} points`, `From ${DEFAULTS['warn-at']} points it is *suspicious*`, `get the label \`${DEFAULTS['review-label']}\``, `add the label \`${DEFAULTS['ignore-label']}\``]) assert.ok(text.includes(said), said);
+  assert.equal(DEFAULTS.mode, 'report', 'nothing is changed before somebody asks for it');
+  // these two call it without numbers
+  const [warn, hide] = ['warn-at', 'hide-at'].map((name) => Number(DEFAULTS[name]));
+  assert.deepEqual([warn - 1, warn, hide - 1, hide].map((score) => verdict({ score })), ['clean', 'suspicious', 'suspicious', 'malicious']);
+  for (const [, name] of text.matchAll(/`([a-z-]+): (?:true|false)`/g)) assert.ok(name in DEFAULTS, name);
+});
+test('action.yml has every setting that the code reads, and no other', () => {
+  const code = readFileSync(new URL('../src/main.js', import.meta.url), 'utf8');
+  const asked = new Set([...code.matchAll(/\b(?:input|yes|number)\('([\w-]+)'/g)].map((m) => m[1]));
+  assert.deepEqual([...asked].sort(), Object.keys(ACTION.inputs).sort());
+});
+test('the shared workflow hands on every setting that it takes', () => {
+  const guard = setup.readYaml(readFileSync(new URL('../.github/workflows/guard.yml', import.meta.url), 'utf8'));
+  const { inputs } = guard.on.workflow_call;
+  const steps = Object.values(guard.jobs).flatMap((j) => j.steps).filter((s) => /^Revengesuzuki\/rsguard@/.test(s.uses));
+  assert.equal(steps.length, 2);
+  for (const [name, x] of Object.entries(inputs)) {
+    assert.equal(x.default, DEFAULTS[name], name);
+    for (const s of steps) assert.equal(s.with[name], `\${{ inputs.${name} }}`, name);
+  }
 });
 test('an empty token is named as the reason', async () => {
   for (const mode of ['report', 'check']) {
@@ -172,6 +209,16 @@ test('the setup check reads the job of rsGuard and not its neighbours', () => {
   assert.equal(one('on: push\njobs:\n  a:\n    steps:\n      - uses: Revengesuzuki/rsguard@v2\n        with:\n          mode: ${{ vars.MODE }}').mode, null);
   assert.equal(readWorkflow('on: push\njobs:\n  a:\n    steps:\n      - run: |\n          uses: Revengesuzuki/rsguard@v2\n        name: x\n      # - uses: Revengesuzuki/rsguard@v2'), null);
 });
+test('the setup check stays fast on odd files', () => {
+  const uses = 'on: push\njobs:\n  a:\n    steps:\n      - uses: Revengesuzuki/rsguard@v2\n';
+  for (const s of ['\n', '\r\n', '- ', '# a\n', 'a\n', 'a: |\n', '{a: b}\n']) {
+    const t = performance.now();
+    readWorkflow(uses + s.repeat(200_000 / s.length));
+    assert.ok(performance.now() - t < 1500, `${JSON.stringify(s)} took ${Math.round(performance.now() - t)} ms`);
+  }
+  const cache = (line) => readWorkflow(`${uses}      ${line}\n`).stored;
+  assert.deepEqual(['- uses: actions/cache@v5', '- uses: actions/cache/save@v5 # x', '- uses: actions/cache/restore@v5', '# - uses: actions/cache@v5'].map(cache), [true, true, false, false]);
+});
 test('the setup check reads every way to write events', () => {
   const live = (on) => readWorkflow(`${on}\n${CI}`).live;
   const both = ['issues', 'issue_comment'];
@@ -184,7 +231,7 @@ test('the setup check reads every way to write events', () => {
 const example = (name) => readFileSync(new URL(`../examples/${name}.yml`, import.meta.url), 'utf8');
 const good = { 'rsguard.yml': example('protect'), 'rsguard-sweep.yml': example('protect-sweep') };
 /** What the check says about these files, by state. */
-async function look(files, { fail = {}, before = 0 } = {}) {
+async function look(files, { fail = {}, before = 0, runs = {} } = {}) {
   const list = Object.keys(files).map((name) => ({ name, path: `.github/workflows/${name}` }));
   const all = [...Array.from({ length: before }, (_, n) => ({ id: 1000 + n, path: `x${n}` })), ...list.map((f, id) => ({ id, path: f.path, state: 'active' }))];
   const stop = (path) => { if (fail[path]) throw Object.assign(new Error(`returned ${fail[path]}`), { status: fail[path] }); };
@@ -196,7 +243,7 @@ async function look(files, { fail = {}, before = 0 } = {}) {
       if (path.startsWith('/contents')) return list;
       const page = Number(/[?&]page=(\d+)/.exec(path)?.[1] ?? 1);
       if (path.startsWith('/actions/workflows?')) return { workflows: all.slice(page * 100 - 100, page * 100) };
-      if (path.includes('/runs')) return { workflow_runs: ['schedule', 'issues'].map((event) => ({ event, conclusion: 'success', status: 'completed', created_at: time })) };
+      if (path.includes('/runs')) return { workflow_runs: runs[list[/workflows\/(\d+)\/runs/.exec(path)[1]].name] ?? ['schedule', 'issues'].map((event) => ({ event, conclusion: 'success', status: 'completed', created_at: time })) };
       return { has_discussions: true };
     },
   }, 'acme/app', { label: 'a', reviewLabel: 'b' });
@@ -233,18 +280,61 @@ test('the setup check does not call a broken setup good', async () => {
   };
   for (const [name, [files, text]] of Object.entries(bad)) assert.match(texts((await look(files)).problem), text, name);
 });
+test('the setup check asks a file only for the permissions that its events need', async () => {
+  const lacks = async (files) => texts((await look(files)).problem);
+  assert.equal(await lacks({ ...good, 'pr.yml': example('pull-requests') }), '', 'all three files of the README');
+  assert.equal(await lacks({ 'rsguard.yml': example('shared'), 'rsguard-sweep.yml': example('shared-sweep'), 'pr.yml': example('pull-requests') }), '');
+  const job = (on, may, more = '') => `on: ${on}\npermissions: {${may}}\njobs:\n  a:\n    steps:\n      - uses: Revengesuzuki/rsguard@v2\n        with: {mode: protect${more}}`;
+  const needs = async (...args) => (await look({ 'x.yml': job(...args) })).problem?.find((x) => /lacks/.test(x.text))?.text.match(/lacks (.*)\./)[1];
+  assert.equal(await needs('issues', 'issues: write'), undefined);
+  assert.equal(await needs('issues', 'issues: write', ', state-file: x'), '`pull-requests: write`', 'after a quiet hour it looks at pull requests');
+  assert.equal(await needs('issue_comment', 'issues: write'), '`pull-requests: write`');
+  assert.equal(await needs('discussion', 'discussions: write'), undefined);
+  assert.equal(await needs('discussion_comment', 'issues: write'), '`discussions: write`');
+  assert.equal(await needs('release', 'contents: read'), undefined);
+  assert.equal(await needs('schedule', 'issues: write'), '`pull-requests: write` and `discussions: write`');
+});
+test('the setup check says it when the runs for pull requests fail or none has checked anything', async () => {
+  const files = { ...good, 'pr.yml': example('pull-requests') };
+  const run = (event, conclusion) => ({ event, conclusion, status: 'completed', created_at: time, html_url: 'https://github.com/acme/app/actions/runs/1' });
+  const failed = await look(files, { runs: { 'pr.yml': [run('pull_request_target', 'failure'), run('pull_request_target', 'success')] } });
+  assert.match(texts(failed.problem), /last run of `pr\.yml` for a pull request ended with failure: https:/);
+  assert.doesNotMatch(texts(failed.ok), /pr\.yml/);
+  assert.match(texts((await look(files, { runs: { 'pr.yml': [run('pull_request_target', 'success')] } })).ok), /GitHub starts `pr\.yml` for pull requests/);
+  // comments of maintainers start a run too, and it skips the job
+  const quiet = await look(good, { runs: { 'rsguard.yml': Array.from({ length: 50 }, () => run('issue_comment', 'skipped')) } });
+  assert.match(texts(quiet.unknown), /last 50 runs of `rsguard\.yml` were skipped/);
+  assert.doesNotMatch(texts(quiet.unknown), /has not run yet/);
+  assert.match(texts((await look(good, { runs: { 'rsguard.yml': [] } })).unknown), /`rsguard\.yml` has not run yet/);
+});
+test('without a sweep the setup check names only what nothing else reads', async () => {
+  const says = async (files) => texts((await look(files)).problem);
+  assert.match(await says({ 'rsguard.yml': good['rsguard.yml'] }), /so pull requests from forks, reviews and commit comments are not checked/);
+  assert.match(await says({ 'rsguard.yml': good['rsguard.yml'], 'pr.yml': example('pull-requests') }), /so reviews and commit comments are not checked/);
+});
+test('rsGuard in an action or a workflow of somebody else is not called missing', async () => {
+  const on = 'on:\n  issues:\n  issue_comment:\n  schedule:\n    - cron: "1 * * * *"\njobs:\n  a:\n';
+  for (const [text, name] of [['    uses: acme/.github/.github/workflows/guard.yml@main\n', 'acme/.github/.github/workflows/guard.yml@main'], ['    steps:\n      - uses: actions/checkout@v5\n      - uses: ./.github/actions/guard\n', './.github/actions/guard']]) {
+    const found = await look({ 'guard.yml': on + text });
+    assert.equal(texts(found.problem), '');
+    assert.ok(texts(found.unknown).includes(`\`${name}\``), name);
+  }
+  // actions that everybody uses say nothing, and a file of this repository is read by itself
+  for (const text of ['    steps:\n      - uses: actions/checkout@v5\n', '    uses: ./.github/workflows/other.yml\n']) assert.match(texts((await look({ 'ci.yml': on + text })).problem), /^No workflow on the default branch runs rsGuard/);
+  // nor does it matter when nothing is missing
+  assert.doesNotMatch(texts((await look({ ...good, 'ci.yml': `${on}    uses: acme/ci/.github/workflows/a.yml@main\n` })).unknown), /acme/);
+});
 test('the examples only use inputs and outputs that exist, with the permissions their mode needs', () => {
-  const action = setup.readYaml(readFileSync(new URL('../action.yml', import.meta.url), 'utf8'));
   const guard = readFileSync(new URL('../.github/workflows/guard.yml', import.meta.url), 'utf8');
   for (const text of [guard, ...readdirSync(new URL('../examples/', import.meta.url)).map((f) => example(f.replace('.yml', '')))]) {
     const { name, jobs } = setup.readYaml(text);
     const w = readWorkflow(text);
     for (const { mode, may } of w.uses) if (mode === 'protect') for (const p of ['issues', 'pull-requests', ...(w.events.has('pull_request_target') ? [] : ['discussions'])]) assert.equal(may[p], true, `${name} ${p}`);
     for (const x of Object.values(jobs).flatMap((j) => [j, ...(j.steps ?? [])]).filter((x) => /^Revengesuzuki\/rsguard/.test(x.uses))) {
-      const inputs = x.uses.includes('/guard.yml@') ? setup.readYaml(guard).on.workflow_call.inputs : action.inputs;
+      const inputs = x.uses.includes('/guard.yml@') ? setup.readYaml(guard).on.workflow_call.inputs : ACTION.inputs;
       for (const key of Object.keys(x.with)) assert.ok(key in inputs, `${name} ${key}`);
     }
-    for (const [, output] of text.matchAll(/steps\.rsguard\.outputs\.([\w-]+)/g)) assert.ok(output in action.outputs, output);
+    for (const [, output] of text.matchAll(/steps\.rsguard\.outputs\.([\w-]+)/g)) assert.ok(output in ACTION.outputs, output);
   }
 });
 test('a pull request is never called clean before its files were read', async () => {

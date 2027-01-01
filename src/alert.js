@@ -2,6 +2,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Additional terms: see NOTICE
 
+import { sameLogin } from './memory.js';
+
 // One issue for the maintainers, off by default. It lists what rsGuard did in a wave of
 // attacks, with links and without a word of the lures themselves.
 const MARK = '<!-- rsguard2 alert -->';
@@ -33,6 +35,8 @@ export function merge(old, more) {
   return [...old.filter((l) => !now.has(urlOf(l))), ...more].slice(-MOST);
 }
 
+const SECRETS = 'Some of them are aimed at your workflows. When one of those ran at that time, delete its log and change the secrets that it could read.';
+
 export function render(lines) {
   return [
     MARK,
@@ -40,9 +44,24 @@ export function render(lines) {
     '',
     ...lines,
     '',
-    ...(lines.some((l) => l.includes('**Look at')) ? ['Some of them are aimed at your workflows. When one of those ran at that time, delete its log and change the secrets that it could read.', ''] : []),
+    ...(lines.some((l) => l.includes('**Look at')) ? [SECRETS, ''] : []),
     'Close this issue when you are done. The next find opens a new one.',
   ].join('\n');
+}
+
+/** The text of the issue with these lines in it. What somebody else has written there stays. */
+export function update(body, more) {
+  const text = (body ?? '').replaceAll('\r\n', '\n');
+  const old = linesOf(text);
+  const list = merge(old, more);
+  if (text.trim() === render(old).trim()) return render(list);
+  const rest = text.split('\n');
+  const at = rest.findIndex(isLine);
+  const own = rest.map((l, i) => (isLine(l) ? null : [i, l])).filter(Boolean);
+  const before = own.filter(([i]) => at < 0 || i < at).map(([, l]) => l);
+  const after = own.filter(([i]) => at >= 0 && i > at).map(([, l]) => l);
+  const said = text.includes(SECRETS) || !list.some((l) => l.includes('**Look at'));
+  return [...before, ...(at < 0 ? [''] : []), ...list, ...(said ? [] : ['', SECRETS]), ...after].join('\n');
 }
 
 /**
@@ -55,10 +74,10 @@ export async function alert(o, rows, wait = 2000) {
   if (!changed.length) return null;
   const author = us.isBot ? `${us.botLogin}[bot]` : us.botLogin;
   const mine = async () => (await gh.request('GET', `/repos/${repo}/issues?state=open&creator=${encodeURIComponent(author)}&sort=created&direction=asc&per_page=100`))
-    .filter((i) => i.user?.login === author && !i.pull_request && i.body?.startsWith(MARK));
+    .filter((i) => sameLogin(i.user?.login, author) && !i.pull_request && i.body?.startsWith(MARK));
   const more = changed.map((x) => line(x));
   const has = (i) => more.every((l) => linesOf(i.body).includes(l));
-  const write = (i) => gh.request('PATCH', `/repos/${repo}/issues/${i.number}`, { body: render(merge(linesOf(i.body), more)) });
+  const write = (i) => gh.request('PATCH', `/repos/${repo}/issues/${i.number}`, { body: update(i.body, more) });
 
   let [first] = await mine();
   let own = null;

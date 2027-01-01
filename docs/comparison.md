@@ -37,7 +37,8 @@ Some projects use a few lines of their own. [Claude Code](https://github.com/ant
 hides every comment by a newcomer that both downloads and runs something, by two patterns. On 135,710 real comments those patterns and rsGuard both caught all 83 lures of the
 December 2026 campaign. They would also have hidden up to 26 honest comments, most of them about the lure, and rsGuard none. The
 real number is lower, because the workflow skips people who have contributed before, and the data does not show that. rsGuard's rules were
-written with this campaign in view.
+written with this campaign in view. A second look at 1 to 24 December gave the same picture: both caught all 92 lures found in the archive, and
+the patterns matched 17 other comments, 14 of them warnings or quotes of the lure.
 
 For one repository and one campaign, a pattern like that is quick to set up and easy to understand.
 
