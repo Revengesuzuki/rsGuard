@@ -30,15 +30,16 @@ function commandLines(segments) {
 
 const FETCH = /(?:^|[\s;&|({$`"'=/\\@,^])(curl|wget2?|aria2c|axel|irm|iwr|invoke-restmethod|invoke-webrequest|start-bitstransfer)(?:\.exe)?["')`]{0,2}\s/i;
 // before c\url and curl>a are put into shape
-const MAY_FETCH = /\b(?:rsync|scp|[st]ftp|l?ftp)(?:\.exe)?\s|c\W{0,2}u\W{0,2}r\W{0,2}l|w\W{0,2}g\W{0,2}e\W{0,2}t|aria2c|axel|irm|iwr|invoke-|bitstransfer|downloadfile|downloadstring|downloaddata|webrequest|httpclient|openread|do\s{1,3}(?:shell\s{1,3})?script|\$\w{1,20}\$\w|\}(?:\$\{|[a-z])|\$\((?:echo|printf)\s/i;
+const MAY_FETCH = /\b(?:lwp-(?:download|mirror)|rsync|scp|[st]ftp|l?ftp)(?:\.exe)?\s|c\W{0,2}u\W{0,2}r\W{0,2}l|w\W{0,2}g\W{0,2}e\W{0,2}t|aria2c|axel|irm|iwr|invoke-|bitstransfer|downloadfile|downloadstring|downloaddata|webrequest|httpclient|openread|do\s{1,3}(?:shell\s{1,3})?script|\$\w{1,20}\$\w|\}(?:\$\{|[a-z])|\$\((?:echo|printf)\s/i;
 // a file from another computer without curl. `scp a me@x:` sends one, so the place that it comes from has to stand in front of another word.
-const COPIES = /(?:^|[\s;&|({"'`\/])(rsync|scp|[st]ftp|l?ftp)(?:\.exe)?\s/i;
+const COPIES = /(?:^|[\s;&|({"'`\/])(lwp-(?:download|mirror)|rsync|scp|[st]ftp|l?ftp)(?:\.exe)?\s/i;
 const AWAY = /^(?:rsync:\/\/|(?:[\w.-]{1,60}@)?[\w-]{1,63}(?:\.[\w-]{1,63}){1,8}::?(?=[\w.~\/]))/;
 /** Names of the files that such a command brings. */
 function copiedFiles(command) {
   const tool = COPIES.exec(command.slice(0, 2000))?.[1].toLowerCase();
   if (!tool) return [];
   const words = command.slice(0, 2000).replace(/["']/g, '').trim().split(/\s+/);
+  if (tool.startsWith('lwp')) return words.slice(-2).map(fileName); // the second one may be missing
   if (tool === 'tftp') { const at = words.findIndex((w) => /^get$/i.test(w)); return at < 0 ? [] : words.slice(at + 1, at + 3).map(fileName); }
   if (/^l?ftp$/.test(tool)) return words.flatMap((w, i) => (/^(?:ftps?|https?):\/\/[^/]+\/./i.test(w) ? [w] : words[i - 1] === '-o' ? [w] : [])).map(fileName);
   const from = words.filter((w, i) => AWAY.test(w) && (tool === 'sftp' || i < words.length - 1));
@@ -123,9 +124,9 @@ function fileName(found) {
 // Each download has another file name or variable. A pattern of its own for each of them would cost far too much time in a
 // long post, so the name is replaced by this mark, and one pattern does for all.
 const STAND_IN = '\u0001';
-const BEGINS = '(?:^[ \\t]{0,3}|[;&|{]\\s{0,3}|\\$\\w{1,40}\\s{0,3}=\\s{0,3}|\\b(?:sudo|then|do|else)\\s{1,3}|\\s-c\\s{1,3}["\']\\s{0,3}|\\bsu\\s[^\\n;|]{0,30}-c\\s{1,3}|\\bif\\s{1,3}exist\\s{1,3}\\S{1,200}\\s{1,3})@?';
+const BEGINS = '(?:^[ \\t]{0,3}|[;&|{]\\s{0,3}|\\$\\w{1,40}\\s{0,3}=\\s{0,3}|\\b(?:sudo|then|do|else)\\s{1,3}|\\s-c\\s{1,3}["\']\\s{0,3}|\\bsu\\s[^\\n;|]{0,30}-c\\s{1,3}|\\btmux\\s{1,3}(?:new|neww|send)[^\\n;|"\']{0,60}["\']\\s{0,3}|\\bif\\s{1,3}exist\\s{1,3}\\S{1,200}\\s{1,3})@?';
 // words in front of a command that change nothing about what it runs: sudo -E, nohup, env A=1
-const WRAP = '(?:(?:(?:sudo|doas|(?:/usr/bin/)?env|exec|command|nohup|time|(?:io)?nice|setsid|systemd-run|stdbuf|busybox|xargs|watch|timeout|call|npx)(?:\\s{1,3}(?:-u\\s{1,3}\\w{1,30}|-{1,2}[\\w-]{1,20}(?:=\\S{1,40})?|\\d{1,5}[smh]?)){0,4}|\\w{1,30}=[^\\s;&|(`]{0,80})\\s{1,3}){0,4}';
+const WRAP = '(?:(?:(?:sudo|doas|(?:/usr/bin/)?env|exec|command|nohup|time|(?:io)?nice|setsid|systemd-run|stdbuf|busybox|xargs|watch|timeout|call|npx|screen|unbuffer|run0|pkexec|chronic|caffeinate)(?:\\s{1,3}(?:-(?:u|dmS)\\s{1,3}\\w{1,30}|-{1,2}[\\w-]{1,20}(?:=\\S{1,40})?|\\d{1,5}[smh]?)){0,4}|\\w{1,30}=[^\\s;&|(`]{0,80})\\s{1,3}){0,4}';
 // not the bracket of "MD5 (a) = 1"
 const FIRST = `(?:${BEGINS}|(?<!\\w[ \\t]{0,2})\\(\\s{0,3})${WRAP}`;
 const ENDS = '(?=["\'`\\s;&|)}<>^]|$)';
@@ -167,7 +168,7 @@ const DATA = /\.(?:zip|rar|7z|t?[bgx]z2?|zst|tar|jsonl?|ya?ml|toml|txt|md|csv|ts
 // "Start a new terminal" does not start a file with the name a, so there is less that counts for one letter
 const RUNS_LETTER = new RegExp([
   `(?:^|[;&|])[ \\t]{0,3}(?:source|\\.)\\s{1,3}["']?(?:\\./)?${STAND_IN}["']?(?=[ \\t]{0,3}(?:$|[;&|]))`,
-  `${FIRST}${PROGRAM_IN}(?:(?:ba|z|da|k|a|c|tc|fi)?sh|python[\\d.]{0,5}|perl|ruby|node|php)["']?(?:\\s{1,3}(?:-{1,2}[\\w-]{0,20}\\s{1,3}){0,4}(?:<\\s{0,3})?|<\\s{0,3})["']?(?:\\./)?${STAND_IN}${ENDS}`,
+  `${FIRST}${PROGRAM_IN}(?:(?:ba|z|da|k|a|c|tc|fi)?sh|python[\\d.]{0,5}|perl|ruby|node|php)["']?(?:\\s{1,3}(?:-{1,2}[\\w-]{0,20}\\s{1,3}){0,4}(?:<\\s{0,3})?|<\\s{0,3})["']?(?:[\\w.~$/-]{0,60}/)?${STAND_IN}${ENDS}`,
   `(?:\\beval|\\bsource|\\b(?:ba|z|da|k|a)?sh(?:\\s{1,3}-\\w{1,8}){0,3})\\s{1,3}["']?${SAVED_OUTPUT}${STAND_IN}${ENDS}`,
   `(?:cat|type|gc)\\s{1,3}${STAND_IN}\\s{0,3}\\|\\s{0,3}(?:sudo\\s{1,3})?(?:iex|(?:ba|z|da)?sh)\\b`,
   `${FIRST}(?:&\\s{0,3})?["']?\\.[\\\\/]${STAND_IN}${ENDS}`,
@@ -211,7 +212,7 @@ function runsFile(file, lines) {
 }
 function runsName(name, lines, copied) {
   const letter = /^\w$/.test(name);
-  const parts = lines.split(letter ? new RegExp(`(?<=^|[\\s;&|("'\`<>=:]|\\.[\\\\/])${name.toLowerCase()}(?=$|[\\s;&|)"'\`])`, 'm') : name.toLowerCase());
+  const parts = lines.split(letter ? new RegExp(`(?<=^|[\\s;&|("'\`<>=:/])${name.toLowerCase()}(?=$|[\\s;&|)"'\`])`, 'm') : name.toLowerCase());
   if (parts.length < 3) return false; // named by the download alone
   const named = parts.join(STAND_IN);
   const marked = SHOWN.test(name) ? named.replace(SHOWS, ' ') : named;
